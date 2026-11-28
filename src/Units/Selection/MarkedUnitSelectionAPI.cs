@@ -193,12 +193,16 @@ namespace APIShared
         private static int OnRun(bool mpFrameSkip)
         {
             Economy.WorkerProductionRunGate boundary = Economy.WorkerProductionWorldSafety.RunBoundary;
-            return boundary == null ? RunOriginal(mpFrameSkip) : boundary.Run(mpFrameSkip);
+            return boundary == null ? Economy.WorkerProductionWorldSafety.RunWithoutBoundary(mpFrameSkip) : boundary.Run(mpFrameSkip);
         }
 
         private static readonly Func<bool, int> RunWithConsumers = RunWithSelectionAndReadbacks;
         private static readonly Func<bool, int> RunWithTroopInput =
-            mpFrameSkip => Units.TroopCommandInputEvents.Run(mpFrameSkip, RunWithConsumers);
+            // A pre-run observer can detect that Vanilla already left its repair state.
+            // Independent of Enabled, like the run gate's post-run fault check; Fault() always enables the guard.
+            // Check again before touching Vanilla, while the admission monitor is held.
+            mpFrameSkip => Economy.WorkerProductionWorldSafety.IsFaulted ? 0 :
+                Units.TroopCommandInputEvents.Run(mpFrameSkip, RunWithConsumers);
 
         private static int RunOriginal(bool mpFrameSkip) =>
             Simulation.EngineRunEvents.Invoke(mpFrameSkip, RunWithTroopInput);
@@ -237,6 +241,8 @@ namespace APIShared
                 originalReturnBuffer(self, buffer);
                 return;
             }
+            if (buffer != null && buffer.beingFilled)
+                Presentation.NotificationTransport.BeforeBufferPublication(buffer);
             if (Simulation.SimulationWorkPump.HasPending && buffer != null && buffer.beingFilled)
                 Simulation.SimulationWorkPump.Drain();
             if (Statistics.EngineReadbacks.HasPending && buffer != null && buffer.beingFilled) Statistics.EngineReadbacks.BeforeBufferPublication();

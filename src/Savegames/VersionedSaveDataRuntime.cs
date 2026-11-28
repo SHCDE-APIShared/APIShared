@@ -55,6 +55,11 @@ namespace APIShared.Savegames
 
         /// <summary>Isolated exceptions from capture, load, legacy reader and migration callbacks.</summary>
         public static long CallbackFailures => VersionedSaveDataRuntime.CallbackFailures;
+        /// <summary>Whether the process-owned protected writer and checked atomic transaction are ready.
+        /// At least one archive-context route must also be available. Registration checks its own scope.
+        /// An individual invocation can still fail to supply a context.</summary>
+        public static bool IsAtomicWriteAvailable => Economy.WorkerProductionCriticalSaveRuntime.IsAvailable &&
+            Economy.WorkerProductionCriticalSaveRuntime.ContextSupport.Supports(VersionedSaveScope.SaveGamesAndMaps);
     }
 
     // Binds the pure registry to Script Extender 2.14.1: ModSaveDataAPI handlers per identifier
@@ -72,6 +77,13 @@ namespace APIShared.Savegames
         private static List<IDisposable> subscriptions;
         private static object loadAttempt;
 
+        internal static VersionedSaveDataRegistry.AtomicSnapshot BeginAtomicSave(VersionedSaveContext context)
+        {
+            VersionedSaveDataRegistry current; lock (Sync) current = registry;
+            return current?.BeginAtomicSave(context);
+        }
+        internal static void EndAtomicSave(VersionedSaveDataRegistry.AtomicSnapshot frozen) => frozen?.Owner.EndAtomicSave(frozen);
+
         internal static long CallbackFailures
         {
             get { lock (Sync) return registry?.CallbackFailures ?? 0; }
@@ -80,6 +92,22 @@ namespace APIShared.Savegames
         internal static bool TryRegister(VersionedSaveDataRegistration registration,
             out VersionedSaveDataHandle handle, out string reason)
         {
+            if (registration != null && registration.RequireAtomicWrite)
+            {
+                if (!Economy.WorkerProductionCriticalSaveRuntime.IsAvailable)
+                {
+                    handle = null;
+                    reason = "The protected atomic save writer is unavailable; register after native initialization.";
+                    return false;
+                }
+                PreCaptureSaveSupport support = Economy.WorkerProductionCriticalSaveRuntime.ContextSupport;
+                if (!support.Supports(registration.Scope))
+                {
+                    handle = null;
+                    reason = $"No atomic save route is available for {registration.Scope}: {support.MissingRoutes()}.";
+                    return false;
+                }
+            }
             VersionedSaveDataRegistry current;
             lock (Sync)
             {
@@ -97,6 +125,68 @@ namespace APIShared.Savegames
                 current = registry;
             }
             return current.TryRegister(registration, out handle, out reason);
+        }
+
+        // Metadata-only startup tracking. It neither creates another registry nor
+        // enrolls a native writer; owner-bound enrollment is a separate operation.
+        internal static bool TryTrackPreparedSource(string owner, VersionedSaveDataHandle handle,
+            out VersionedSavePreparedSource source, out string reason)
+        {
+            VersionedSaveDataRegistry current;
+            lock (Sync) current = registry;
+            if (current == null)
+            { source = null; reason = "Register the exact versioned source first."; return false; }
+            return current.TryTrackPreparedSource(owner, handle, out source, out reason);
+        }
+
+        internal static bool HasCriticalWriterDemand => System.Threading.Volatile.Read(ref registry)?.HasCriticalWriterDemand == true;
+        internal static VersionedSaveDataRegistry CurrentRegistry => System.Threading.Volatile.Read(ref registry);
+
+        internal static bool TryObserveGeneration(Action<long> observer, out string reason)
+        {
+            var current = CurrentRegistry;
+            if (current == null) { reason = "Register the exact storage source first."; return false; }
+            return current.TryObserveGeneration(observer, out reason);
+        }
+
+        internal static CriticalSavePreparation BeginParticipantPreparation(VersionedSaveContext context) =>
+            CurrentRegistry?.BeginParticipantPreparation(context);
+
+        internal static bool TryJoinCriticalWriterCohort(VersionedSavePreparedSource source, string reservedEntry,
+            int minimumReader, out string reason)
+        {
+            var current = System.Threading.Volatile.Read(ref registry);
+            if (current == null) { reason = "Register the source first."; return false; }
+            return current.TryEnrollCriticalSource(source, reservedEntry, minimumReader, out var enrollment, out reason) &&
+                current.TryJoinNativeStorageCriticalSource(enrollment, out reason);
+        }
+
+        internal static bool TryAuthorizeCriticalCreatedWorld(VersionedSavePreparedSource source, object world, long sessionId, out string reason)
+        {
+            var current = System.Threading.Volatile.Read(ref registry);
+            if (current == null) { reason = "The critical registry is unavailable."; return false; }
+            return current.TryAuthorizeCriticalCreatedWorld(source, world, sessionId, out reason);
+        }
+
+        internal static bool TryValidateCriticalWorld(VersionedSavePreparedSource source, object world, long sessionId, out string reason)
+        {
+            var current = System.Threading.Volatile.Read(ref registry);
+            if (current == null) { reason = "The critical registry is unavailable."; return false; }
+            return current.TryValidateCriticalWorld(source, world, sessionId, out reason);
+        }
+
+        internal static void RequireCriticalWriterReady()
+        {
+            var current = System.Threading.Volatile.Read(ref registry);
+            if (current == null) throw new InvalidOperationException("The critical registry is unavailable.");
+            current.RequireCriticalWriterReady();
+        }
+
+        internal static VersionedSaveFactoryFrame BeginCriticalWriterFrame(VersionedSaveContext context)
+        {
+            var current = System.Threading.Volatile.Read(ref registry);
+            if (current == null) throw new InvalidOperationException("The critical registry is unavailable.");
+            return current.BeginCriticalWriterFrame(context);
         }
 
         // Digests of the declared simulation-relevant records as stored in one save file, for the save
@@ -200,8 +290,9 @@ namespace APIShared.Savegames
             try
             {
                 if (args == null || args.Phase != EventHookPhase.Pre || ReferenceEquals(loadAttempt, args)) return;
+                long missionSessionId = MissionLifecycleService.ExecutingSessionId;
                 loadAttempt = args;
-                registry?.BeginLoad(args.LoadingEditorMap ? VersionedSaveLoadSource.EditorMap : VersionedSaveLoadSource.SaveGame, args.FileName);
+                registry?.BeginLoad(args.LoadingEditorMap ? VersionedSaveLoadSource.EditorMap : VersionedSaveLoadSource.SaveGame, args.FileName, missionSessionId);
             }
             catch (Exception ex) { Report(ex); }
         }
@@ -210,9 +301,10 @@ namespace APIShared.Savegames
             try
             {
                 if (args == null || args.Phase != EventHookPhase.Pre || ReferenceEquals(loadAttempt, args)) return;
+                long missionSessionId = MissionLifecycleService.ExecutingSessionId;
                 loadAttempt = args;
                 registry?.BeginLoad(args.bMultiplayerSave != 0 || SavegameLoadCoordinator.IsLoadingMultiplayerSave
-                    ? VersionedSaveLoadSource.MultiplayerSave : VersionedSaveLoadSource.MapToPlay, args.FileName);
+                    ? VersionedSaveLoadSource.MultiplayerSave : VersionedSaveLoadSource.MapToPlay, args.FileName, missionSessionId);
             }
             catch (Exception ex) { Report(ex); }
         }

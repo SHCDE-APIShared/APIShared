@@ -6,6 +6,27 @@ GUID without installing hooks or reserving a capability.
 
 ## Responsibilities
 
+`Economy/Storage` owns registered virtual stock in exact native Armory/Granary
+pools: its private Content ledger, physical allocations, shared capacity cohort
+and matching archive pair share one lifetime. Bounded external cargo extends that
+same world-owned state and checkpoint, with its own creation replay stream;
+consumers retain production evidence, custody, hauling, visuals and authorization.
+See [native storage and external cargo](docs/NATIVE_STORAGE.md).
+
+`Economy/WeaponProduction` retains native recipe/batch/transport ownership and can
+bind a registered custom Armory output. Its optional early delivery cohorts use a
+trusted cargo/storage commit; the existing critical save writer freezes and verifies
+that related state together. Consumer recipes and presentation stay outside these
+mechanisms. Opted-in legacy storage imports can jointly publish already-paid native-timed
+Armourer manufacturing into this same owner without a second ledger or actor write;
+see [workshop output contracts](docs/WEAPON_PRODUCTION.md).
+
+The Content assembly also owns the caller-instantiated virtual-goods ledger in
+`APIShared.Goods`: bounded balances, atomic changes, replay receipts, reservations
+and canonical snapshots. Consumers share one instance per authoritative mission
+and retain native transactions, lifecycle, save registration and network policy.
+It adds no runtime hook or global catalog; see [custom goods](docs/CUSTOM_GOODS.md).
+
 `Content/APIShared.Content.csproj` targets .NET Standard 2.0 and has no game,
 Extender, Unity or BepInEx dependencies. It owns the GUID-separated JSON namespace
 reader in `APIShared.ModData` and schema-3 mission-settings documents/codecs in
@@ -42,12 +63,15 @@ one optional confirmed selected-Lord callback. It caches no content. ExtendedDat
 retains Lord selection/transport authority and supplies the current verified source;
 its legacy facade adapts results. See [mod data access](docs/MOD_DATA.md).
 
-The separate `bootstrap` project implements the development-only
-[early dependency correction](docs/DEPENDENCY_BOOTSTRAP.md). It does not reference
+The separate `bootstrap` project implements the
+[early dependency correction](docs/DEPENDENCY_BOOTSTRAP.md) and runs the Workshop installation pass
+([safe installation](docs/WORKSHOP.md)) before the chainloader. It does not reference
 the main APIShared assembly; it binds the selected runtime by a validated package
 pair and owns its hooks for process lifetime. It is outside the runtime source glob. Its `src/EarlyEntry` contains the minimal
 listener entry, `src/DependencyCorrection` keeps provider policy and its hook owner
 together, `src/Package` owns pair validation, and `src/Diagnostics` owns tracing.
+`src/Workshop` runs the [Workshop installation pass](docs/WORKSHOP.md#installation-preloader-swap)
+from Finish with the source-linked `src/Workshop/Install/WorkshopSafeInstall.cs`.
 Package/build tools remain under `tools`; isolated tests live under
 `tests/DependencyBootstrap.Tests`. This assembly boundary is required by its earlier
 load phase; it is not a second public APIShared service runtime.
@@ -68,7 +92,7 @@ load phase; it is not a second public APIShared service runtime.
 | Audio | SFX and unit-voice presentation, audited source contexts, prepared voice resources and shared rule events |
 | Presentation | Shared UI presentation and grouped Lord-message audio, video and text replacement |
 | Economy | Shared market/production rules, exact output compilation, admission and validated native ownership |
-| Workshop | Steam publishing, receipt-based plans and separate post-exit transactions |
+| Workshop | Steam publishing, receipt-based plans, staging and the preloader installation swap at the next start |
 
 Participant inspection uses the existing lobby registrations and
 `ModSettingsApplication.Endpoints` snapshots. One discovery implementation supplies
@@ -126,8 +150,10 @@ src/
   Automation/                   opt-in in-process test automation
   Audio/                        shared playback events, context capture and binary contracts
   Economy/                      market, ally-transfer, popularity and worker-production native owners
+    GoodsWallet/                direct native gold and callback-free prepared virtual-stock publication
     WeaponProduction/           weapon workshop recipes, selection, batches and HUD
   Wildlife/                     herd runtime and huntable-prey registrations
+  Sight/                        Vanilla line-of-sight queries and sight-blocking building rules
   Missions/                     mission contracts, state and event relay
   Networking/                   owner-bound Chore, authenticated Chore and control-plane channels
   Simulation/                   native map ticks, mission clock and Peace Time reader
@@ -135,14 +161,17 @@ src/
     ViewIdentity/               shared player-view identity core, Save scope and runtime root
     Control/                    spectator input boundaries and the input-actor owner
   Workshop/                     package contracts, file policy, Steam callbacks and UI
+    Install/                    installation core shared with the preloader (staging, swap, recovery)
   Buildings/
     Repair/                     repair contracts and service
     Gatehouse/                  timing, origin and drawbridge coordination
     EnemyProximity/             enemy-unit proximity policies, registry and read-only native query
+    State/                      owner-bound per-building values, request Chore, save record and native layout
   Presentation/
     Events/                     named HUD Pre/Post publishers
     UiWork/                     owner-bound deferred Unity work and coalesced refreshes
     AllyGoods/                  ally goods-panel selection, extensions and adornments
+    BuildingPanel/              shared building-panel host, open-building detection and sections
     IngameMenu/                 in-game menu rows, actions and tooltips
     MapperCamera/               mapper camera bridge and selection-camera events
     VisibleMap/                 visible map render bounds and events
@@ -153,12 +182,14 @@ src/
     HudExtras/                  independent side-HUD buttons, layout and rendering
     BriefingGold/               briefing gold contracts and service
     Lords/                      packaged Lord presentation and Coop restart names
+    Paint/                      shared managed draw sites: body sprites, tiles, chevrons, tile colour, map layers
   ModSettings/
     Presets/                    contracts, host adapter, controller, catalog and storage
     Lobby/                      per-player synchronization and convergence
     UI/                         search and tooltip presentation
     Internal/                   JSON parser and atomic file replacement
   Units/
+    Identity/                   exact owner-local troop variants, immutable views and versioned identity persistence
     Selection/                  unit access, local and marked unit selection
     AiMilitary/                 AI military placement, orders, quota and engineering provenance
     Commands/                   managed GameAction Pre/Accepted/Post contracts
@@ -178,8 +209,8 @@ Folder paths do not change C# namespaces or public API identity.
 
 `src/Workshop/Proton` owns internal Linux/Wine path and process helpers. The independent
 `proton-fix` project source-links those helpers without an APIShared runtime dependency.
-Its manual preloader owns the Extender installation correction; APIShared changes only
-its own updater. See [ownership and lifetime](docs/WORKSHOP.md#independent-linux-first-install-patcher).
+Its manual preloader owns the Extender installation correction. See
+[ownership and lifetime](docs/WORKSHOP.md#independent-linux-first-install-patcher).
 
 ## Deciding what belongs here
 
@@ -199,6 +230,15 @@ Economy/AiMarketSellPolicies separately owns final reserve and pre-booking quant
 spans. Ordered optional adjusters compose before OR-combined native safety. The
 shared service has no default gameplay policy; consumers own synchronized settings.
 See [AI market sell policies](docs/AI_MARKET_SELL.md).
+
+`Multiplayer/MultiplayerResyncEvents` owns common native repair notifications.
+`MultiplayerResyncData` adds bounded, versioned host records and the shared completion
+barrier. Its static runtime owns registration, native/Steam adapters and process
+lifetime; the internal `MultiplayerResyncDataSession` is the single production
+state machine, also instantiated by deterministic multi-peer tests with injected
+transport, clock and world facts. Consumer codecs, tile rules, purchase bookkeeping
+and the choice to reset rather than transfer state remain in each mod. See the
+[provider contract](docs/THIRD_PARTY_GUIDE.md#host-authoritative-mod-data-during-repair).
 
 `Economy/WorkerProductionModifiers` prepares base amounts, fixed percentages and
 per-level fear contributions together for mission admission. The native production
@@ -277,6 +317,23 @@ The compatible opt-in scroll diagnostic performs no formatting while disabled.
 Readiness, validation and isolated callback error reporting remain service duties.
 
 ## Publication
+
+### Managed native-run exclusion
+
+The existing managed run hook in `MarkedUnitSelectionAPI` remains the sole owner.
+`Economy/WorkerProductionRunGate` admits the complete cached Original before
+Vanilla can borrow a buffer. Its internal `WorkerProductionRunPublication` helper
+accounts only for earlier null-boundary fallbacks, then closes and drains that gap
+when a trusted shared owner explicitly binds NativeRun suspension. Normal nonnull
+calls continue directly through the published gate; there is no second hook or
+all-run tracking service.
+
+Binding is opt-in and process-lived. Independent holds change their own epoch and
+count without restoring production generation, admission or faults. Initialization
+retains a bound publication and rejects a changed engine monitor. With no binding,
+the previous replacement and forwarding policy remains. The implementation is an
+internal foundation; no public client or production suspension caller is attached.
+See the [scope and lifetime contract](docs/WORKER_PRODUCTION_BONUS.md#internal-nativerun-exclusion).
 
 Before managed publication, Awake attempts the optional
 [Fixes wheat-sale correction](docs/FIXES_COMPATIBILITY.md) synchronously. This
@@ -429,9 +486,11 @@ Audio owns shared playback interception, source attribution, native source event
 and clip lifetimes. Consumers own their sound policies; native-context availability
 is independent of managed playback. See [Audio](docs/AUDIO.md) for contracts, implementation and measurements.
 
-Workshop owns publishing, receipt-based plans and post-exit transactions. Its
-persistent staging integration cleans previous APIShared releases; foreign maps
-remain Extender-owned. See [Workshop](docs/WORKSHOP.md) for workflows and implementation.
+Workshop owns publishing, receipt-based plans and installation. Confirmed changes
+are staged during the session; `src/Workshop/Install` is source-linked into the
+dependency bootstrap, whose preloader swaps whole plugin folders at the next start
+before BepInEx loads plugins. Its persistent staging integration cleans previous
+APIShared releases; foreign maps remain Extender-owned. See [Workshop](docs/WORKSHOP.md) for workflows and implementation.
 
 The load/save requester is also owned by Savegames. Its process-rooted managed hooks
 capture choice availability before Vanilla hides the view. Per-request gates run before
@@ -443,6 +502,13 @@ dialog registry and retains ownership of its map/trail data.
 Versioned save data belongs to Savegames. APIShared owns the record format, the migration
 order and the load window over Script Extender `ModSaveDataAPI`; consumers own their entries,
 migration steps and when they apply loaded state. See [Save data](docs/SAVE_DATA.md).
+The registry also owns internal Prepared-origin lifetimes, original-marker reads
+and once-only enrolled capture bundles; callbacks remain outside its locks. These
+are metadata/transport prerequisites, not native-world authority or an activated
+consumer migration. The existing `PlayerViewSaveScope` writer remains the single
+native critical-save entry. Its economy save owner independently restores and
+releases selected checkpoints and distinguishes committed files from later
+protection-cleanup faults. See the [save implementation contract](docs/SAVE_DATA.md#tracked-origins-and-enrolled-captures).
 
 Native-site registration belongs to Core. Shared services remain the way to avoid
 hook conflicts; the registry supplements them as a safeguard and diagnostic for hooks
@@ -458,6 +524,10 @@ shared presentation and registration; consumers own localized text, symbols,
 activation and gameplay decisions. See the [tooltip guide](docs/TOOLTIPS.md). See the [catalog](docs/API_CATALOG.md#building-tooltip-contributions)
 for the public entry point and integration documentation.
 
+Shared paint sites belong to Presentation. APIShared owns one MonoMod hook per managed draw
+method, installed at the first registration, the dispatch order and the claim protocol; consumers
+own their art, renderer bindings and unit identity. See [Shared paint sites](docs/PAINT.md).
+
 Buildings/EnemyProximity owns the shared category-query implementation and the
 single subscription to the existing Script Extender event, not another live hook.
 Ordered Override/Limit registrations separate shared mechanics from consumer
@@ -465,6 +535,12 @@ settings; block coordination remains independent of native-copy availability.
 Simulation/PeaceTimeState reads validated mission state without a timer or event.
 Both are prepared before native API publication can run consumer readiness
 callbacks. See [enemy proximity](docs/ENEMY_PROXIMITY.md).
+
+Buildings/State owns per-building value tables: one request Chore for all tables, one versioned
+record per table and a fixed native layout. Presentation/BuildingPanel owns the single
+`HUD_Buildings` section host and the open-building detection. Consumers own the meaning of the
+values, their controls, texts and activation. See [building state](docs/BUILDING_STATE.md) and
+[building panel sections](docs/BUILDING_PANELS.md).
 
 Players owns the player-view identity, the original-spectator and eliminated-participant
 views and spectator input control; consumers own their selection UI, activation and the

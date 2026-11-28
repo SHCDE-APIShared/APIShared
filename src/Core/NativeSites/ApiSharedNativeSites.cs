@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using APIShared.Audio;
 using APIShared.Economy;
 using APIShared.GateRouting.Native;
@@ -225,13 +226,19 @@ namespace APIShared
             Group(MarketPrices, MarketPriceSpans()),
             Group(WorkerProductionBonusNativeDefinition.SiteGroup, WorkerProductionBonusNativeRuntime.Spans()),
             Group(WorkerProductionOutputNativeDefinition.SiteGroup, WorkerProductionOutputNativeRuntime.Spans()),
+            Group(ProductionGoodsReceivedNativeDefinition.SiteGroup, ProductionGoodsReceivedNativeRuntime.Spans()),
+            Group(ProductionGoodsReceivedNativeDefinition.TannerSiteGroup, ProductionGoodsReceivedNativeRuntime.TannerSpans()),
             Group(WorkerProductionStateNativeRuntime.SiteGroup, WorkerProductionStateNativeRuntime.Spans()),
             Group(WeaponProductionTransferNativeRuntime.SiteGroup, WeaponProductionTransferNativeRuntime.Spans()),
             Group(WorkerProductionCriticalSaveRuntime.SiteGroup, WorkerProductionCriticalSaveRuntime.Spans()),
             Group(HealthInitialization, HealthInitializationSpans()),
             Group(PlagueHeight, PlagueHeightSpans()),
             Group(AiMarketSell, AiMarketSellSpans()),
+            Group(AiMarketNativeRuntime.SiteName, AiMarketNativeRuntime.Spans()),
+            Group(Multiplayer.MultiplayerResyncNativeRuntime.SiteName, Multiplayer.MultiplayerResyncNativeRuntime.Spans()),
+            Group(Multiplayer.MultiplayerResyncDataNativeRuntime.SiteName, Multiplayer.MultiplayerResyncDataNativeRuntime.Spans()),
             Group(AllyTransfersNative.SiteName, AllyTransfersNative.Spans()),
+            Group(NativeStorageNativeRuntime.SiteName, NativeStorageNativeRuntime.Spans()),
             Group(AssassinPath, AssassinPathSpans()),
             Group(AssassinAttack, AssassinAttackSpans()),
             Group(AssassinRetarget, AssassinRetargetSpans()),
@@ -243,17 +250,29 @@ namespace APIShared
             Group(Wildlife.HunterOwnerGates.SiteGroup, Wildlife.HunterOwnerGates.Spans()),
             Group(Wildlife.HerdRuntime.RouteSiteGroup, Wildlife.HerdRuntime.RouteSpans()),
             Group(Wildlife.HerdRuntime.FlightSiteGroup, Wildlife.HerdRuntime.FlightSpans()),
+            Group(Wildlife.CorpseLifetimeNative.SiteGroup, Wildlife.CorpseLifetimeNative.Spans()),
+            Group(Wildlife.ChickenPopulationRuntime.SiteGroup, Wildlife.ChickenPopulationRuntime.Spans()),
+            Group(Buildings.BuildMenuAvailabilityRuntime.SiteGroup, Buildings.BuildMenuAvailabilityRuntime.Spans()),
+            Group(Sight.LineOfSightNative.SiteGroup, Sight.LineOfSightNative.Spans()),
+            Group(Sight.SightBlockingBuildingsNative.SiteGroup, Sight.SightBlockingBuildingsNative.Spans()),
             Group(SynchronizedSave, SynchronizedSaveSpans()),
             Group(PlayerViewIdentitySite, PlayerViewIdentitySpans()),
             Group(PlayerViewNetwork, PlayerViewNetworkSpans()),
             Group(MapperCamera, MapperCameraSpans()),
+            Group("WorldMutation.MoatDig", WorldMutations.WorldMutationRuntime.MoatSpans(false)),
+            Group("WorldMutation.MoatFill", WorldMutations.WorldMutationRuntime.MoatSpans(true)),
+            Group(Buildings.HumanConstructionRuntime.DecorationSite, Buildings.HumanConstructionRuntime.DecorationSpans()),
+            Group(Buildings.HumanConstructionRuntime.DisbandSite, Buildings.HumanConstructionRuntime.DisbandSpans()),
+            Group(Buildings.HumanConstructionRuntime.GoldCallsSite, Buildings.HumanConstructionRuntime.GoldCallSpans()),
             Group(PlayerControlInput, PlayerControlInputSpans()),
             Group(VisibleMapRender, VisibleMapRenderSpans()),
+            Group(AllyTransferChatNative.Site, AllyTransferChatNative.Spans()),
             Group("Units.AiMilitary.Calls", Units.AiMilitary.Native.AiMilitaryNativeBindings.CallOnlySpans()),
             Group(Units.AiMilitary.Native.AiMilitaryNativeObservers.SiteName, Units.AiMilitary.Native.AiMilitaryNativeObservers.Spans()),
             Group(Units.AiMilitary.Quota.AiMilitaryQuotaRuntime.SiteName, Units.AiMilitary.Quota.AiMilitaryQuotaRuntime.Spans()),
-            Group(Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.SiteName, Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.Spans())
-        };
+            Group(Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.SiteName, Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.Spans()),
+            Group(Units.UnitRelocationRuntime.Site, Units.UnitRelocationRuntime.Spans())
+        }.Concat(WeaponProductionNativeRuntime.StoredDeliveryGroups()).ToArray();
 
         // Claims a group for APIShared before installation. Throws the service's own failure type
         // with the refusal text, so each service keeps its existing fail-closed path and diagnostics.

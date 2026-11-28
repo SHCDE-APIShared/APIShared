@@ -13,6 +13,7 @@ the runtime catalogs. This document explains their purpose; it does not override
 | Gatehouse distance/timing/automation | APIShared owns the coordinated intervals in the shared gatehouse functions |
 | AIV build-step observation | APIShared owns the detour at reference RVA `0x51790` |
 | HUD and recruitment | Shared managed/native presentation hooks and registration brokers |
+| Paint sites (managed draw methods) | One APIShared MonoMod hook per method from the first registration; composes with MonoMod and HarmonyX hooks, refuses an entry redirected outside MonoMod ([Shared paint sites](PAINT.md#installation-guard)) |
 | Market buy/sell queries | APIShared owns reference RVAs `0xCEB10` and `0xCEB90`; fixed-image validation and NativeX64 Indirect detours |
 | Additional route preferences | Managed Pre/Post registration; native command hooks belong to the participating publisher |
 | Assassin selection | Script Extender owns its function detour; APIShared uses its audited integration points |
@@ -31,6 +32,20 @@ the full scan proved uniqueness for that hash and costs about 70 ms at startup);
 other bytes keep the full unique scan. A pattern
 match is not permission to bypass function, layout, overlap or backend validation.
 Game or Extender version numbers alone are not evidence of native compatibility.
+
+### Foreign patches
+
+The site registry only sees owners that register. Before APIShared writes a hook or
+CALL-site patch into CrusaderDE.dll, it compares the live bytes of the span the backend
+will overwrite with the Script Extender's load snapshot (`CrusaderLibraryLoadContext.Region`).
+A difference inside the span is a patch of the Extender or another mod: that service
+stays Vanilla and an Error names the feature, RVA, expected and live bytes and, for a
+`jmp rel32`/`jmp [rip+disp32]`, its target module. A foreign patch directly before or
+behind the span is allowed and not reported (mostly APIShared's own neighbouring hooks). After publication APIShared
+records each span's bytes and compares them again at every mission and editor start;
+a later overwrite by a mod loaded afterwards is logged once per change as an Error
+(`NATIVE_FOREIGN_PATCH_LATE`). APIShared never rewrites or undoes a published span.
+Implementation: `src/Core/Internal/Native/NativeForeignPatchGuard.cs`.
 
 ## Hook backend contracts
 
@@ -107,6 +122,17 @@ images or occupied entries fail closed. The helpers serve AI affordability, trad
 execution and ally valuations; replacements must preserve consistent policy across
 those callers. See [market query semantics](API_CATALOG.md#native-market-price-queries).
 
+## Inspecting managed dependencies
+
+The [bounded assembly metadata tool](../tools/AssemblyMetadata/README.md) reads
+hash-pinned managed PE bytes with exact type/method selection and complete IL,
+locals, field signatures, metadata tokens and exception regions. It requires no
+game installation, loads or executes no target assembly, refuses dependency
+resolution and fails rather than truncating reports that exceed its limits.
+Use the actual input SHA-256 and fresh JSON output as audit evidence. It is a
+new developer tool, with no runtime-plugin API or behavior changes; metadata
+inspection does not establish hook safety, native compatibility or gameplay
+acceptance. The tool guide owns its CLI, schema, resource bounds and tests.
 ## Updating support
 
 1. Identify the actual installed native image and Extender/backend versions.
@@ -131,3 +157,29 @@ Audio owns coordinated native source-capture entries and managed playback
 interception. See [bridge validation](AUDIO.md#native-bridge-validation) for the
 specific backend contract and [UpdateToNewDLL](../UpdateToNewDLL.md) for hashes,
 addresses and the feature update checklist.
+
+## Paired AI market observations
+
+`AiMarketEvents` owns the complete entries `3EC90/6`, `40740/12`,
+`29650/10` and `29700/9` on the audited image. These are purchase selection,
+recruitment demand generation, actual purchase and actual sale respectively.
+It does not hook controller `3F270`, which is modified by Fixes, or the shared
+price and sale-policy interiors. Both diagnostic consumers register with this
+owner; neither may install a second entry detour.
+
+The sale entry includes `TEST R9D,R9D; JS 2979F`. Preparation and publication
+validate the actual installed backend's relocated conditional destination,
+fallthrough continuation, pointer slot, padding and displaced span. The other
+three prologues replay equivalent non-RIP instructions; redundant REX prefixes may
+be normalized by the backend, so validation compares decoded instruction meaning.
+All handles acquire originals
+before the first patch, and publication permanently roots partial failures.
+
+Callback pairs preserve individual tokens through nested operations and logical
+disabling. An immutable observer snapshot and bounded stack-local tokens avoid
+managed allocation and shared-depth overflow. Native arguments, result and
+exception remain unchanged; completed callback pairs do not prove trade success.
+The process-local invocation identity is diagnostic only, never network state.
+`AiMarketEventsTests` executes all four real displaced entries on private native
+fixtures, both sale branches, nested tokens, callback failure, disable-in-flight
+and original exceptions. It does not prove the complete game's economy behavior.

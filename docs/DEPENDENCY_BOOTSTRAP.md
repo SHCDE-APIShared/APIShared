@@ -15,12 +15,11 @@ asset inventory. A selected nested plugin may therefore be reported as missing.
 APIShared's ordinary Awake runs too late to correct this check. The independent
 `APIShared.DependencyBootstrap.dll` companion supplies the earlier entry point.
 
-This pair-gated companion does not repair a failed initial Workshop deployment.
+This pair-gated companion does not repair a failed initial Script Extender deployment of APIShared.
 The separate [Linux first-install patcher](WORKSHOP.md#linux-paths-and-first-install-repair)
 works without APIShared and has no dependency on this companion or its pair manifest.
 
-No public capability, consumer registration or changed dependency declaration is
-required, and no APIShared public type or method is involved. The correction only adds eligible missing providers to a separate local check dictionary.
+The dependency-index correction itself requires no consumer registration or changed dependency declaration. It only adds eligible missing providers to a separate local check dictionary. The optional early-plugin observer below shares the existing loader boundary independently of this SE correction.
 It never overwrites original entries, registers assets, reorders plugins or filters
 the original compatibility result. An unknown BepInEx binary or failed SE contract validation preserves
 the original check. Later successful plugin Awake is not guaranteed.
@@ -46,12 +45,22 @@ Unrelated patchers are not removed. Unknown or unreadable patcher metadata refus
 this optional correction rather than guessing ownership.
 
 Create `BepInEx/config/APIShared.DependencyBootstrap.disabled` before starting to
-disable the companion. The switch is sampled once in Finish. Configuration changes
+disable the companion. New Workshop installations wait until the companion is active
+again. Recovery of an already interrupted installation still runs before plugins can
+load. The switch is sampled once in Finish. Configuration changes
 take effect on a complete restart. No hook is undone during Unity cleanup.
 
 ## Initialization and diagnostics
 
-Finish only attaches a static listener and initializes diagnostics. Runtime type
+Finish attaches a static listener and initializes diagnostics. Before that, Finish runs
+the [Workshop installation pass](WORKSHOP.md#installation-preloader-swap), which
+recovers interrupted swaps and applies staged Workshop installations while nothing in
+`BepInEx/plugins` is open yet. The pass holds a process-lifetime lease in the game
+directory. A second instance of that installation stops before mod discovery. Staged
+changes require active mode and an existing APIShared plugin directory. A recovery
+conflict stops the launch before it can load an incomplete installation. The
+`APIShared.WorkshopInstall` log source reports outcomes, along with the
+`_APIShared/I/result.txt` file consumed by the APIShared plugin. Runtime type
 resolution, pair validation and hook preparation start at the synchronous BepInEx
 `Chainloader ready` message. Neither Initialize nor Start is called manually, and
 no BepInEx initialization flag is changed. Both transformed method copies are
@@ -65,6 +74,30 @@ millisecond timestamps. Successful startup, selected inventories, phase markers
 and compatibility-result dumps are silent. No separate trace file or optional
 verbose mode is provided. Internal package/index checks and exception containment
 remain active; desktop delegate generation never substitutes for Mono-JIT evidence.
+
+## Steam app dependencies
+
+The matching APIShared bootstrap and runtime pair enables the optional
+`SteamAppDependencies` field for normal loose asset mods and `.semod` files.
+Install the plugin under `BepInEx/plugins` and the companion under
+`BepInEx/patchers` from the same APIShared package. See the
+[client asset and C# examples](THIRD_PARTY_GUIDE.md#steam-game-dependencies).
+
+Before the Extender's plugin Awake, the bootstrap checks the active pair and
+the managed asset registration contract. The Extender still selects candidates,
+checks ordinary mod dependencies and performs its optional early Steam
+initialization. The gate runs at asset registration before the selected
+candidate contributes overrides, localizations or Lua. It closes a skipped
+package's resource handle. The in-memory registration hook lasts for the
+process, including Unity's startup cleanup.
+
+Look for `SteamAppDependencies` and the affected GUID under
+`APIShared.DependencyBootstrap` in the BepInEx log. The warning identifies
+whether Steam answered that access was missing, Steam was unavailable, or the
+manifest was invalid. Make Steam available and restart after resolving the
+cause. The gate does not initialize Steam on its own. An installation error
+for the hook means the Extender can still register the package through the stock
+path. A missing preloader cannot emit this error.
 
 ## Development and manual removal
 
@@ -106,7 +139,10 @@ The standalone project is `bootstrap/APIShared.DependencyBootstrap.csproj`, outs
 `src` and its runtime compile glob. Within `bootstrap/src`, `EarlyEntry` owns Finish
 and the one-shot ready listener; `DependencyCorrection` owns provider evaluation,
 local index replacement and their permanent hook owner; `Package` owns the fixed
-pair contract and activation decisions; `Diagnostics` owns hashes and bounded trace output. Hooks stay beside
+pair contract and activation decisions; `Diagnostics` owns hashes and bounded trace output; `Workshop`
+(`bootstrap/src/Workshop/WorkshopInstallPass.cs`) owns the Workshop installation pass and its
+log source and compiles the linked `src/Workshop/Install/WorkshopSafeInstall.cs` from the
+runtime tree unchanged. Hooks stay beside
 the correction they implement. Folder moves do not change assembly/type identity.
 
 Packaging helpers remain beside the existing Workshop/build helpers in `tools`;
@@ -121,8 +157,11 @@ into an isolated desktop executable: early type boundaries, listener behavior,
 real DMD transformations, stack/control-flow preservation, negative contracts,
 inventory rules, original SE comparisons and partial-copy pair checks.
 `Test-DependencyBootstrapPackage.ps1` exercises actual ZIP and manual-removal code
-against retained local fixtures; Core.Tests exercises the actual map validator.
+against a local fixture that it removes after each run, on success and on failure;
+Core.Tests exercises the actual map validator.
 No test invokes Chainloader.Start, installs runtime hooks, or starts Steam/the game.
+The Workshop installation pass is covered by the installation-core tests listed under
+[Workshop internal implementation](WORKSHOP.md#interrupted-update-regression).
 
 The transferred assembly's Windows installation, active Unity-Mono startup and
 orphan behavior passed the targeted acceptance above. Interrupted-copy behavior
@@ -143,4 +182,141 @@ active/orphan startup acceptance is described above.
 
 Native helper DLLs in patcher packages are distinguished by their PE/CLR header
 before managed assembly metadata is inspected. Invalid/unreadable images and
-renamed competing bootstraps still reject activation. The bootstrap creates no diagnostic files.
+renamed competing bootstraps still reject activation. The bootstrap creates no diagnostic files;
+the Workshop installation result file is installation state, not tracing.
+
+
+## Early plugin activation observers
+
+The public `APIShared.DependencyBootstrap.EarlyPluginActivation` contract lives in
+`APIShared.DependencyBootstrap.dll`, not `APIShared.dll`. A consumer preloader
+companion calls `TryRegister(ownerGuid, id, targetGuid, callback, out registration,
+out reason, order)` in its `Finish()`. Reference the bootstrap assembly with
+`Private=false`; ship neither an APIShared copy nor a second loader hook. Keep
+consumer runtime correction code deferred until the callback; Finish must not
+initialize Unity, MonoMod, native hooks or plugin instances. A complete matching
+bootstrap/runtime pair and the supported loader contract are prerequisites.
+
+Registration is process-lifetime and closes at the selected-winner snapshot,
+including when no consumer was registered. Accepted means Pending, not ready.
+The returned object exposes the explicit state/reason: unselected owner/target,
+previous owner failure, unavailable loader/pair, skipped target, completed callback
+or isolated callback failure. There is no late registration, replay, cancellation,
+retry or veto. Startup completion retires targets that never reached AddComponent.
+A callback returning does not prove the target's subsequent Awake succeeded.
+
+The existing APIShared Chainloader hook dispatches synchronously after the real
+loader selected and loaded the target assembly and immediately before its ordinary
+AddComponent(Type). Observers run in ascending order, then ordinal owner GUID and
+registration ID. They execute outside registry locks. Exceptions and even failed
+diagnostics cannot escape to the loader or prevent the next observer. The legacy
+SE/dependency-shadow callback still runs afterwards. No new native hook is involved.
+
+Context contains immutable selected owner/target GUID, plugin version, absolute
+assembly path, entry type and selected inventory, plus the actual loaded Type,
+assembly full name and module MVID. Target type and loaded path must match the
+selected metadata. These facts identify the selected plugin assembly; they do not
+certify every package asset or guarantee a selected owner will later load. An owner
+already in the loader's failure set is refused. Consumers remain responsible for
+validating correction-specific IL/ABI/native contracts and dependency readiness.
+
+An unknown loader, missing or disabled companion/runtime, invalid pair, missed
+selection, or late registration leaves the observer unavailable. Do not repair an
+already published native hook or retry from ordinary plugin Awake. AssemblyLoad
+alone is not equivalent: an already loaded assembly need not produce another event,
+and that event precedes the loader's exact PluginInfos assignment. The service uses
+the existing selected-plugin AddComponent boundary instead.
+
+Source-only staging and desktop tests do not prove Unity-Mono early compilation,
+startup ordering or game behavior. Those require explicit integrated startup tests
+with the same selected package pair before release. No consumer-specific correction
+or mod identifier belongs in this service.
+
+
+### Deferred declarations in a normal consumer DLL
+
+`EarlyPluginActivationProviderAttribute` is an additive alternative to a separate
+consumer preloader companion. Put the assembly attribute in the normal consumer
+DLL, referencing `APIShared.DependencyBootstrap.dll` with `Private=false`:
+
+```csharp
+[assembly: APIShared.DependencyBootstrap.EarlyPluginActivationProvider(
+    "Example.Consumer", "early-observer", "Example.Target",
+    "Example.EarlyProvider", "BeforeTarget", order: 0)]
+
+namespace Example
+{
+    internal static class EarlyProvider
+    {
+        public static void BeforeTarget(
+            APIShared.DependencyBootstrap.EarlyPluginActivationContext context)
+        {
+            // Validate feature-specific managed/native contracts here.
+            // No Unity objects, plugin initialization, or future-Awake assumptions.
+        }
+    }
+}
+```
+
+The owner GUID must name an actual selected plugin entry **in this same DLL**.
+A host cannot lend its selected identity to an unselected payload in another DLL.
+Several selected plugin entries may share a DLL; declaration ownership remains
+explicit. Target GUID must also be selected. Names are CLR full type/method names,
+not assembly-qualified strings. Provider must be declared on that type as a public,
+static, nongeneric method returning void and accepting exactly the public context.
+The type must be nongeneric and its actual Module must be the inspected manifest
+DLL, with matching path and MVID; linked netmodules cannot supply provider code.
+The inspected manifest DLL containing a module initializer is refused. Consumer static initializers and the complete provider call graph remain
+the consumer's responsibility: keep them early-safe and independently audit them.
+
+Discovery reads Cecil metadata only from actual Chainloader winner paths. It does
+not load consumers, enumerate plugin directories or execute custom attributes.
+No consumer is eagerly loaded ahead of the target boundary. Declarations share
+owner-local IDs and deterministic ordering with existing preloader registrations.
+An existing preloader registration wins an ID conflict. Same-DLL owner validation
+precedes duplicate grouping: an invalid declaration in another DLL cannot poison a
+legitimate owner-local ID. Duplicate declarations from that legitimate owner DLL
+are all rejected. Existing TryRegister signatures, deadline,
+callback ordering, failure isolation and lifetime remain unchanged.
+
+At the existing BeforePlugin target boundary, the wrapper verifies the selected
+owner's complete hard-dependency closure, inclusive minimum versions, absence of
+hard cycles and currently known loader failures. Selection is required; plugin
+Awake or already-loaded assemblies are **not** required. This deliberately permits
+a target that precedes the owner's dependencies in the normal startup order.
+It does not promise that the owner or any dependency will later Awake successfully.
+A soft dependency remains optional; the target is selected separately.
+
+The wrapper checks selected module metadata and then calls Assembly.LoadFile on
+the absolute selected owner path. Actual location, assembly identity and MVID must
+match discovery. It binds/prepares the static delegate, checks again and invokes
+once outside registry locks. For names relevant to the owner/target and their selected hard closures, each
+actually loaded assembly must match a complete selected path/identity/MVID record.
+Different selected GUIDs may legitimately use the same simple name at different
+versions/paths; these are matched independently. Unrelated loaded modules do not
+globally gate this provider. Unknown wrong-path/MVID loads for relevant names remain
+refused, and the actual owner LoadFile result is pinned to its own record. Future
+unloaded dependencies remain unloaded by the validator. Normal resolver policy is retained: no global resolver is installed.
+It checks loaded identities again after callback completion. An arbitrary consumer
+can trigger further loads inside its own body; these checks cannot retroactively
+undo a consumer's effects. They do not preauthorize those loads or prove how arbitrary future/transitive
+assembly references will resolve. Early providers
+must avoid such unvalidated side effects and validate their own early call graph.
+MVID is a module identity, not a cryptographic package or IL-integrity certificate.
+
+Rejected metadata/binding yields Unavailable for that declaration; an exception in
+consumer code yields CallbackFailed. Diagnostics never format foreign exceptions
+and cannot stop the next observer or original AddComponent. Missing/duplicate
+metadata is logged and grants no callback. Declarations have no public registration
+object: a consumer needing readiness should retain its own successful callback flag
+and leave its feature inactive if the callback was absent. Never repair a missed
+early boundary by patching an already published native hook from ordinary Awake.
+The declaration does not guarantee Unity/plugin initialization or enable a feature.
+
+The production-source bootstrap fixture emits small independent managed consumer
+assets with Cecil and exercises actual discovery, the existing broker, LoadFile and
+delegate binding. It covers selection/closure/version/failure, identity changes,
+invalid declarations/signatures/module initializers, ordering/conflicts, once-only
+execution and isolated errors. The test driver removes assets after the executable
+exits because Framework may retain file locks. Desktop tests do not replace real
+Unity-Mono startup/provider coexistence acceptance for the exact delivered pair.

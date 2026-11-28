@@ -1,13 +1,76 @@
 # Third-party integration guide
 
+For a correction that must run before another plugin's Awake, use the bootstrap companion's [early plugin activation observer](DEPENDENCY_BOOTSTRAP.md#early-plugin-activation-observers). Register from your preloader Finish, never ordinary plugin Awake. It observes an existing loader boundary and does not instantiate, reorder or veto plugins.
+
+## Native storage for virtual goods
+
+Use [`ModApiClient.NativeStorage`](NATIVE_STORAGE.md) when custom goods must occupy
+native Armory or Granary capacity and trade against real gold. Register before the
+first world; issue exchanges only in an authorized engine-protected boundary.
+The service owns physical rows, its private ledger and matching save entries.
+Recipes, hauling, art, player authorization and command transport remain consumer
+responsibilities. Existing overlapping private capacity detours must be migrated.
+
+Follow the [NativeStorage save-policy contract](NATIVE_STORAGE.md#material-save-policy-compatibility-change):
+ordinary registrations keep reader 2 and their real-multiplayer path. Explicit
+`client.CriticalSaves` enrollment can request the SP/editor writer cohort and
+reader 3 before the first storage registration. Follow the
+[protected participant workflow](SAVE_DATA.md#opt-in-protected-save-participants).
+Legacy import and private-ledger retirement still require a verified consumer migration.
+
+For a per-building display or withdrawal plan, observe the exact store and call
+the registered good's `TryGetQuantity`; combined virtual occupancy is not that
+good's quantity. Follow the [protected read workflow](NATIVE_STORAGE.md#read-one-good-in-one-store),
+which grants no mutation authority.
+
+For an existing owner ledger, [typed cold import](NATIVE_STORAGE.md#importing-an-existing-owner-ledger)
+stages bounded physical allocations and final cargo from the enrolled record's
+exact `Prepared` delivery. Commit only after the complete matching load under the
+actual engine monitor; all related consumer callers and actor records still need
+a lossless migration before the old ledger retires.
+
+Use `NativeStorageClient.TryExchangeBatch` for an authorized lot spanning several
+stores; looping single-store exchanges cannot make the lot atomic. Retain the
+original snapshots and owner sequence for an in-world retry. See
+[batch bounds, capacity and replay](NATIVE_STORAGE.md#atomic-multi-store-exchanges).
+This supplies no legacy-ledger import or consumer-save cutover authority.
+
+## External production cargo
+
+Use the existing `NativeStorageClient` cargo methods when an external producer
+needs framework-owned undelivered quantity. Register the good, verify production,
+create one owner-sequenced lot and save its creation key with the consumer's actor.
+After loading, reacquire the lot by key. Use its `Remaining` as authoritative;
+there is no second consumer cargo balance to subtract after delivery.
+
+Every call requires an SP/editor world and the caller-held engine monitor. The
+consumer proves custody, player authorization and actual arrival; a framework
+receipt does not supply that evidence. Deposit uses exact cargo/destination
+checkpoints, so retain both original snapshots for the latest in-world retry.
+All pre-load snapshots become invalid. Cargo history also adds a qualified save
+requirement, including conservative handling of unreadable passive records.
+See [the cargo workflow and compatibility contract](NATIVE_STORAGE.md#external-production-cargo) and
+[compiled helpers](../examples/ThirdPartyMod/ExternalCargoExample.cs).
+
+## Virtual custom goods
+
+For goods outside the native `eGoods` table, use the caller-owned Content
+[`CustomGoodsInventory`](CUSTOM_GOODS.md) for bounded stock, atomic changes,
+retry receipts and reservations. Share one authoritative mission instance; the
+consumer retains native integration, engine locking, lifecycle and peer authority.
+See the [compiled example](../examples/ThirdPartyMod/CustomGoodsExample.cs).
+
 **Contents**
 
 - [Example package requirements](#example-package-requirements)
 - [Initialization and ownership](#initialization-and-ownership)
+- [Protected native-world observations](#protected-native-world-observations)
 - [Namespaces and packaging](#namespaces-and-packaging)
 - [Extending APIShared](#extending-apishared)
 - [Declaring native hook sites](#declaring-native-hook-sites)
 - [APIShared interface language](#apishared-interface-language)
+- [Effective native unit moves](UNIT_MOVES.md)
+- [Effective world mutations](WORLD_MUTATIONS.md)
 - [Native simulation ticks](#native-simulation-ticks)
 - [Managed engine-run boundaries](#managed-engine-run-boundaries)
 - [Demand-driven engine readback](#demand-driven-engine-readback)
@@ -23,6 +86,7 @@
 - [Script Extender bugfixes](SCRIPT_EXTENDER_FIXES.md)
 - [Plugin entry points with optional APIShared](#plugin-entry-points-with-optional-apishared)
 - [Versioned save data](#versioned-save-data)
+- [Steam game dependencies](#steam-game-dependencies)
 - [Workshop package cleanup](#workshop-package-cleanup)
 - [Loose Workshop packages](#loose-workshop-packages)
 - [HUD integration](#hud-integration)
@@ -33,6 +97,7 @@
 - [Reacting to created and recruited units](#reacting-to-created-and-recruited-units)
 - [AI military admission](AI_MILITARY.md)
 - [Assassin obstacle completion](#assassin-obstacle-completion)
+- [Weighted Assassin reconstruction](#weighted-assassin-reconstruction)
 - [Gate access contributions](#gate-access-contributions)
 - [Enemy-unit building proximity and Peace Time](#enemy-unit-building-proximity-and-peace-time)
 - [Plague standing-height policies](#plague-standing-height-policies)
@@ -135,6 +200,25 @@ continues every frame only while pending and not already loading.
 
 ## In-game test automation
 
+Use the four-required-argument overload
+`StartSkirmish(map, opponents, peaceTimeMinutes, beforeLaunch)` for deterministic
+consumer preparation after the SDK has selected the map, added opponents and
+applied optional lobby peace time. The synchronous Unity callback runs once,
+then the SDK revalidates the exact live room and selected map before ordinary
+Play. Throwing aborts launch. Keep it short; do not yield, start another mission
+or retain transient native pointers. The existing three-argument overload keeps
+its optional peace argument and delegates with no callback. In particular, a
+third `null` remains unambiguous and argument validation stays deferred until
+enumeration. Do not interleave preparation with unspecified iterator yields:
+old frontend lobby objects may remain visible before the SDK opens a new room.
+
+`AutomationRun.StartSkirmish` accepts the native `AILords` enum (Rat is1),
+and translates it to Vanilla's distinct zero-based lobby type (Rat is0) for
+both adding and confirming opponents. Earlier builds passed the native value
+directly and therefore selected the next lord. This corrects that behavior
+without changing the public signature or accepted enum range; callers must not
+compensate by passing a different enum member. It does not bypass DLC eligibility.
+
 Get the owner-bound client with `ApiShared.ForMod(yourGuid).Automation`. After
 APIShared initialization, explicitly start a run on Unity from your development
 build. A run receives a GUID, a sequence of named `AutomationStep` objects and a
@@ -164,6 +248,12 @@ settings policy to the regular game and APIShared entry points.
 Use `APIShared.ModSettings` for settings and `APIShared.GameModes` for mode contracts. Settings XAML imports `clr-namespace:APIShared.ModSettings;assembly=APIShared`. Compile against the selected APIShared package and check that it contains every API used by your mod; this guide describes the source checkout. Author-specific permission tables belong in consumers, rather than APIShared; construct profiles for your own rules. Command/formation implementations belong to their consuming mods; use the public route-search events for the documented preference extension.
 
 Release consumers with hard minimum APIShared/Script Extender versions and `<Private>false</Private>` for runtime references. Never include APIShared.dll, Script Extender DLLs or game DLLs in the consumer package. Put your XAML under the usual mod Override directory. Keep one centrally installed APIShared instance.
+
+For a settings upgrade that derives a new property from older stored values, implement
+`IModSettingsStoredSnapshotMigration`. It receives sparse selected values before defaults;
+explicit empty/null/default values still count as present. The existing mission converter
+remains separate. Custom readers use `ModSettingsMigration.MigrateRawStoredSnapshot` at
+that same boundary; see [the stored-value conversion contract](MOD_SETTINGS.md#converting-missing-stored-values-before-defaults).
 
 ## Extending APIShared
 
@@ -253,6 +343,21 @@ that differs from the key takes precedence. Empty/key results or translation
 exceptions fall back to APIShared's selected catalog. APIShared does not replace
 Vanilla text or text supplied by consumers. Technical diagnostics, protocol values
 and mod identities are not translated.
+
+## Protected native-world observations
+
+Acquire `ModApiClient.TryGetNativeWorldReads` after API publication when a read
+needs the existing mission owner's coherent loaded-world and managed-ready
+metadata. Call under the acquired client's exact engine monitor. The overload
+taking a retained snapshot checks opaque world identity and returns fresh mode
+facts; old snapshots remain historical values. Queued lifecycle events and a
+cached mode decision cannot substitute for this read.
+
+This is point-in-time observation, including known multiplayer, with no mutation,
+transport, native pointer lifetime or synchronous before-reset authority. Follow
+the [mission observation guide](MISSION_LIFECYCLE.md) for acquisition, readiness,
+refresh, failure and native ownership limits, and the
+[compiled example](../examples/ThirdPartyMod/MissionExample.cs).
 
 ## Native simulation ticks
 
@@ -391,6 +496,13 @@ avoid touching Unity/Noesis, blocking, or initiating another engine run. The
 pair identifies a managed engine call. Use native ticks to observe advancement
 and a feature-specific readback to establish gameplay effects.
 
+The shared owner has an [internal NativeRun exclusion foundation](WORKER_PRODUCTION_BONUS.md#internal-nativerun-exclusion)
+for independently qualified APIShared integrations. It is not a public suspension
+or veto service. A rejected or stale queued call emits no pair and has no replay,
+including a queued call crossing a suspension epoch after its final hold releases.
+The mechanism excludes only the covered managed run/preDLL chain; Director counters,
+Timer/multiplayer processing, load/reset paths and foreign native calls are not paused.
+
 ## Demand-driven engine readback
 
 After APIShared native initialization, call
@@ -449,16 +561,17 @@ startup snapshot. APIShared logs a warning on every start with the persisted swi
 enabled. Neither the branch nor Debug/Release compilation enables tracing implicitly.
 
 Info messages are not gated: APIShared keeps their number small at the call sites
-(one-time startup and state markers such as Workshop transaction outcomes), so they
+(one-time startup and state markers such as Workshop installation outcomes), so they
 are available in every player log. Routine and per-use tracing is Debug. Scroll
 tracing additionally needs the caller's `enableScrollDiagnostics` option. Services
 receive a forwarding logger so their direct Debug calls cannot bypass the gate.
 Successful native-site summaries are not constructed without opt-in; refused
 registrations still produce warnings. Warnings, errors, capability failure results
 and recovery evidence remain available.
-Workshop `_APIShared/T/*/diagnostics.txt` contains installation warnings and is
-retained without opt-in, alongside the transaction protocol. The independent
-dependency bootstrap emits only warnings/errors and creates no tracing files.
+Workshop installations performed by the preloader at game start are logged on the
+BepInEx source `APIShared.WorkshopInstall` without opt-in; the plugin reports their
+outcome once from `_APIShared/I/result.txt`. The independent dependency bootstrap
+otherwise emits only warnings/errors and creates no tracing files.
 
 Consumer observation contracts retain their existing behavior: registering an
 `IAivBuildStepObserver`, `IEnemyBridgePathObserver` or temporary gate-route observer
@@ -726,12 +839,22 @@ if (import is ICoopAiStartPreviewCapability preview &&
 Mission settings preparation, personal values, settings participant diagnostics, presets
 without SerpsModsHost, settings search, load/save requesters and settings locked during a
 mission are described in [mod settings integration](MOD_SETTINGS.md).
+For an expected rejection during save selection or confirmation, see
+[load/save requester integration](MOD_SETTINGS.md#loadsave-requester-integration).
 
 ## Optional game-mode permissions
 
 For a same-mission restart, wrap the complete preparation and loading action in
 `MissionRestart.Run(ownerGuid, action)` on the Unity thread. This requires a ready
-gameplay session. The dedicated Skirmish restart and the confirmed in-game menu
+gameplay mission. For a direct multiplayer reload in its retained Steam lobby, call
+`MissionRestart.TryValidateMultiplayerMap` on every peer before acknowledging the
+restart. Supply the actual `StartGame` arguments. This read-only check requires a
+completed new-map start, the same participants and launch configuration, and the
+unchanged locally confirmed map. The consumer owns commit coordination. APIShared
+revalidates the committed load and retires its authorization with that attempt.
+A new lobby uses normal map readiness.
+
+The dedicated Skirmish restart and the confirmed in-game menu
 restart already use this boundary; opening or cancelling confirmation does not.
 Nested calls share one attempt. Other launches must use their normal entry points.
 Restart authorization retains the source's Customize provenance,
@@ -794,6 +917,95 @@ Independent pages can instead own a `ModSettingsModeAvailability`, use `GetState
 for observable row state, and supply `SetPreview(contexts, multiplayer)` or
 `SetMission(snapshot)` on the Unity UI thread. Consumers own policy and localization;
 the built-in compact legend has English and German fallbacks.
+
+## Agreeing on simulation features
+
+Register with `SimulationAgreement.Register` once on the Unity thread at plug-in
+startup. Use the same owner GUID and feature ID on every supported installation.
+Report actual hook availability in a side-effect-free callback. The apply callback
+must publish the supplied activation synchronously without installing or removing hooks.
+A required feature rejects mixed readiness. An optional feature receives `false`
+on all peers when even one peer cannot participate. Use the admitted value for both
+sending and receiving simulation commands for the whole match. When an active
+feature detects a runtime loss, call `SimulationAgreement.ReportFault` to stop the
+world through the shared terminal boundary.
+
+## Multiplayer repair boundaries
+
+`MultiplayerResyncEvents` requires 0.62.0. Register both critical callbacks after
+native initialization and before the first world; registrations last for the process.
+They run in order/owner/ID order on the engine-serialized native caller thread,
+outside registry locks. They are not Unity dispatch and have no replay or cancellation.
+Start runs before executed Chore54; completion runs after executed Chore67.
+Serialization and size queries do not notify consumers. A local abort never invents
+a completion callback. Callback exceptions stop the agreed simulation feature.
+
+Use these boundaries to suspend and reset consumer-owned deterministic state on
+every peer. They do not transfer mod state or change native repair data.
+`IsInProgress` is false inside successful completion callbacks so consumers can
+rearm their admitted gates; a failed callback restores the terminal fence. Do not
+start an engine run, load or save from these callbacks. `CheckIntegrity()` is a
+side-effect-free startup/admission probe, not a per-tick query. Combine readiness
+with `SimulationAgreement` for simulation-changing consumers.
+
+### Host-authoritative mod data during repair
+
+`MultiplayerResyncData` requires APIShared 0.65.0. Register each record once
+on the Unity thread after native initialization. Use the same owner GUID, record
+ID, schema version and declared maximum on every peer. The owner GUID and record
+ID each accept 1 to 96 ASCII letters, digits, periods, underscores or hyphens.
+Use `auto-send-rules` for a feature prefix, since `/` is outside that character set.
+The first resolved multiplayer lobby closes registration for the process. Use a gameplay
+package with `NetworkMode=1`. Active records form one required cohort in the
+multiplayer simulation agreement. Check the return value from registration and
+include readiness in your gameplay feature admission.
+
+1. `capture` returns a deterministic byte snapshot. Return an empty array for
+   an inactive record. The client captures at executed repair start and the
+   host captures after Vanilla reaches the repair completion boundary.
+2. `prepare` validates the host bytes against the locally repaired world and
+   builds a private replacement. Prepare all state here and keep simulation
+   unchanged until commit.
+3. `commit` publishes the prepared state. This callback must be short,
+   non-allocating and non-throwing. Rearm any suspended simulation hooks in the
+   existing `MultiplayerResyncEvents` completion callback.
+
+These callbacks run on the native caller thread under the engine monitor.
+Keep Unity APIs, nested engine runs, saves and loads out of the callbacks.
+Registration is retained for the process. Use your own mission lifecycle to
+scope state and your own save record for persistence. The service accepts up
+to 32 records, 1 MiB per record and 4 MiB of declared capacity across records.
+
+The host sends record lengths and SHA-256 digests on Steam's reliable
+channel. Clients reuse matching local bytes and request whole changed records
+in bounded windows. The host waits for every admitted human peer to finish
+preparing before it publishes its own replacements and releases Vanilla's
+completion command. Each client publishes just before executing that command.
+A changed roster, an exceeded transfer deadline or a provider failure stops
+the agreed world through the existing terminal boundary. The guarantee
+requires the supported native image and matching gameplay packages.
+
+Use the owning service's existing integration for
+[per-building tables](BUILDING_STATE.md#usage) and
+[butchered Hunter prey](HUNTING.md#missions-and-multiplayer).
+
+#### Early capture for frozen records
+
+`TryRegisterEarlyCapture` (0.67.0) captures the host record after the
+`MultiplayerResyncEvents` start callbacks, before executed Chore54. Choose it
+for a private record whose writers are already suspended and whose canonical
+bytes stay valid through the repair. For example, a mod can capture frozen
+wall deposit history early and filter it against the repaired grid in
+`prepare`. Use ordinary `TryRegister` for snapshots that read changing or
+repaired native state. Use the same registration mode on every peer.
+
+When every record opts in, the host can advertise the manifest during the
+Vanilla repair. Clients with matching bytes can validate against their
+repaired world and confirm readiness while the host waits for Vanilla's
+acknowledgements. If a client requests changed bytes early, the host holds
+the request until its native completion gate. With a mix of early and
+ordinary records, the host captures opted-in records at repair start and
+sends the combined manifest at the completion gate.
 
 ## Multiplayer actions and messages
 
@@ -909,6 +1121,18 @@ effect is implied. These rules apply only to authenticated channels.
 The adapter is deliberately tied to audited native layout and loaded SE method
 contracts; see [native update requirements](../UpdateToNewDLL.md#authenticated-chore-context-and-submission).
 
+### Native readiness proofs
+
+Create one `NativeReadinessProof` per outgoing proof stream. Call `Begin` with a
+snapshot of peer Steam identities and world nonces, plus the local identity and
+current token and attempt. Feed `TryAccept` the authenticated transport identity
+and each peer's receipt. A ready result requires every peer to agree with the
+local receipt on both native command ID and scheduled tick. Conflicting receipts
+from one peer mark the attempt as mismatched, even if a later duplicate matches. Clear the proof at
+session end or when outgoing readiness is invalidated. Serialize access with
+your existing protocol lock. Consumers still own channel registration,
+world-token issuance, replay checks and execution receipts.
+
 ### Control-plane messages
 
 `RegisterMessage<T>(id, receive, options)` is for control-plane data and presentation,
@@ -932,6 +1156,9 @@ APIShared corrects selected Script Extender defects without consumer registratio
 [Script Extender fixes](SCRIPT_EXTENDER_FIXES.md). Save handlers in particular receive
 `SaveContext.IsSaveFile=true` with a null `FilePath` for synchronized native saves, including
 autosaves; branch on the explicit context rather than assuming autosaves are maps.
+The optional [internal early producer](SCRIPT_EXTENDER_FIXES.md#internal-early-save-context)
+pins only explicitly queried normal/editor saves and adds no public consumer query
+or native-save permission. Unqueried ordinary save callbacks retain their existing context.
 
 ## Plugin entry points with optional APIShared
 
@@ -947,6 +1174,85 @@ is ready, and treat `NoRecord` as a new mission. Follow the
 [record-version migration policy](SAVE_DATA.md#record-version-migration-policy) when the
 format changes, and add a legacy reader when you keep an identifier that already holds data.
 See [Save data](SAVE_DATA.md) and the [compiled example](../examples/ThirdPartyMod/SaveDataExample.cs).
+Consumers coupling early `Prepared` state to mission lifecycle notifications can use
+`VersionedSaveLoad.MissionSessionId`; require the provider build exporting that getter
+and follow its [association contract](SAVE_DATA.md#associating-archive-callbacks-with-a-mission-attempt).
+For a record that must veto incomplete destination replacement, explicitly enroll
+its handle through `client.CriticalSaves` during initialized Unity startup, before
+any world/archive load. Supply private prepare/release callbacks, a known reserved
+marker and its supported reader floor; the record must provide `Prepared`, use
+`SaveGamesAndMaps` and declare `SimulationRelevant`. Request shared NativeStorage
+before its first registration when needed. Follow the authoritative
+[protected participant workflow](SAVE_DATA.md#opt-in-protected-save-participants)
+for same-thread callbacks, original-marker observations, SP/editor limits and
+process lifetime. The compiled example keeps this opt-in separate from ordinary registration.
+The cohort defaults to 8 MiB of encoded records in total. A 16 MiB aggregate requires
+explicit consent from every joined source; default/internal sources keep 8 MiB, and
+record/entry limits do not change. See the same protected workflow for the typed
+`CriticalSaveAggregateBudget` option, snapshot timing and lower-ceiling behavior.
+
+Keeping an identifier and adding a legacy reader only decodes that record; neither
+it nor critical enrollment atomically transfers stock, cargo or authority to
+another service. Retain private ledgers until a complete lossless migration is
+verified. Continue applying ordinary loaded state at its supported lifecycle
+boundary; do not add a competing native save hook.
+Framework implementation work should follow the
+[managed Trail metadata and limits](SAVE_DATA.md#internal-managed-trail-producer-metadata).
+
+## Steam game dependencies
+
+A client-side asset mod can add `SteamAppDependencies` to its `info.json`.
+This example uses Stronghold: Definitive Edition as the required Steam app:
+
+```json
+{
+  "GUID": "Example_SH1Graphics",
+  "Name": "Stronghold graphics",
+  "Version": "1.0.0",
+  "Manifest": 0,
+  "NetworkMode": 0,
+  "SteamAppDependencies": [2140020]
+}
+```
+
+Keep the usual asset-mod layout, for example `Override/Atlas/tile_buildings1/`
+with the atlas texture and `atlas.json`. The same manifest works inside an
+asset-only `.semod`. Install both the APIShared plugin and its matching
+preloader from version 0.75.0 or later. With the gate active, the
+Extender registers the package only when Steam reports access to every listed
+app. An absent field or empty list leaves ordinary registration in place.
+Use an array of positive integer Steam app IDs.
+
+**An older, missing or incompatible APIShared preloader can leave the mod
+active.** The stock Extender can load the usual mod layout and ignore this
+field. The gate controls in-game registration. Files already distributed with
+the package remain accessible. Ordinary mod-dependency checks may still see
+the installed manifest, so avoid hard dependencies on gated asset packages.
+Older lobby compatibility checks that compare the entire mod hash can also
+reject different active mod lists.
+
+For a DLL mod, retain its ordinary manifest and apply the result to local
+features in code, for example on the Unity thread after Steam initializes:
+
+```csharp
+using APIShared;
+using APIShared.Steam;
+
+var steam = ApiShared.ForMod(PluginGuid).Steam;
+if (steam.GetAppAccess(2140020) == SteamAppAccess.Available)
+    EnableLocalGraphics();
+```
+
+`NotAvailable` means Steam answered that the active account lacks access.
+`SteamUnavailable` means the query could not run, for example before the
+Steamworks session is ready. Code can retry after the Extender's
+`OnSteamworksInitialized` Post event. An asset package skipped at startup
+can be retried by restarting the game with Steam available. Access reported by
+Steam may be temporary and says nothing about local installation. Keep local
+Steam access decisions out of synchronized gameplay.
+
+See [preloader diagnostics](DEPENDENCY_BOOTSTRAP.md#steam-app-dependencies)
+for startup troubleshooting.
 
 ## Workshop package cleanup
 
@@ -956,9 +1262,15 @@ and preservation rules are in [Workshop cleanup](WORKSHOP.md#workshop-package-cl
 
 ## Loose Workshop packages
 
-Use the shipped external publisher for explicitly declared Payload packages.
+Follow the [first-upload guide](WORKSHOP.md#upload-your-first-mod-to-steam-workshop)
+to package your mod and publish it with the included uploader.
 The [Workshop guide](WORKSHOP.md) covers publishing, prerequisites, manifests,
-bootstrap maps, consent, embedded-copy replacement, recovery and Windows/Proton limits.
+bootstrap maps, consent, embedded-copy replacement, the
+[installation at the next game start](WORKSHOP.md#installation-preloader-swap) and
+Windows/Proton limits. An update replaces each plugin folder as a whole; if your mod
+keeps player files inside its plugin folder, declare them in a
+[keep list](WORKSHOP.md#keep-list-apishared-keeptxt), or store them below Documents instead.
+`ApplyAsync` stages the change and returns `AwaitingRestart`; the game is not closed.
 
 ## HUD integration
 
@@ -977,7 +1289,8 @@ visibility, enabled state, text or content. APIShared owns layout and paging; yo
 owns command authorization and multiplayer synchronization.
 
 Factories and commands run on the Unity thread and must not block. Troop descriptions
-use Vanilla rollover text; side buttons use the mod-options popup by default.
+use Vanilla rollover text. Side buttons use the shared popup by default. Its text
+follows the button's HUD scale even when Noesis opens it in a separate view.
 See the [catalog](API_CATALOG.md#side-hud-buttons) for layout, refresh, failure,
 tooltip and notification contracts.
 
@@ -1085,6 +1398,75 @@ Successful Pre vetoes remain sticky; notification order is ascending order follo
 by ordinal owner GUID and ID. Failed Pre changes are rolled back. State is private
 to each registration, and registrations added during a call start on the next call.
 
+### Respecting the Vanilla AutoTrade option
+
+Before an automatic market action, call
+`APIShared.Economy.AutoTrade.TryGetPermission(out bool allowed)` from APIShared
+0.76.0. Act only when the call succeeds and `allowed` is true. A successful
+false value is the confirmed Vanilla prohibition. An unavailable result can
+mean loading is in progress, the game mode has no applicable setup option, or
+the old save lacks a confirmed option. Read the permission at each action
+instead of carrying it between missions. Keep it separate from manual trade
+and from the thresholds and toggles for an individual good.
+
+APIShared stores the confirmed option in a regular versioned save record and
+uses the existing multiplayer record agreement when loading. A qualified
+local Vanilla restart payload can supply the value for an older local save.
+Without a confirmed value, APIShared leaves the native loader's behavior
+intact. The Vanilla simulation still performs automatic trades and uses its
+original permission check. The query installs no trade-command hook.
+
+### Market UI actions
+
+The market and shared extended-features actions use the same registration and
+Pre/Post contract. Consumers need an APIShared release that exports these members;
+the original brokers' 0.6.0 minimum does not include these additions.
+
+| Operation | Managed method on `CrusaderDE.MainViewModel` |
+| --- | --- |
+| `MarketSelectGoods` | `ButtonNewTradeGoodsType(object)` |
+| `MarketCycleGoods` | `ButtonCycleTradeGoodsType(object)` |
+| `MarketBuySell` | `ButtonBuySell(object)` |
+| `MarketChangeTradeType` | `ButtonNewTradeType(object)` |
+| `ExtendedFeaturesAction` | `ButtonExtendedFeaturesFunction(object)` |
+
+Every method returns `void`. `Instance` and `ViewModel` refer to the exact receiver;
+`OriginalParameter` preserves its original object, including null, without parsing
+or conversion. `Parameter` supplies the final object to Vanilla or the selected
+replacement. Interpret button strings and current panel state in the consumer.
+`ExtendedFeaturesAction` observes the whole shared extended-features method,
+including calls outside the market. Consumers must establish market context themselves.
+Keep receiver and panel references invocation-local.
+
+`TryRegisterViewInputGuard` attaches a synchronous policy to a MainViewModel
+site. Returning false or throwing rejects the input. The broker captures one
+ordered guard list for the call and checks the original input before Pre. If the
+call has Pre/Post observers and survives Pre, it also checks the final input
+before the original or replacement. Early rejection runs no observers. Late
+rejection is reported to Post as a veto. Nested view calls from a notification
+still check their input. Guards must read state only and avoid issuing UI
+commands. This API checks managed view input. Apply rules for direct commands
+and simulation at their respective boundaries.
+
+Register once during Unity startup. Registration installs only that requested
+managed site, owned by APIShared for the process lifetime. With no notification
+demand, the hook passes through to its original without creating event arguments.
+No market settings, stock model, IDs or price/native hooks are installed by these
+operations. The consumer owns activation, navigation and deterministic multiplayer
+commands; managed completion does not prove that a trade was accepted.
+
+For an owned action, assign `Replacement` in Pre instead of performing it during
+the callback. It receives the final parameter after all Pre callbacks; a sticky
+veto suppresses it and Vanilla. Failed callbacks roll back argument changes, and
+last successful replacement assignment wins. Post receives the registration's own
+State after normal completion, veto, or an original/replacement exception. Use
+`WasReplaced` and `CompletionException` when cleaning up; `OriginalCompleted` is
+false for a replacement. Exceptions from the original or replacement propagate
+after Post and do not retry Vanilla. Nested notification calls retain original
+passthrough. See the [compiled replacement example](../examples/ThirdPartyMod/InterceptionExample.cs).
+
+### Validating final command inputs
+
 Use `GameActionEvents.TryRegisterWithFinalValidation` when a policy must verify
 that the final payload still matches the original request after other mods' Pre
 callbacks. The validator receives read-only original and final arguments and the
@@ -1121,8 +1503,9 @@ GameAction, Presentation, market query and sound brokers share one
 [registry](../src/Core/Events/InterceptionEvent.cs). Without active registrations a
 site calls its original before creating args. An observed call creates its public
 Pre args, one Post args per Post registration, a rollback checkpoint per Pre callback
-and owner-State storage only when a Pre has a matching Post or Accepted. Post
-factories are static and receive an explicit value-type context. Presentation sites
+and private owner-State storage only after a successful Pre supplies non-null
+State for its matching Post, Accepted or final validator. Null State needs no
+owner array. Post factories are static and receive an explicit value-type context. Presentation sites
 pass their receiver to an original delegate created once per site, so no caller
 creates a closure or delegate per call. Public args are not pooled; observers may
 retain them.
@@ -1145,10 +1528,11 @@ closure in the fixture. "Public args" allocates only the objects listed above.
 | Presentation GuiChecks, Pre | 288 | 160 | 104 |
 | Presentation GuiChecks, Pre + Post | 440 | 248 | 192 |
 
-The remaining 56 bytes are the registry's per-call invocation object. An IL test
-rejects closures, delegates, arrays and boxing in the observed caller paths. Each
-additional Post registration adds its Post args; mixed active and dormant internal
-registrations add a filtered snapshot array.
+In those historical measurements, the remaining 56 bytes were the registry's
+per-call invocation object. An IL test rejects closures, delegates, arrays and
+boxing in the observed caller paths. Each additional Post registration adds its
+Post args; that revision also allocated a filtered snapshot for mixed active and
+dormant internal registrations.
 
 Execution time was compared A/B on the same host against 07089d1, with the same
 test entry points in both builds and the GuiChecks site closure reproduced in the
@@ -1169,6 +1553,34 @@ Timing is indicative and not asserted; the host also ran unrelated work (21 to 5
 CPU). Unity's Mono runtime and garbage collector and real callbacks are outside
 these measurements; no FPS change is implied.
 
+#### Lazy private State storage
+
+The registry retains a fresh invocation and public event arguments. It allocates
+its private owner-State array only when a successful Pre supplies non-null State
+for a paired consumer. Failed Pre changes still roll back; null and non-null
+states remain registration-private through final validation, Accepted and Post.
+Later calls cannot change retained completion arguments.
+
+The linked-source [Core regression](../tests/Core.Tests/InterceptionEventTests.cs)
+compares one Pre-only registration with null and non-null paired State after 256
+warm-up calls. In a bounded managed .NET 10 run of 4,096 calls, the original passed
+9/10 tests, failing only the new null-state allocation assertion; the candidate
+passed 10/10. The Pre-only control allocated 491,520 bytes in both variants. Null
+paired State fell from 622,592 to 491,520 bytes; non-null paired State remained
+622,592 bytes. A live one-owner `object[]` control allocated 131,072 bytes, matching
+the 32 bytes saved per qualifying call on that host without assuming pointer size.
+
+This measures the linked registry, not the three compiled production dispatch
+paths. The new [BrokerAllocationTests](../tests/APISharedTests/BrokerAllocationTests.cs)
+comparison for those paths has not run. The actual loaded CLR patch was not
+independently qualified; Unity/Mono, GUI timing and FPS remain outside the result.
+No execution-time improvement is claimed.
+
+Deferring allocation can move an `OutOfMemoryException` from before Pre callbacks
+to after a successful Pre. Storage allocation remains outside callback exception
+isolation, so such a failure is not reported as a failing handler. No allocation
+pressure or exhaustion-timing equivalence is claimed.
+
 ## Staged values and health
 
 APIShared 0.28.0 adds shared `BeforeFixedValue` and opt-in `AfterFixedValue`
@@ -1180,6 +1592,8 @@ meaning, including the absolute coefficient in fear `SetMultiplier`. Read the
 For maximum HP, register `HealthModifiers` after `LibraryLoaded` and enable
 immutable contributions at synchronized mission boundaries. APIShared captures
 the completed native basis and freezes each generation after one application.
+Policies used in real multiplayer should opt into the shared repair ledger via
+`HealthModifiers.TryEnableMultiplayerResync` during `LibraryLoaded`.
 See [the health contract](HEALTH.md) for save migration, category ownership,
 limits, linked siege towers and the [compiled example](../examples/ThirdPartyMod/HealthExample.cs).
 
@@ -1187,6 +1601,41 @@ For market prices use [MarketPriceModifiers](MARKET_PRICE_MODIFIERS.md) to compo
 per-lot base prices across manual trade, AI, autotrade, HUD and valuation. Existing
 low-level query veto totals remain distinct and compatible. ExtraFeatures' AI
 exception now omits only its own factors, allowing other registered mods to work.
+
+## Observing AI trade and recruitment
+
+`AiMarketEvents` (0.62.0) owns the common native entries for purchase decisions,
+recruitment and actual market buy/sell attempts. Register after LibraryLoaded
+initialization and enable the initially disabled `AiMarketRegistration` logically.
+Never install another hook at those entries. Paired callbacks use immutable value
+contexts and an owner-private numeric token; nested calls retain independent tokens.
+The original runs exactly once with unchanged arguments and return value even when
+an observer fails. A failed Begin has no matching End; a successful Begin always
+receives its paired End, including after logical disabling. Exceptions are isolated
+and optionally reported through the registration's failure callback.
+
+Callbacks execute synchronously on the native caller thread outside registry locks.
+Keep them bounded and do not retain `ProfileRoot`: it is an immediate opaque native
+address. `InvocationId` is local evidence, never a synchronized or persisted identity.
+Observations describe attempts; the consumer must verify actual resource changes.
+Use `CheckIntegrity()` at admission to detect overwritten shared entries, and
+`SimulationAgreement` for any gameplay-changing interpretation. Registrations are
+process-rooted; disabling does not remove executable hooks. Public declarations
+document exact ordering and failure semantics.
+
+## Sharing draw hooks
+
+When your mod changes how units, animals, tiles, chevrons, tile colours or map draw-list
+entries look, register with `APIShared.Presentation.PaintEvents` instead of hooking
+`SpriteMapping.SetBodySprite` or the other draw methods yourself. Several mods then share
+one hook per method, run in a declared order and resolve competing replacements through
+claims instead of load order. Register once at startup; pass a sprite-file filter when you
+only care about some files, and `null` when you must see every paint of the renderers you
+track. Claim before replacing a result and give exact-identity art a lower order than theme
+art. Keep your own hook only as the fallback when registration returns false (an older
+APIShared, or a refused installation). Use `CallOriginalBodySprite` to restore a pooled
+renderer's native frame. The broker is presentation only and does not resolve unit identity.
+See [Shared paint sites](PAINT.md) and the [example](../examples/ThirdPartyMod/PaintExample.cs).
 
 ## Sharing native market price queries
 
@@ -1210,6 +1659,14 @@ trade. Returning zero does not cancel the surrounding transaction. Policies must
 cover AI planning, execution and ally valuations consistently on all multiplayer
 peers. CalculateTradeTotal preserves Vanilla's signed division before unchecked
 multiplication. Do not install a competing detour at either shared query entry.
+
+For per-setting price explanations, create a typed request with
+`MarketPriceModifiers.CreateStatusQuery` and pass it to
+`APIShared.Modifiers.ValueModifiers.TryGetStatus`. The immutable result includes
+the cached shared/AI base-price projection, the current shared-table observation
+with its comparison value, ordered contributions and applied bounds. Keep
+formatting and localization in the consumer. See the
+[status, thread and lifetime contract](MARKET_PRICE_MODIFIERS.md#read-only-composition-status).
 
 ## Ordering units taken from AI groups
 
@@ -1238,6 +1695,23 @@ GameTribeManagerAPI.Instance.IssueMoveHereCommand(ownTribe, x, y, false, 1, Trib
   unit for its own admission rules.
 
 The native contract is in [UpdateToNewDLL](../UpdateToNewDLL.md#group-move-exclusion-mark).
+
+## Shared troop variant identities
+
+Use `ModApiClient.UnitIdentities` for owner-local identity on an exact native
+carrier, instead of private cross-mod identity readers. The service retains native
+pending-recruitment evidence and separates live simulation queries from immutable
+presentation snapshots. It creates no troop, purchase, native type or art. See
+[the identity guide](UNIT_IDENTITIES.md) and the
+[compiled example](../examples/ThirdPartyMod/UnitIdentityExample.cs) for mutation
+context, world lifetime, save preservation and multiplayer limits.
+
+## Native-wallet virtual-good transactions
+
+Use `ModApiClient.GoodsWallet` with an owner-matching `CustomGoodsClient` for a
+checked direct-gold and virtual-stock exchange. Price, control authorization,
+engine context and save/peer coordination remain consumer responsibilities. See
+[wallet usage, atomicity and persistence](GOODS_WALLET.md).
 
 ## Reacting to created and recruited units
 
@@ -1295,6 +1769,26 @@ a queued, settled and delivered unit 108 to 114 ns with four registrations. IL t
 check the compiled SE entry points and the tick guard for heap allocation. The
 fixtures use a fake slot reader, not Mono, the native unit array or consumer
 callbacks; they are not an FPS measurement.
+
+## Weighted Assassin reconstruction
+
+The owner registered through `AssassinPathAPI.RegisterWeightedBuilder` controls its
+process-wide reconstruction policy with `SetWeightedReconstructionEnabled`.
+The existing `(ownerGuid, enabled)` overload retains its building-endpoint
+relaxation and raw-IsWall test. The additive
+`(ownerGuid, enabled, ignoreGoodsyardWallFlag)` overload corrects stockpile
+eligibility with `ignoreGoodsyardWallFlag: true`.
+
+Only after ordinary native connection checks fail, at least one endpoint must
+have IsWall without GoodsyardRelated. A stockpile alone cannot authorize climbing
+onto another structure; an actual wall at the other endpoint remains sufficient.
+Ordinary movement through stockpiles and building entrances is unchanged. The
+weighted search must apply the same rule; the setting does not rewrite an already
+published unit route. Apply identical
+policy on every multiplayer peer. Disabling weighted reconstruction clears the
+correction; the existing two-argument call also restores its raw-IsWall default.
+Independent direct-gatehouse activation preserves this choice. Policy publication
+changes aligned data only; the process-owned native hooks remain installed.
 
 ## Assassin obstacle completion
 
@@ -1608,10 +2102,39 @@ text and display name are not authenticated gameplay authority.
 Vanilla truncates each displayed lobby message at 300 characters. Consumers must
 split longer support reports before sending them and prevent receive/send loops.
 
+### Local lobby system messages
+
+For an informational hint such as a completed Workshop update, call
+`APIShared.Lobby.LobbyLaunchStatus.TryShowLocalSystemMessage(lobbyId, localizedText)`
+on the Unity thread with the Steam lobby ID that the hint belongs to. This renders
+one local system line even when ordinary chat is muted. It uses the normal chat
+notification and leaves the player's chat visibility alone. It returns `false`
+when called outside the specified active Steam lobby, during a mission, before the
+renderer is available, from another thread, or with empty or oversized text.
+Each line must fit Vanilla's 300-character limit. The caller decides when to
+show a line and what to log.
+
+### Lobby launch status
+
 `APIShared.Lobby.LobbyLaunchStatus` explains why a multiplayer lobby cannot start yet.
 For blocking Ready/Start and prepared multiplayer-save admission, `LobbyLaunchGuards` supplies a context whose
 `RequiresPeerAgreement` distinguishes the exact Vanilla local Play/Coop branches
-from fresh network lobbies. Prepared saves run the same guards after settings and
+from fresh network lobbies. The additive `PreparedSave` snapshot identifies an
+SDK-owned selected-save attempt; it is null for ordinary buttons. Typed readiness
+registrations may return `Waiting` while peer data arrives, or `Rejected` for an
+invalid attempt. Existing string registrations retain their rejection behavior.
+See [prepared-save lifetime](SAVE_DATA.md#prepared-multiplayer-save-lifetime).
+
+`LobbyActionEvents.TryRegisterObserver` observes commands through the same permanent
+button hook. Register on Unity with your own owner GUID and stable ID. Notifications
+contain the lobby, command, Ready before/after, and whether the existing original
+hook chain was invoked. They do not prove physical user input or a successful game
+start. To preserve manual Unready, mark your own synchronous automatic command,
+then stop its intent on an observed `Ready` true-to-false transition outside that
+scope. Settings/map resets are not button notifications. Observer exceptions are
+isolated; nested observer commands execute normally without recursive observation.
+
+Prepared saves run the same guards after settings and
 fingerprint validation at host release, client acknowledgement and final start;
 their `HostLoadGame` context has a null lobby receiver, and only a freshly validated
 solo-host roster bypasses peer agreement. In-game MP flags are not lobby evidence. See the
@@ -1780,6 +2303,52 @@ control's `FontSize`. `state.Text` labels diagnostics/occupancy rather than repl
 content. Existing button APIs, Vanilla objects and commands are unchanged.
 See `RegisterInlineEditor` in the [menu example](../examples/ThirdPartyMod/IngameMenuExample.cs).
 
+To reuse an original game button instead of adding or displacing an action, call
+`IngameMenuActions.TryOverrideVanillaAction(ownerGuid, id, row, enabled, execute,
+out registration, out reason)`. This applies to any `IngameMenuRow`. It creates no
+placement claim or extra-page entry and retains the existing button's label,
+visibility, style, command binding and identity. The `Func<bool?>` provider returns
+null to keep Vanilla behavior, false to disable and consume the command, or true
+to enable the button and invoke your action instead of Vanilla. It is evaluated
+freshly at the click, including when the visible enabled state has become stale.
+The consumer supplies its own authority/session checks and confirmation/pause flow.
+If APIShared cannot take over a menu's layout (for example after a game update; the
+error is logged), that menu stays Vanilla: the override neither changes the button
+nor intercepts its command, and the provider is not called.
+
+Only one permanent override may own a row. Conflicts and duplicate owner-local IDs
+are rejected without replacing the earlier registration. Providers, commands and
+registration run on initialized Unity. The mission-lifecycle capability must be
+available because its existing menu-command dispatcher owns the interception;
+registration rejects without changing the menu if that prerequisite is unavailable.
+Use the returned handle or owner-wide
+`Invalidate` after relevant changes. Closed-menu and recursive invalidation rules
+are the same as ordinary actions. Provider exceptions disable and consume the
+command; command exceptions are isolated without falling through to Vanilla.
+Failures are logged once per registration, and later events may retry the provider.
+Restoring null removes only the override's own enabled value: later foreign writes
+are preserved. Before each Vanilla `Init`, APIShared removes only its own enabled
+values; Vanilla's subsequent mode-specific writes take precedence, while buttons
+that Vanilla leaves unchanged retain their original baseline. Existing
+placement claims remain independent; if another mod displaces the original button,
+the override still belongs to that original button rather than its replacement.
+
+With APIShared 0.66.0 or later, hide an original button on both pages by calling
+`IngameMenuActions.TryRegisterVanillaSuppression(ownerGuid, id, row, shouldSuppress, out reason)`
+on initialized Unity outside menu callbacks. Identify the button with `IngameMenuRow`
+and use an ID unique across your menu registrations. Each registration lasts until
+process exit. Any provider returning true hides the original. When all providers
+return false, its current game-mode visibility and ordinary placement apply.
+Suppression affects local presentation. Mod controls can still occupy the row,
+and the original retains its bindings, command and any registered override.
+
+Providers run at menu opening, on return from a dialog, during menu action
+revalidation and on owner invalidation while open. Call `IngameMenuActions.Invalidate(ownerGuid)`
+after relevant changes. Provider exceptions count as false for that evaluation
+and are logged once per registration. Cached occupancy shows the original claim's
+last observed `State` and reports suppression separately via `IsSuppressed`.
+See `RegisterHelpSuppression` in the [menu example](../examples/ThirdPartyMod/IngameMenuExample.cs).
+
 Rows have stable `IngameMenuRow` names independent of mode-specific visibility.
 Each has Left and Right; Vanilla is the Right fallback. A single visible button
 uses the normal full width; two share a row. A mod can activate a position even
@@ -1817,7 +2386,8 @@ state and effective ownership. Before first evaluation HasState can be false;
 closed-menu snapshots can be stale. Queries do not read native state or call mods.
 
 `new IngameMenuActionOptions()` registers exclusively for the additional-actions
-page. Every visible displaced mod or Vanilla action also appears there, once.
+page. Visible displaced mod actions and visible, unsuppressed displaced Vanilla
+actions also appear there once.
 Entries sort by order, ordinal owner GUID, then action ID. Invisible actions take
 no space; disabled actions remain listed. The extra-page button appears before
 Resume only while the page has entries. Both pages support bounded scrolling and
@@ -1978,17 +2548,76 @@ stationary; do not clear unrelated camera reports or enqueue stale cross-mission
 camera work. This broker does not select a building or move the camera itself.
 
 
+## Building panel controls and per-building choices
+
+Use [BuildingPanelSections](BUILDING_PANELS.md) to add a control to Vanilla's building panels
+instead of patching `HUD_Buildings.xaml` and polling the open building: APIShared owns the host
+and the detection and calls Opened, Updated and Closed on Unity. Use
+[BuildingStates](BUILDING_STATE.md) for the player's per-building choice behind such a control:
+owner requests are validated and applied on every peer in the same tick, saved with the game and
+readable from managed and native simulation code. A table can opt in to applying one owner value
+to all of the sender's living buildings of the selected type. Register a control's owner commands
+as [building actions](BUILDING_PANELS.md#presenters-and-building-actions) so that spectator and
+foreign-control mods that present another player's panel can use it without reflection.
+For a custom building variant on a native type, such as a garrison on the stone barracks, register a
+[recruitment-area replacement](BUILDING_PANELS.md#recruitment-area-replacements) instead of hiding
+Vanilla's recruitment panels yourself, and explain its effective owner in your settings from its status.
+
+## Local input and mod keybinds
+
+Use `InputState.PhysicalModifiers` for physical modifier keys, `ReadModifiers` for
+Noesis input events, and `ReadGestureModifiers` for UI gestures that still accept the
+mouse when the keyboard is routed to the game. Use the game-action methods for Vanilla
+actions that players can rebind. Use Script Extender press and release events for
+edge-triggered behavior and query held state inside the relevant gesture callback.
+
+After managed initialization on Unity, register one `ModKeybindRegistration` per action.
+The owner and action IDs are stable. The registration's name and binding readers are called
+on Unity. The edit predicate and normal settings setter control changes, the execution
+predicate controls in-game activation, and the action only requests the existing command.
+The game settings page lists registrations by mod. A mod can also call `BeginCapture` from
+its own editor, pass its visibility predicate, and route active Noesis preview input through
+`TryCapture`. Assignment ends on Escape, lost focus or a closed surface. Call
+`NotifyBindingChanged` for settings changes made outside the shared editor.
+
+For example, a preview overlay with an existing local binding can register:
+
+```csharp
+var shortcut = new ModKeybindRegistration(MyPluginGuid, "toggle-preview", "My Mod",
+    () => Localize("TogglePreview"), new KeybindChord(KeyCode.B),
+    () => settings.PreviewShortcut, chord => settings.PreviewShortcut = chord,
+    chord => chord.Key != KeyCode.Escape, () => settings.CanEditPreviewShortcut,
+    () => preview.CanToggle, preview.Toggle);
+if (!ModKeybinds.TryRegister(shortcut, out string reason)) Log(reason);
+```
+
+The broker reuses the Script Extender input stream. Trigger matches use the exact modifier
+combination and leave Vanilla input available. The editor warns about duplicate chords
+without rewriting either binding. Keep local shortcut settings local and use the mod's
+existing authenticated command path for effects shared in multiplayer.
+
 ## Ally gifts and send-dialog extensions
 
-Use [AllyGoodsPanelExtensions](ALLY_GOODS_PANEL.md) to add a section or noninteractive per-ware icon markers without replacing existing controls or owning another mod's layout. Marker factories create durable controls per ware and host; update their Visibility on Unity and request rearrangement through the registration. Read the current selection again when executing a UI command. The compiled `AllyGoodsExample` demonstrates owner-local section registration.
+Use [AllyGoodsPanelExtensions](ALLY_GOODS_PANEL.md) to extend the send dialog without replacing existing controls or owning another mod's layout. New sections can select `AllyGoodsSectionPlacement.GoodsDialogBottom` to follow the marked visible goods frame, even if another mod enlarges the surrounding menu root. The original overload retains `PanelRootBottom`. Query `TryGetLayoutAvailability` after subscribing to `LayoutAvailabilityChanged`; this reports presentation availability, not gameplay permission.
 
-Use [AllyTransfers](ALLY_TRANSFERS.md) for immediate gifts only within the shared synchronous simulation context. Authenticate rule edits through the existing Chore channel and schedule matching deterministic decisions with native simulation ticks. Net transfer observations, source bounds and capacity are separate from UI command completion.
+`TryRegisterFooterControl` adds a compact launcher independently of section visibility. Multiple owners share one centered row and a bounded **More...** popup when necessary. Controls remain cached across selection and visibility changes; explicit content refresh or host replacement recreates them. Replacement layouts can declare the `GoodsFrame`, `Footer` and optional direct-child `FooterBackground` roles. Unmarked foreign footer content is never assumed to be decoration. See the dialog contract for geometry and failure behavior.
+
+For an optional shared background, use `TryRegisterFramePresentation` with a fresh noninteractive decoration and immutable `AllyGoodsFrameOptions`: specify content padding, visual overflow, maximum extension height, viewport margin and section spacing. The first enabled profile in order/GUID/ID order wins; registrations start disabled and factory failures retain the standard presentation without trying a lower-priority profile. Consumers own all styles and metric values. APIShared assigns bounds and temporarily owns only the original frame's opacity when safe; foreign opacity bindings prevent joining. Legacy sections, footer controls and gameplay remain independent. See the dialog contract for caching and failure behavior.
+
+Marker factories create durable controls per ware and host; update their Visibility on Unity and request rearrangement through the registration. Read the current selection again when executing a UI command. The compiled `AllyGoodsExample` demonstrates anchored sections, an explicitly configured frame presentation, a footer launcher and layout availability, and retains a separate legacy-overload example.
+
+Use [AllyTransfers](ALLY_TRANSFERS.md) for immediate gifts only within the shared synchronous simulation context. Authenticate rule edits through the existing Chore channel and schedule matching deterministic decisions with native simulation ticks. Net transfer observations, source bounds and capacity are separate from UI command completion. Optional silent gifts use the explicit request overload and `CanSuppressVanillaChatMessages`; existing constructor calls retain Vanilla messages. Synchronize this option with the transfer decision; see the transfer contract for observer/nesting and unchanged sound/reaction behavior.
 
 <a id="fixed-worker-production-bonus"></a>
 
 ## Worker production modifiers
 
 For actual-output base quantities, fixed percentages and [per-level fear contributions](WORKER_PRODUCTION_BONUS.md#fear-levels), use the [worker production service](WORKER_PRODUCTION_BONUS.md). Register a process-held desired profile, inspect and present its typed status, and let shared mission admission activate the resolved rules. The channels use staged factors or fixed values. The legacy absolute-percentage facade remains supported. Consumer mods own settings and localization. APIShared owns mode-profile evaluation, exact saved credits, zero-output completion, transport and rendering.
+
+For bonuses based on goods actually delivered, register a process-held observer with
+`ProductionGoodsReceived.TryRegister`, then logically enable its handle only at
+your synchronized mission boundaries. Check `IsAvailable` and surface its
+`Diagnostic` when the configured feature requires it. See the [receipt contract](WORKER_PRODUCTION_BONUS.md#received-production-goods).
 
 ## Weapon workshop options
 
@@ -1997,6 +2626,20 @@ startup. Use `WithIngredientAmount` to set the cost per charge in the workshop's
 native ingredient. The [weapon workshop guide](WEAPON_PRODUCTION.md) covers the
 registration example, ingredient limits, Shift selection, AI, and requirements
 for multiplayer and saved games.
+
+### Workshop output in shared custom storage
+
+Bind a registered `NativeStoredGood` using `WeaponProductionOptionDefinition.WithStoredOutput`
+to reuse the existing native workshop/template pipeline. The shared producer owner
+coordinates physical custom credit, native cargo debit and the critical save pair.
+Registration ownership, Armory-only routing, current offline/editor admission and
+native accounting limits are in the [workshop guide](WEAPON_PRODUCTION.md#produce-a-registered-custom-good).
+
+For carry art or diagnostics, use `TryGetWorkerBatch` from an existing held-engine
+boundary to read the tracked worker's latched option and phase. It supplies no
+quantity or native-only inference. Follow the [identity, home and world lifetime
+limits](WEAPON_PRODUCTION.md#observe-a-workers-latched-batch) and the opt-in
+[compiled helper](../examples/ThirdPartyMod/CustomWorkshopExample.cs).
 
 ## Huntable prey
 
@@ -2032,3 +2675,62 @@ and the larger of the human and AI thresholds. True allows a consumer to skip
 additional checks. False requires the usual evaluation, including when the
 native rule could not be validated. Keep the rule stable during the query and
 use the timing and origin capabilities to make configuration changes outside it.
+
+## Typed construction costs
+
+Use `ConstructionCostTarget.FromStructure(eStructs)` for a structure or HUD identifier, or
+`FromMapper(eMappers)` for a menu mapper. Never cast between those domains. Factory calls
+access no game state; equality coalesces known aliases. `Key`/`TryParseKey` use canonical
+symbolic identities rather than numeric indexes. Invalid enums produce invalid targets.
+
+After native readiness, `ConstructionCosts.TryGetDefault` and `TryGetCurrent` return
+immutable `ConstructionCostValues` snapshots. Defaults are the present default table
+(including intentional prior mod changes); current values are live base costs. Neither
+applies free-building exceptions. `TryGetDisplayCosts` instead follows Vanilla's current
+free-building and editor rules on Unity's thread, with a current play state.
+
+`TrySetCurrent(target, eGoods, nonnegativeAmount, out reason)` changes one of wood, stone,
+iron, pitch or gold for all players. The caller owns synchronization, authorization and
+restoration; writes have last-write semantics. Both actual native and visual destinations
+are checked before mutation. Native dock row 109 is readable but not writable because
+Vanilla has no corresponding visual row. -1 is a consumer setting sentinel, not a cost.
+
+`SupportsVanillaCosts` identifies a native row; availability and writable visual bounds
+remain operation-time checks. Braziers have only a human-extra-cost identity. Never fall
+back to unchecked SE cost methods when the service rejects a target. Unknown native
+hashes disable this service independently until its table/layout contract is re-audited.
+
+### Construction material stock and quarry piles
+
+While holding the game engine monitor in an active world, use
+`ConstructionCosts.TryGetPlayerMaterialStock(playerId, out stock, out reason)`
+to read the actual builder's wood, stone, iron, pitch and gold. Compare that
+snapshot with `TryGetCurrent` for base affordability. Mission-specific free builds,
+reservations and additional costs are consumer decisions. The stock read works
+on the simulation thread and has no local-viewpoint dependency.
+
+`QuarryPilePlacement.TryFindInitialCandidate` takes the top-left quarry tile
+and a synchronous predicate for eligible pile coordinates. The native search
+applies its own placement and path-component rules in native order.
+`TryGetRelocationCandidate` returns the indexed perimeter candidate for the requested
+attempt. The consumer owns target validation and relocation policy.
+`TryWithInitialCandidateFilter` scopes an allowed pile tile to one synchronous
+construction callback. Check the resulting quarry and pile records after construction.
+Use the same engine monitor for these operations. The callbacks must not yield
+or start another quarry build.
+
+### Refreshing path components
+
+`PathComponentRefresh.TryRefresh(force, out rebuilt, out reason)` requires the
+game engine monitor in an active world. Set `force` only if a consumer has
+changed topology and must publish a new generation even when the game has not
+marked the grid dirty. Otherwise a clean grid returns success with `rebuilt`
+false. After a failed rebuild, skip the dependent operation.
+
+### Human-only construction extras and refunds
+
+See [Human construction costs](HUMAN_CONSTRUCTION_COSTS.md) for owner registration, effective quotes, reservations, persisted receipts and refund policies. Consumers retain mode authorization. Existing SE Post events alone are not payment commits.
+
+## Shared unit relocation
+
+Use `APIShared.Units.UnitRelocationService` (0.79.0+) for the common native unit-relocation entry. Acquire it explicitly during LibraryLoaded; register read-only policies with a native type filter and explicit `SetEnabled` transitions, then issue exact-lifetime requests only in the existing admitted simulation-tick scope. Do not retain private scanners, hook owners or return-address assumptions. The service supplies no route/job continuation or network authorization. See [the complete contract](UNIT_RELOCATION.md).

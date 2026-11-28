@@ -31,6 +31,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SettingsSearchExample.cs"/>
+    <Compile Include="RecruitmentAreaExample.cs" />
     <Compile Include="UiWorkExample.cs" />
     <Compile Include="StatisticsExample.cs"/>
     <Compile Include="NativeFieldExample.cs" />
@@ -41,11 +42,17 @@
     <Compile Include="WorkshopExample.cs" />
     <Compile Include="SoundExample.cs" />
     <Compile Include="UnitVoiceExample.cs" />
+    <Compile Include="UnitIdentityExample.cs" />
     <Compile Include="LordMessageExample.cs" />
     <Compile Include="PopularityExample.cs" />
     <Compile Include="BuildingTooltipExample.cs" />
     <Compile Include="PathfindingReplacementExample.cs" />
     <Compile Include="SaveDataExample.cs" />
+    <Compile Include="CustomGoodsExample.cs" />
+    <Compile Include="GoodsWalletExample.cs" />
+    <Compile Include="NativeStorageExample.cs" />
+    <Compile Include="ExternalCargoExample.cs" />
+    <Compile Include="CustomWorkshopExample.cs" />
     <Compile Include="ModDataExample.cs" />
     <Compile Include="WeaponProductionExample.cs" />
   </ItemGroup>
@@ -58,4 +65,5 @@
   <ItemGroup><Compile Include="UnitSettledExample.cs" /></ItemGroup>
   <ItemGroup><Compile Include="NativeSiteExample.cs" /></ItemGroup>
   <ItemGroup><Compile Include="IngameMenuExample.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="PaintExample.cs" /></ItemGroup>
 </Project>
