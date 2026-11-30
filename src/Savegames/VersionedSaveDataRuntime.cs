@@ -75,15 +75,15 @@ namespace APIShared.Savegames
         private static List<IDisposable> subscriptions;
         private static object loadAttempt;
 
-        internal static bool RequiresAtomicWrite(bool map)
+        internal static bool RequiresAtomicWrite(VersionedSaveContext context)
         {
             VersionedSaveDataRegistry current; lock (Sync) current = registry;
-            return current != null && current.RequiresAtomicWrite(new VersionedSaveContext(!map, map, ""));
+            return current != null && current.RequiresAtomicWrite(context);
         }
-        internal static VersionedSaveDataRegistry.AtomicSnapshot BeginAtomicSave(bool map, string path)
+        internal static VersionedSaveDataRegistry.AtomicSnapshot BeginAtomicSave(VersionedSaveContext context)
         {
             VersionedSaveDataRegistry current; lock (Sync) current = registry;
-            return current?.BeginAtomicSave(new VersionedSaveContext(!map, map, path));
+            return current?.BeginAtomicSave(context);
         }
         internal static void EndAtomicSave(VersionedSaveDataRegistry.AtomicSnapshot frozen) => frozen?.Owner.EndAtomicSave(frozen);
 

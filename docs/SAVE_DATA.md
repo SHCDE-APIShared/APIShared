@@ -338,6 +338,11 @@ Register opted-in records after native initialization and inspect
 `VersionedSaveData.IsAtomicWriteAvailable`. Registration fails when the shared protected
 writer is unavailable. Existing registrations retain their capture and retention behavior.
 
+Trail Maker templates use the non-gameplay scope. The managed create wrapper
+marks that route for the shared writer because Trail creation and synchronized
+multiplayer saving pass the same native flag. SaveGames-only registrations
+are excluded from templates.
+
 For an in-scope save, the existing native writer owner holds the actual engine monitor,
 captures each required record once before creating the temporary native file, and reuses
 the complete frozen record during the Extender archive callback. Capture must be brief:

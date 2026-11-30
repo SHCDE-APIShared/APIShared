@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using APIShared.Savegames;
+using APIShared.ScriptExtenderFixes;
 using APIShared.NativeSites;
 using APIShared.PlayerControl;
 using BepInEx.Logging;
@@ -111,7 +112,11 @@ namespace APIShared.Economy
             // A nested writer must not bypass an active transaction merely because its
             // own map/save scope has no required records. Preserve the outer path/I/O proof.
             if (saving) return Failed("Nested protected save rejected; the previous save remains untouched.");
-            bool requiredRecords = VersionedSaveDataRuntime.RequiresAtomicWrite(map != 0);
+            // Trail creation and synchronized saves both pass zero to the native writer.
+            bool editorMap = map != 0;
+            bool gameplaySave = !editorMap && !SaveContextRuntime.IsTrailSave;
+            bool requiredRecords = VersionedSaveDataRuntime.RequiresAtomicWrite(
+                new VersionedSaveContext(gameplaySave, editorMap, string.Empty));
             if (!IsAvailable)
                 return requiredRecords ? Failed("Required atomic save support is unavailable.") : original(archive, sections, map);
             sequence++; lastFailed = false;
@@ -138,7 +143,7 @@ namespace APIShared.Economy
                 int end = chars.IndexOf('\0');
                 if (end <= 0) throw new InvalidDataException("The native destination path is missing or unterminated.");
                 string destination = Path.GetFullPath(new string(chars.Slice(0, end).ToArray()));
-                required = VersionedSaveDataRuntime.BeginAtomicSave(map != 0, destination);
+                required = VersionedSaveDataRuntime.BeginAtomicSave(new VersionedSaveContext(gameplaySave, editorMap, destination));
                 string folder = Path.GetDirectoryName(destination);
                 temporary = Path.Combine(folder, ".wp-" + Guid.NewGuid().ToString("N") + ".tmp");
                 if (temporary.Length >= PathCapacity) throw new PathTooLongException("The native temporary save path exceeds its UTF-16 slot.");

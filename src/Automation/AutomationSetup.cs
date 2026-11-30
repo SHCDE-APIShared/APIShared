@@ -21,6 +21,7 @@ namespace APIShared.Automation
     {
         /// <summary>Starts a local Skirmish with the selected map and additional built-in opponents.</summary>
         /// <remarks>Use an unbound step from the main menu. A basename must match exactly one lobby row.
+        /// Opponents use the native one-based AILords enum, translated to the zero-based lobby IDs.
         /// Optional peace time requires the game to offer and retain it. Briefing and ticks are separate.</remarks>
         public IEnumerable<AutomationWait> StartSkirmish(string map, IEnumerable<AILords> opponents,
             int? peaceTimeMinutes = null)
@@ -57,7 +58,7 @@ namespace APIShared.Automation
 
             foreach (var lord in lords)
             {
-                int type = (int)lord;
+                int type = SkirmishLobbyLordType(lord);
                 int count = CountLord(RequireLobby(room), type);
                 lobby.SkirmishAIAddClick(type.ToString(CultureInfo.InvariantCulture));
                 yield return AutomationWait.Until("opponent added: " + lord, () =>
@@ -206,5 +207,13 @@ namespace APIShared.Automation
         private static int CountLord(FRONT_Multiplayer lobby, int type) =>
             lobby.currentLobby.members.Count(member => member.SkirmishMember && !member.SkirmishHumanMember &&
                 !member.dummyToBeKicked && member.GetLordType() == type);
+
+        // The add command and the observed roster count must use the same lobby ID.
+        internal static int SkirmishLobbyLordType(AILords lord)
+        {
+            if (!Enum.IsDefined(typeof(AILords), lord) || lord <= AILords.SK_NULL || lord >= AILords.SK_X1)
+                throw new ArgumentOutOfRangeException(nameof(lord));
+            return checked((int)lord - 1);
+        }
     }
 }

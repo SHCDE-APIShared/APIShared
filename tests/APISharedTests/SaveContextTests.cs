@@ -73,6 +73,39 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void TrailSaveUsesNonGameplayContextWithoutLeakingAcrossThreadsOrFailures()
+        {
+            SaveContextRuntime.ValidateTrailSaveWrapper();
+            var stale = new SaveContext(true, true, "source.map");
+            byte[] restart = { 1 };
+            var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
+                SaveContextRuntime.RunTrailSave((path, data) =>
+                {
+                    Assert.AreEqual("destination.trail", path);
+                    Assert.AreSame(restart, data);
+                    Assert.IsTrue(SaveContextRuntime.IsTrailSave);
+                    var context = SaveContextRuntime.NormalizeSave(stale);
+                    Assert.IsFalse(context.IsSaveFile);
+                    Assert.IsFalse(context.IsMapEditorSave);
+                    Assert.AreEqual(stale.FilePath, context.FilePath);
+                    SaveContextRuntime.RunSynchronizedSave(() =>
+                    {
+                        Assert.IsFalse(SaveContextRuntime.IsTrailSave);
+                        Assert.IsTrue(SaveContextRuntime.NormalizeSave(stale).IsSaveFile);
+                    });
+                    SaveContext outside = null;
+                    var thread = new Thread(() => outside = SaveContextRuntime.NormalizeSave(stale));
+                    thread.Start();
+                    thread.Join();
+                    Assert.AreSame(stale, outside);
+                    throw new InvalidOperationException("trail writer failed");
+                }, "destination.trail", restart));
+            Assert.AreEqual("trail writer failed", failure.Message);
+            Assert.IsFalse(SaveContextRuntime.IsTrailSave);
+            Assert.AreSame(stale, SaveContextRuntime.NormalizeSave(stale));
+        }
+
+        [TestMethod]
         public void LoadedExtenderMethodsAcceptAndCompileTheProductionTransformations()
         {
             Check("PrepareMapArchiveAndGetBytes", typeof(bool), SaveContextRuntime.CorrectSaveFactory);
