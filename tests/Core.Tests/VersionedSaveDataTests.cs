@@ -48,6 +48,15 @@ public class VersionedSaveDataTests
         var gameplay = new VersionedSaveContext(true, false, "save.sav");
         Assert.IsTrue(extender.Registry.RequiresAtomicWrite(gameplay));
         Assert.IsFalse(extender.Registry.RequiresAtomicWrite(new VersionedSaveContext(false, true, "editor.map")));
+        var trail = new VersionedSaveContext(false, false, "mission.trail");
+        Assert.IsFalse(extender.Registry.RequiresAtomicWrite(trail));
+        var trailSnapshot = extender.Registry.BeginAtomicSave(trail);
+        try
+        {
+            Assert.AreEqual(0, trailSnapshot.Records.Count);
+            VersionedSaveDataRegistry.RequireAtomicDelivered(trailSnapshot);
+        }
+        finally { extender.Registry.EndAtomicSave(trailSnapshot); }
         Assert.ThrowsExactly<InvalidDataException>(() => extender.Registry.BeginAtomicSave(gameplay));
         accept = true;
         var frozen = extender.Registry.BeginAtomicSave(gameplay);

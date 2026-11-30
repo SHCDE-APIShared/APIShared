@@ -3,13 +3,23 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.73.4",
+  "Version": "0.74.0",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.74.0",
+      "Changes": [
+        "Add a public Steam app access query and optional SteamAppDependencies for client asset mods. The bootstrap supports both loose folders and .semod packages.",
+        "Keep Trail Maker saves separate from gameplay saves so required gameplay records do not block writing a Trail mission.",
+        "Keep interrupted Workshop rollback consistent when recovery is itself interrupted.",
+        "Clear a human building's placement check against its own cost reservation while still enforcing the base cost and other reservations.",
+        "Use matching AI lord IDs when automation starts and confirms a skirmish."
+      ]
+    },
     {
       "Version": "0.73.4",
       "Changes": [
