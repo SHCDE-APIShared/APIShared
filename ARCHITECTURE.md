@@ -20,8 +20,7 @@ and references its output. This keeps the existing Framework MSBuild usable even
 when it cannot resolve the installed SDK's SDK-style projects itself.
 
 Packages containing Content extend the bootstrap pair with `ContentSHA256`.
-Offline ZIP/map validation and the bootstrap validate these bytes, including after
-initial selection. Historical pairs without Content retain their original shape;
+Offline ZIP/map validation and the package checks validate these bytes. Historical pairs without Content retain their original shape;
 an unclaimed Content DLL is rejected. Upgrade the complete package together: old
 bootstrap binaries cannot validate the extended pair. Build proofs also cover
 Content sources, project configuration and output files.
@@ -42,18 +41,19 @@ one optional confirmed selected-Lord callback. It caches no content. ExtendedDat
 retains Lord selection/transport authority and supplies the current verified source;
 its legacy facade adapts results. See [mod data access](docs/MOD_DATA.md).
 
-The separate `bootstrap` project implements the
-[early dependency correction](docs/DEPENDENCY_BOOTSTRAP.md) and runs the Workshop installation pass
-([safe installation](docs/WORKSHOP.md)) before the chainloader. It does not reference
-the main APIShared assembly; it binds the selected runtime by a validated package
-pair and owns its hooks for process lifetime. It is outside the runtime source glob. Its `src/EarlyEntry` contains the minimal
-listener entry, `src/DependencyCorrection` keeps provider policy and its hook owner
-together, `src/Package` owns pair validation, and `src/Diagnostics` owns tracing.
-`src/Workshop` runs the [Workshop installation pass](docs/WORKSHOP.md#installation-preloader-swap)
-from Finish with the source-linked `src/Workshop/Install/WorkshopSafeInstall.cs`.
-Package/build tools remain under `tools`; isolated tests live under
-`tests/DependencyBootstrap.Tests`. This assembly boundary is required by its earlier
-load phase; it is not a second public APIShared service runtime.
+The separate `bootstrap` project runs the
+[Workshop installation pass](docs/DEPENDENCY_BOOTSTRAP.md) from BepInEx Finish
+before mod discovery. It compiles the installation core from
+`src/Workshop/Install` by source link and can recover an interrupted swap while
+plugin files are closed. The preloader assembly has no dependency on the main
+APIShared runtime. The package carries both assemblies with a hash-bound pair
+manifest.
+
+Ordinary Script Extender discovery and dependency checks use the sibling roots
+prepared by the [Workshop packaging tools](docs/WORKSHOP.md#preparing-nested-plugin-roots).
+Steam-dependent asset payloads are registered on Unity by the static
+`SteamAssetRuntime` using the Extender's public API and Steam initialization
+event. See the [third-party guide](docs/THIRD_PARTY_GUIDE.md#steam-game-dependencies).
 
 | Area | Purpose |
 |---|---|

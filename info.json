@@ -3,13 +3,22 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.74.0",
+  "Version": "0.84.0",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.84.0",
+      "Changes": [
+        "Support Script Extender 2.15 when retaining interpolation notifications and calculating construction costs for projectile decorations.",
+        "Keep building placement and adjacency observations accurate when Script Extender 2.15 reuses event arguments.",
+        "Install explicitly selected nested Workshop mods as ordinary plugin roots and migrate retained player files on package updates.",
+        "Register wrapped Steam-dependent client assets through the Script Extender's public API."
+      ]
+    },
     {
       "Version": "0.74.0",
       "Changes": [
