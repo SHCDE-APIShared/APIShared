@@ -203,9 +203,10 @@ materialization. See [mission application](MOD_SETTINGS.md#applying-and-leaving-
 Optional runtime tracing is marked `API_SHARED_DIAGNOSTICS` and defaults to off;
 see [diagnostic opt-in and observer demand](THIRD_PARTY_GUIDE.md#diagnostic-opt-in-and-observer-demand).
 
-The development-only [early dependency correction](DEPENDENCY_BOOTSTRAP.md) uses
-an independent, pair-validated bootstrap companion. It adds no public API and has
-not yet passed the transferred assembly's game/package-lifecycle acceptance.
+The [Workshop installation preloader](DEPENDENCY_BOOTSTRAP.md) applies staged
+package updates before plugin discovery. Package authors can
+[prepare nested plugin roots](WORKSHOP.md#preparing-nested-plugin-roots) for
+the Extender's ordinary dependency checks.
 
 The internal [Fixes wheat-sale compatibility correction](FIXES_COMPATIBILITY.md)
 runs once at verified startup, after the optional Fixes plugin. It repairs the
@@ -387,6 +388,7 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Per-building state | [Contracts](../src/Buildings/State/BuildingStateContracts.cs), [registration](../src/Buildings/State/BuildingStates.cs) | [Native table](../src/Buildings/State/BuildingStateMemory.cs), [request Chore](../src/Buildings/State/BuildingStatePacket.cs) | [Guide](BUILDING_STATE.md) |
 | Host repair of private gameplay state | [Per-building state](BUILDING_STATE.md#usage), [butchered Hunter prey](HUNTING.md#missions-and-multiplayer) | [Resync contract](THIRD_PARTY_GUIDE.md#host-authoritative-mod-data-during-repair) | Optional, since 0.69.0 |
 | Build-menu availability | [Rules](../src/Buildings/BuildMenu/BuildMenuAvailability.cs) | [Native wrapper owner](../src/Buildings/BuildMenu/BuildMenuAvailabilityRuntime.cs) | [Guide](BUILD_MENU.md) |
+| Effective placement validation | [PlacementValidation](../src/Buildings/PlacementValidation/PlacementValidation.cs) | Final Pre values scoped to the current Extender call | [Guide](THIRD_PARTY_GUIDE.md#reading-effective-placement-arguments) |
 | Chicken population | [Modifiers](../src/Wildlife/ChickenPopulation.cs) | [Native bridge owner](../src/Wildlife/ChickenPopulationRuntime.cs) | [Guide](CHICKENS.md) |
 | Advanced path integration | [Assassin API](../src/Pathfinding/Assassin/AssassinPathAPI.cs), [attack control](../src/Pathfinding/Assassin/AssassinAttackControlAPI.cs), [gate policies](../src/Pathfinding/GateRoutes/EnemyGatePathPolicyBridge.cs), [bridge diagnostics](../src/Pathfinding/GateRoutes/EnemyBridgeDiagnosticBridge.cs), [temporary routes](../src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs), [elevated moat state](../src/Pathfinding/Moat/ElevatedMoatAiState.cs) | Named native contracts and implementations beside each entry | â€” |
 | AIV build observation | [Contracts](../src/Diagnostics/AivBuildStepContracts.cs) | [Capability](../src/Diagnostics/AivBuildStepCapability.cs) | â€” |
@@ -890,7 +892,9 @@ implementation are in [Save data](SAVE_DATA.md).
 Steam user's access to a related app on the Unity main thread. It distinguishes
 available access, no access and an unavailable Steam session. See
 [Steam game dependencies](THIRD_PARTY_GUIDE.md#steam-game-dependencies) for the
-C# and asset-manifest examples.
+C# and asset-manifest examples. APIShared 0.84.0 registers wrapped client assets
+using the public Extender registration API and uses the wrapper to carry ordinary
+mod dependencies.
 
 ## Workshop inventory
 
@@ -907,7 +911,8 @@ change installed files; application requires consent, stages a verified copy and
 returns `AwaitingRestart`: APIShared's preloader swaps the plugin folders at the next
 game start, and the game is no longer closed. Signatures are unchanged; see the
 [compatibility note](WORKSHOP.md#workshop-publishing-and-loose-packages), the
-[keep list](WORKSHOP.md#keep-list-apishared-keeptxt) for player files and
+[keep list](WORKSHOP.md#keep-list-apishared-keeptxt) for player files,
+[preparation and migration](WORKSHOP.md#preparing-nested-plugin-roots) for nested plugin roots, and
 [Workshop contracts and workflows](WORKSHOP.md).
 
 See [Linux deployment](WORKSHOP.md#linux-paths-and-first-install-repair) for path
