@@ -18,23 +18,38 @@ namespace APIShared.Economy
         internal readonly GameBuilding* Home;
         internal readonly int WorkerId, HomeId;
         internal readonly uint WorkerGlobalId, HomeGlobalId;
+        private readonly WeaponProductionOption recipe;
+        private readonly WeaponProductionCargoOwner cargoOwner;
         internal NativeStorageDeliveryActor(GameUnit* worker, int workerId, uint workerGlobalId,
-            GameBuilding* home, int homeId, uint homeGlobalId)
-        { Worker = worker; WorkerId = workerId; WorkerGlobalId = workerGlobalId; Home = home; HomeId = homeId; HomeGlobalId = homeGlobalId; }
+            GameBuilding* home, int homeId, uint homeGlobalId, WeaponProductionOption recipe = null,
+            WeaponProductionCargoOwner cargoOwner = default)
+        {
+            Worker = worker; WorkerId = workerId; WorkerGlobalId = workerGlobalId;
+            Home = home; HomeId = homeId; HomeGlobalId = homeGlobalId;
+            this.recipe = recipe; this.cargoOwner = cargoOwner;
+        }
 
         internal short* CargoCell => (short*)((byte*)Worker + NativeStorageDeliveryEngine.CargoOffset);
+        internal eStructs HomeType => cargoOwner.HomeRemoved ? recipe.BuildingType : Home->r_BuildingType;
         internal bool TryRead(NativeStorageProbe destination, out short cargo)
         {
             cargo = 0;
             int player = destination.PlayerId;
-            if (player < 1 || player > 8 || Worker == null || Home == null || WorkerId < 1 || WorkerId > 9999 || HomeId < 1 || HomeId > 3999 ||
-                WorkerGlobalId == 0 || HomeGlobalId == 0 || Worker->r_GlobalId != WorkerGlobalId || Home->r_GlobalId != HomeGlobalId ||
-                !UnitAccess.IsReallyAlive(Worker) || Home->r_AliveState != AliveState.IsAlive ||
-                Worker->r_ControllableForPlayerId != player || Home->r_PlayerIdOwner != player ||
-                Worker->r_LinkedProductionBuildingId != HomeId || Worker->r_LinkedProductionBuildingGlobalId != HomeGlobalId ||
+            if (player < 1 || player > 8 || Worker == null || WorkerId < 1 || WorkerId > 9999 || HomeId < 1 || HomeId > 3999 ||
+                WorkerGlobalId == 0 || HomeGlobalId == 0 || Worker->r_GlobalId != WorkerGlobalId ||
+                !UnitAccess.IsReallyAlive(Worker) || Worker->r_ControllableForPlayerId != player ||
+                (cargoOwner.IsKnown && cargoOwner.PlayerId != player) ||
                 *(ushort*)((byte*)Worker + NativeStorageDeliveryEngine.DestinationSlotOffset) != destination.Slot ||
-                *(uint*)((byte*)Worker + NativeStorageDeliveryEngine.DestinationGlobalOffset) != destination.GlobalId ||
-                !MatchesRole(Home->r_BuildingType, Worker->r_UnitChimp)) return false;
+                *(uint*)((byte*)Worker + NativeStorageDeliveryEngine.DestinationGlobalOffset) != destination.GlobalId) return false;
+            if (cargoOwner.HomeRemoved)
+            {
+                if (!WeaponProductionRuntime.CanDeliverDetachedCargo(WorkerId, WorkerGlobalId, HomeId, HomeGlobalId, Worker, recipe, cargoOwner))
+                    return false;
+            }
+            else if (Home == null || Home->r_GlobalId != HomeGlobalId || Home->r_AliveState != AliveState.IsAlive ||
+                Home->r_PlayerIdOwner != player || Worker->r_LinkedProductionBuildingId != HomeId ||
+                Worker->r_LinkedProductionBuildingGlobalId != HomeGlobalId) return false;
+            if (!MatchesRole(HomeType, Worker->r_UnitChimp)) return false;
             cargo = *CargoCell;
             return cargo > 0;
         }
@@ -147,7 +162,7 @@ namespace APIShared.Economy
                 writer.Write((byte)3); writer.Write((byte)1);
                 writer.Write(actor.WorkerId); writer.Write(actor.WorkerGlobalId);
                 writer.Write(actor.HomeId); writer.Write(actor.HomeGlobalId);
-                writer.Write((int)actor.Worker->r_UnitChimp); writer.Write((int)actor.Home->r_BuildingType);
+                writer.Write((int)actor.Worker->r_UnitChimp); writer.Write((int)actor.HomeType);
                 writer.Write(destination.Slot); writer.Write(destination.GlobalId); writer.Write(destination.PlayerId);
                 writer.Write((int)destination.Kind); writer.Write(cargo);
                 return stream.ToArray();

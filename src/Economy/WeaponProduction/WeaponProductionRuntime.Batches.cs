@@ -80,10 +80,13 @@ namespace APIShared.Economy
         internal static void MarkLocalProduct(int id, uint gid, int unitId, uint unitGid) =>
             SetPhase(id, gid, unitId, unitGid, BatchPhase.LocalProduct);
 
-        internal static void MarkCargo(int id, uint gid, int unitId, uint unitGid)
+        internal static void MarkCargo(int id, uint gid, int unitId, uint unitGid, int producingPlayer)
         {
             var batch = FindBatch(id, gid, unitId, unitGid);
             if (batch == null) return;
+            if (batch.Phase != BatchPhase.Cargo && batch.Option.Definition.DeliverAfterWorkshopRemoval &&
+                !batch.CargoOwner.IsKnown && IsCargoWorldCurrent())
+                batch.CargoOwner = WeaponProductionCargoOwner.Issued(producingPlayer);
             var state = FindState(id, gid, batch.Option.BuildingType);
             if (batch.Phase == BatchPhase.LocalProduct && state?.Current == batch &&
                 TryBuilding(id, gid, out var building) && HasBufferedProduct(building, batch.Option))

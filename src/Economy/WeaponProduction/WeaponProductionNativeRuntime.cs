@@ -404,7 +404,7 @@ namespace APIShared.Economy
                         // This native call's result is unconditionally issued as carried goods.
                         // The shared zero-output footer also closes the resulting empty charge.
                         WeaponProductionRuntime.MarkCargo(worker->r_LinkedProductionBuildingId, building->r_GlobalId,
-                            unitId, worker->r_GlobalId);
+                            unitId, worker->r_GlobalId, building->r_PlayerIdOwner);
                         if (option.BaseAmount.HasValue) amount = option.BaseAmount.Value;
                     }
                 }

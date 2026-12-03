@@ -58,6 +58,7 @@ namespace APIShared.Economy
             internal int Elapsed, LastTick;
             internal bool HasTick;
             internal BatchPhase Phase;
+            internal WeaponProductionCargoOwner CargoOwner;
         }
 
         internal static void Initialize(CrusaderLibraryLoadContext context, string hash, ManualLogSource log)

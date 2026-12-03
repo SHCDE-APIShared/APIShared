@@ -44,11 +44,12 @@ namespace APIShared.Economy
         /// <param name="priority">Higher values win the available additional slots. Ties sort by ordinal owner and option ID.</param>
         public WeaponProductionOptionDefinition(eStructs buildingType, eGoods templateGood, eGoods outputGood,
             string displayName, int? baseAmount = null, int? workTicks = null, int priority = 0)
-            : this(buildingType, templateGood, outputGood, displayName, baseAmount, workTicks, priority, null, null)
+            : this(buildingType, templateGood, outputGood, displayName, baseAmount, workTicks, priority, null, null, false)
         { }
 
         private WeaponProductionOptionDefinition(eStructs buildingType, eGoods templateGood, eGoods outputGood,
-            string displayName, int? baseAmount, int? workTicks, int priority, int? ingredientAmount, NativeStoredGood storedOutput)
+            string displayName, int? baseAmount, int? workTicks, int priority, int? ingredientAmount,
+            NativeStoredGood storedOutput, bool deliverAfterWorkshopRemoval)
         {
             BuildingType = buildingType;
             TemplateGood = templateGood;
@@ -59,12 +60,13 @@ namespace APIShared.Economy
             Priority = priority;
             IngredientAmount = ingredientAmount;
             StoredOutput = storedOutput;
+            DeliverAfterWorkshopRemoval = deliverAfterWorkshopRemoval;
         }
 
         /// <summary>Copies the recipe with a new cost per charge in the workshop's native ingredient. Null uses the template cost.</summary>
         public WeaponProductionOptionDefinition WithIngredientAmount(int? ingredientAmount) =>
             new WeaponProductionOptionDefinition(BuildingType, TemplateGood, OutputGood, DisplayName, BaseAmount,
-                WorkTicks, Priority, ingredientAmount, StoredOutput);
+                WorkTicks, Priority, ingredientAmount, StoredOutput, DeliverAfterWorkshopRemoval);
 
         /// <summary>Copies this recipe with an owner-registered Armory output instead of a native weapon.
         /// The native template still supplies ingredients, animation, cargo and map permission.
@@ -73,7 +75,20 @@ namespace APIShared.Economy
         /// <exception cref="ArgumentNullException">The output handle is null.</exception>
         public WeaponProductionOptionDefinition WithStoredOutput(NativeStoredGood output) =>
             new WeaponProductionOptionDefinition(BuildingType, TemplateGood, OutputGood, DisplayName, BaseAmount,
-                WorkTicks, Priority, IngredientAmount, output ?? throw new ArgumentNullException(nameof(output)));
+                WorkTicks, Priority, IngredientAmount, output ?? throw new ArgumentNullException(nameof(output)),
+                DeliverAfterWorkshopRemoval);
+
+        /// <summary>Allows an already-issued stored-output Armorer load to finish its native delivery
+        /// after APIShared confirms terminal removal of its exact workshop. Requires the shared removal
+        /// and storage owners and an offline/editor world. The carrier, producing player and Armory
+        /// still need to match on every arrival. This does not spawn or redirect a worker, override a
+        /// new workshop link, discard cargo, or authorize delivery for a batch issued before opt-in.</summary>
+        public WeaponProductionOptionDefinition WithDeliveryAfterWorkshopRemoval() =>
+            new WeaponProductionOptionDefinition(BuildingType, TemplateGood, OutputGood, DisplayName, BaseAmount,
+                WorkTicks, Priority, IngredientAmount, StoredOutput, true);
+
+        /// <summary>Whether confirmed terminal workshop removal can permit delivery of an already-issued load.</summary>
+        public bool DeliverAfterWorkshopRemoval { get; }
 
         /// <summary>The workshop using this recipe.</summary>
         public eStructs BuildingType { get; }

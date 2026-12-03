@@ -118,11 +118,18 @@ not guarantee eventual delivery. No ingredients are refunded after manufacture.
 At an owned arrival gate, a retained stored-output carrier is checked independently
 of its former workshop's demand bit. Classification uses the exact worker slot and
 global identity before validating its mutable native home. Authorization requires
-the recipe's issued cargo phase and the matching native workshop role. A missing
-or reassigned home or another failed actor check refuses delivery and retains cargo;
-saved home metadata never authorizes a storage mutation. This forwarding guard does
-not establish that native AI reaches an arrival after workshop loss, or that such
-a carrier can complete delivery without a live authorized workshop.
+the recipe's issued cargo phase and the matching native workshop role.
+
+An Armorer recipe can also call `WithDeliveryAfterWorkshopRemoval()` after choosing
+its registered stored output. This option requires the
+terminal building-removal source and an admitted offline or editor world. For a
+carrying batch that was issued under this option, APIShared retains the producing
+player. Once the removal source confirms the exact old workshop and the outer
+operation completes, the same carrier may finish the existing native trip.
+The unit, the original home evidence, the current owner, the active world and
+the destination are checked again before storage changes. A reassigned home,
+unproven removal or invalid destination leaves the load carried. The original
+live-home route remains the default, including for loads issued before opt-in.
 
 Custom acceptance bypasses native template stock, weapons-produced counters,
 weapon achievements, the native stock cue and the template AddGood event chain.
@@ -147,9 +154,16 @@ The existing building/worker wire rows retain their layout and catalogue option
 indices. Native-only catalogues retain their exact established digest formats;
 custom-output catalogues include the stable good owner, local ID and pool.
 
-A stored-output save uses workshop reader requirement 2. Older framework readers
-preserve that record as too new. Native-only captures retain their exact schema-1
-payload and envelope. At the existing critical save boundary, the native carrier,
+A stored-output save uses workshop reader requirement 2. A save with issued
+cargo provenance for delivery after removal uses reader requirement 3. It
+includes the original producing player and terminal removal evidence alongside
+the existing worker row. The native archive still owns the exact quantity.
+Earlier known-only saves keep their version and payload shapes. Existing
+stored-output saves load with the former recipe digest when the only new
+catalogue choice is this opt-in; finishing those already-issued batches
+still requires the original live workshop.
+
+At the existing critical save boundary, the native carrier,
 workshop state and both pooled-storage entries are frozen under the same engine
 monitor. The save succeeds only after the matching archive records and native I/O
 are verified; failed or stale captures preserve the previous destination file.

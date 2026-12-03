@@ -24,8 +24,10 @@ namespace APIShared.Economy
         private readonly Dictionary<eStructs, IReadOnlyList<WeaponProductionOption>> byType;
         private readonly WeaponProductionOption[] entries;
         internal string Digest { get; }
+        internal string PreRemovalDigest { get; private set; }
         internal bool HasOptions => entries.Length != 0;
         internal bool HasStoredOutputs { get; }
+        internal bool HasDeliveryAfterWorkshopRemoval { get; }
         internal bool HasTannerIngredientOverrides { get; }
 
         private WeaponProductionCatalog(WeaponProductionOption[] entries, string digest)
@@ -33,6 +35,7 @@ namespace APIShared.Economy
             this.entries = entries;
             Digest = digest;
             HasStoredOutputs = entries.Any(option => option.StoredOutput != null);
+            HasDeliveryAfterWorkshopRemoval = entries.Any(option => option.Definition.DeliverAfterWorkshopRemoval);
             HasTannerIngredientOverrides = entries.Any(option =>
                 option.BuildingType == eStructs.STRUCT_TANNERS_WORKSHOP && option.IngredientAmount > 1);
             byType = entries.GroupBy(option => option.BuildingType)
@@ -113,10 +116,14 @@ namespace APIShared.Economy
             }
             if (admitted.Count == 0) return Empty;
             var options = admitted.ToArray();
-            return new WeaponProductionCatalog(options, DigestOptions(options));
+            bool supportsRemoval = options.Any(option => option.Definition.DeliverAfterWorkshopRemoval);
+            return new WeaponProductionCatalog(options, DigestOptions(options, supportsRemoval))
+            {
+                PreRemovalDigest = supportsRemoval ? DigestOptions(options, false) : null
+            };
         }
 
-        private static string DigestOptions(WeaponProductionOption[] options)
+        private static string DigestOptions(WeaponProductionOption[] options, bool supportsRemoval)
         {
             using (var data = new MemoryStream())
             using (var writer = new BinaryWriter(data))
@@ -124,7 +131,7 @@ namespace APIShared.Economy
                 bool hasStoredOutputs = options.Any(option => option.StoredOutput != null);
                 bool hasIngredientAmounts = options.Any(option => option.IngredientAmount.HasValue);
                 // Native-only catalogues retain the exact established /1 and /2 byte encodings.
-                writer.Write(hasStoredOutputs ? "weapon-workshop-options/3" :
+                writer.Write(supportsRemoval ? "weapon-workshop-options/4" : hasStoredOutputs ? "weapon-workshop-options/3" :
                     hasIngredientAmounts ? "weapon-workshop-options/2" : "weapon-workshop-options/1");
                 writer.Write(options.Length);
                 foreach (var option in options)
@@ -146,6 +153,7 @@ namespace APIShared.Economy
                             writer.Write(output.OwnerGuid); writer.Write(output.GoodId); writer.Write((byte)output.Pool);
                         }
                     }
+                    if (supportsRemoval) writer.Write(option.Definition.DeliverAfterWorkshopRemoval);
                 }
                 writer.Flush();
                 return Sha256Hex.Of(data.GetBuffer(), 0, checked((int)data.Length));

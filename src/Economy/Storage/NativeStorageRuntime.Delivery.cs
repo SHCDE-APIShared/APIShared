@@ -36,9 +36,10 @@ namespace APIShared.Economy
 
         // Called only by the existing qualified weapon producer owner. There is no public cargo
         // callback or external replay token; its branch decides the accepted/refused continuation.
-        internal bool TryDeliver(NativeStoredGood good, int workerId, uint workerGid, int homeId, uint homeGid,
-            int destinationId, uint destinationGid, GameUnit* expectedWorker, out string reason)
+        internal bool TryDeliver(WeaponProductionOption option, int workerId, uint workerGid, int homeId, uint homeGid,
+            int destinationId, uint destinationGid, GameUnit* expectedWorker, WeaponProductionCargoOwner owner, out string reason)
         {
+            NativeStoredGood good = option.StoredOutput;
             if (productionSave != null) { reason = "A production save checkpoint is frozen."; return false; }
             if (!IsRegistrationReady(good) || good.Kind != StoragePool.Armory)
             { reason = "The exact registered Armory output is unavailable."; return false; }
@@ -48,7 +49,8 @@ namespace APIShared.Economy
             { reason = "Custom production delivery is not qualified for real multiplayer repair."; return false; }
             if (!EnsureWorld(out world, out reason)) return false;
             if (!Reconcile(out reason)) return false;
-            if (!TryResolveActor(workerId, workerGid, homeId, homeGid, expectedWorker, out NativeStorageDeliveryActor actor, out reason)) return false;
+            if (!TryResolveActor(workerId, workerGid, homeId, homeGid, expectedWorker, option, owner,
+                out NativeStorageDeliveryActor actor, out reason)) return false;
             if (!NativeStorageNativeRuntime.TryRead(destinationId, out NativeStorageProbe destination) ||
                 !destination.IsLive || destination.GlobalId != destinationGid || destination.Kind != good.Kind)
             { reason = "The selected destination is not this exact live storage."; return false; }
@@ -61,9 +63,10 @@ namespace APIShared.Economy
         // Authorization for the separately qualified producer's refusal/search-state writes.
         // A bad destination is precisely why a retry may be needed; it is not an authorization
         // to change an actor during blocked restoration, another world or critical saving.
-        internal bool CanMutateProductionActor(NativeStoredGood good, int workerId, uint workerGid, int homeId, uint homeGid,
-            GameUnit* expectedWorker, out string reason)
+        internal bool CanMutateProductionActor(WeaponProductionOption option, int workerId, uint workerGid, int homeId, uint homeGid,
+            GameUnit* expectedWorker, WeaponProductionCargoOwner owner, out string reason)
         {
+            NativeStoredGood good = option.StoredOutput;
             if (productionSave != null) { reason = "A production save checkpoint is frozen."; return false; }
             if (!IsRegistrationReady(good) || good.Kind != StoragePool.Armory)
             { reason = "The exact registered Armory output is unavailable."; return false; }
@@ -72,7 +75,8 @@ namespace APIShared.Economy
             if (clock == null || clock.Context.Mode.IsRealMultiplayer)
             { reason = "Custom production mutation is not qualified for real multiplayer repair."; return false; }
             if (!EnsureWorld(out world, out reason) ||
-                !TryResolveActor(workerId, workerGid, homeId, homeGid, expectedWorker, out NativeStorageDeliveryActor actor, out reason)) return false;
+                !TryResolveActor(workerId, workerGid, homeId, homeGid, expectedWorker, option, owner,
+                    out NativeStorageDeliveryActor actor, out reason)) return false;
             NativeStorageDeliveryEngine.WarmCommitPath();
             var target = new NativeStorageProbe(true, *(ushort*)((byte*)actor.Worker + NativeStorageDeliveryEngine.DestinationSlotOffset),
                 *(uint*)((byte*)actor.Worker + NativeStorageDeliveryEngine.DestinationGlobalOffset),
@@ -83,17 +87,24 @@ namespace APIShared.Economy
         }
 
         private static bool TryResolveActor(int workerId, uint workerGid, int homeId, uint homeGid, GameUnit* expectedWorker,
-            out NativeStorageDeliveryActor actor, out string reason)
+            WeaponProductionOption option, WeaponProductionCargoOwner owner, out NativeStorageDeliveryActor actor, out string reason)
         {
             actor = default;
             if (expectedWorker == null || workerId < 1 || workerId > 9999 || workerGid == 0 ||
                 !UnitAccess.TryGetById(workerId, out GameUnit* worker, out _) || worker != expectedWorker || worker->r_GlobalId != workerGid)
             { reason = "The native worker slot or pointer was replaced."; return false; }
+            if (owner.HomeRemoved)
+            {
+                if (!WeaponProductionRuntime.CanDeliverDetachedCargo(workerId, workerGid, homeId, homeGid, worker, option, owner))
+                { reason = "The issued carrier or former workshop does not match the current world."; return false; }
+                actor = new NativeStorageDeliveryActor(worker, workerId, workerGid, null, homeId, homeGid, option, owner);
+                reason = string.Empty; return true;
+            }
             var buildings = GameBuildingManagerAPI.Instance;
             if (homeId < 1 || homeId > 3999 || homeGid == 0 ||
                 !BuildingAccess.TryGetById(buildings, homeId, out GameBuilding* home, out _) || home->r_GlobalId != homeGid)
             { reason = "The native workshop was replaced."; return false; }
-            actor = new NativeStorageDeliveryActor(worker, workerId, workerGid, home, homeId, homeGid);
+            actor = new NativeStorageDeliveryActor(worker, workerId, workerGid, home, homeId, homeGid, option, owner);
             reason = string.Empty; return true;
         }
     }

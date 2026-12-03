@@ -97,6 +97,7 @@ namespace APIShared.Economy
 
         internal static void EndWorld()
         {
+            cargoRemovalObserver.Clear();
             workerObservationWorld.End();
             Volatile.Write(ref active, WeaponProductionCatalog.Empty);
             WeaponProductionNativeRuntime.SetDemand(false);

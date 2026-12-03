@@ -1081,11 +1081,13 @@ APIShared.Economy.WeaponProductionOption | public string DisplayName { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public sealed class APIShared.Economy.WeaponProductionOptionDefinition
 APIShared.Economy.WeaponProductionOptionDefinition | public .ctor(SHCDESE.Interop.eStructs buildingType, SHCDESE.Interop.eGoods templateGood, SHCDESE.Interop.eGoods outputGood, string displayName, int? baseAmount = null, int? workTicks = null, int priority = 0)
 APIShared.Economy.WeaponProductionOptionDefinition | public APIShared.Economy.NativeStoredGood StoredOutput { get; }
+APIShared.Economy.WeaponProductionOptionDefinition | public APIShared.Economy.WeaponProductionOptionDefinition WithDeliveryAfterWorkshopRemoval()
 APIShared.Economy.WeaponProductionOptionDefinition | public APIShared.Economy.WeaponProductionOptionDefinition WithIngredientAmount(int? ingredientAmount)
 APIShared.Economy.WeaponProductionOptionDefinition | public APIShared.Economy.WeaponProductionOptionDefinition WithStoredOutput(APIShared.Economy.NativeStoredGood output)
 APIShared.Economy.WeaponProductionOptionDefinition | public SHCDESE.Interop.eGoods OutputGood { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public SHCDESE.Interop.eGoods TemplateGood { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public SHCDESE.Interop.eStructs BuildingType { get; }
+APIShared.Economy.WeaponProductionOptionDefinition | public bool DeliverAfterWorkshopRemoval { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public int Priority { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public int? BaseAmount { get; }
 APIShared.Economy.WeaponProductionOptionDefinition | public int? IngredientAmount { get; }

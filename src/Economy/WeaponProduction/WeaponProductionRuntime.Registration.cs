@@ -28,6 +28,8 @@ namespace APIShared.Economy
                 return "The exact registered Armory output is unavailable.";
             if (option.StoredOutput != null && !WeaponProductionNativeRuntime.CanDeliverStoredGoods(option.BuildingType))
                 return WeaponProductionNativeRuntime.StoredDeliveryAvailabilityReason(option.BuildingType);
+            if (option.Definition.DeliverAfterWorkshopRemoval && !CargoRemovalAvailable)
+                return "The terminal workshop removal source is unavailable.";
             if (NeedsIngredientAdapter(option) && !WeaponProductionNativeRuntime.CanOverrideIngredients(option.BuildingType))
                 return "The workshop's ingredient adapter is unavailable.";
             if (NeedsTannerIngredientAdapter(option) && !WeaponProductionNativeRuntime.CanOverrideTannerIngredients)
@@ -65,6 +67,10 @@ namespace APIShared.Economy
             if (definition.StoredOutput != null &&
                 (!ValidateStoredOutput(owner, definition.StoredOutput, NativeStorageRuntime.IsRegistrationReady, out reason) ||
                  !NativeStorageRuntime.TryPrepareRegisteredDelivery(definition.StoredOutput, out reason))) return false;
+            if (definition.DeliverAfterWorkshopRemoval &&
+                (definition.StoredOutput == null || definition.BuildingType != eStructs.STRUCT_ARMOURERS_WORKSHOP))
+            { reason = "Delivery after removal requires an Armorer recipe with a registered stored output."; return false; }
+            if (definition.DeliverAfterWorkshopRemoval && !TryPrepareCargoRemoval(out reason)) return false;
 
             var key = new WeaponProductionOptionId(owner, id);
             lock (RegistrationGate)
@@ -116,6 +122,7 @@ namespace APIShared.Economy
                         option => (option.StoredOutput == null ||
                             NativeStorageRuntime.IsRegistrationReady(option.StoredOutput) &&
                             WeaponProductionNativeRuntime.CanDeliverStoredGoods(option.BuildingType)) &&
+                            (!option.Definition.DeliverAfterWorkshopRemoval || CargoRemovalAvailable) &&
                             (!NeedsIngredientAdapter(option) ||
                             WeaponProductionNativeRuntime.CanOverrideIngredients(option.BuildingType) &&
                             (tannerIngredients || !NeedsTannerIngredientAdapter(option))));

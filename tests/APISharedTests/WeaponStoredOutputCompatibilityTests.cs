@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Buffers.Binary;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using APIShared.Economy;
 using APIShared.Goods;
 using APIShared.Savegames;
@@ -16,15 +18,67 @@ namespace APISharedTests
     [TestClass, DoNotParallelize]
     public sealed class WeaponStoredOutputCompatibilityTests
     {
-        private static WeaponProductionCatalog Catalog(bool stored)
+        private static WeaponProductionCatalog Catalog(bool stored, bool deliverAfterRemoval = false)
         {
             var definition = new WeaponProductionOptionDefinition(eStructs.STRUCT_ARMOURERS_WORKSHOP,
                 eGoods.STORED_METAL_ARMOUR, eGoods.STORED_METAL_ARMOUR, "Example armour");
             if (stored)
                 definition = definition.WithStoredOutput(new NativeStoredGood(
                     new CustomGoodId("example.owner", "armour"), StoragePool.Armory));
+            if (deliverAfterRemoval)
+                definition = definition.WithDeliveryAfterWorkshopRemoval().WithIngredientAmount(null);
             var option = new WeaponProductionOption(new WeaponProductionOptionId("example.owner", "recipe"), definition, false);
             return WeaponProductionCatalog.Compile(new[] { new WeaponProductionRegistration(option) }, _ => true);
+        }
+
+        [TestMethod]
+        public void OptionalArmorerRemovalDeliveryRecognizesTheSamePreviousCatalogue()
+        {
+            var previous = Catalog(true);
+            var enabled = Catalog(true, true);
+            Assert.IsFalse(previous.HasDeliveryAfterWorkshopRemoval);
+            Assert.IsTrue(enabled.HasDeliveryAfterWorkshopRemoval);
+            Assert.AreNotEqual(previous.Digest, enabled.Digest);
+            Assert.AreEqual(previous.Digest, enabled.PreRemovalDigest);
+            byte[] legacy = new byte[76];
+            BinaryPrimitives.WriteUInt32LittleEndian(legacy, 0x31575057);
+            Array.Copy(Encoding.ASCII.GetBytes(previous.Digest), 0, legacy, 4, 64);
+            Assert.IsTrue(WeaponProductionRuntime.MatchesSavedCatalog(legacy, enabled));
+            var provenance = (byte[])legacy.Clone();
+            BinaryPrimitives.WriteUInt32LittleEndian(provenance, 0x32575057);
+            Assert.IsFalse(WeaponProductionRuntime.MatchesSavedCatalog(provenance, enabled));
+            Array.Copy(Encoding.ASCII.GetBytes(enabled.Digest), 0, provenance, 4, 64);
+            Assert.IsTrue(WeaponProductionRuntime.MatchesSavedCatalog(provenance, enabled));
+            Assert.IsFalse(WeaponProductionRuntime.MatchesSavedCatalog(provenance, previous));
+            Assert.IsFalse(string.IsNullOrEmpty(WeaponProductionRuntime.StoredOutputModeDiagnostic(enabled, true)));
+        }
+
+        [TestMethod]
+        public void IssuedCargoTrailerCannotCreateMissingOrUnissuedWorkers()
+        {
+            var owner = WeaponProductionCargoOwner.Issued(2);
+            var type = eStructs.STRUCT_ARMOURERS_WORKSHOP;
+            var confirmed = owner.ConfirmRemoval(11, 112, type,
+                new APIShared.WorldMutations.WorldMutationRemovedActor(11, 112, 2, (int)type));
+            Assert.IsTrue(confirmed.HomeRemoved);
+            Assert.IsFalse(owner.ConfirmRemoval(11, 112, type,
+                new APIShared.WorldMutations.WorldMutationRemovedActor(11, 112, 3, (int)type)).HomeRemoved);
+            using (var storage = new MemoryStream())
+            using (var writer = new BinaryWriter(storage))
+            {
+                WeaponProductionCargoCheckpoint.Write(writer,
+                    new[] { new KeyValuePair<int, WeaponProductionCargoOwner>(6, confirmed) });
+                byte[] trailer = storage.ToArray();
+                var nativeRow = new byte[WeaponProductionRuntime.WorkerWireBytes];
+                BinaryPrimitives.WriteUInt16LittleEndian(nativeRow, 6);
+                nativeRow[19] = (int)WeaponProductionBatchPhase.Cargo << 1;
+                Assert.AreEqual(confirmed.Encoded, WeaponProductionCargoCheckpoint.Read(trailer, nativeRow)[6].Encoded);
+                nativeRow[19] = (int)WeaponProductionBatchPhase.LocalProduct << 1;
+                Assert.ThrowsExactly<InvalidDataException>(() => WeaponProductionCargoCheckpoint.Read(trailer, nativeRow));
+                nativeRow[19] = (int)WeaponProductionBatchPhase.Cargo << 1;
+                BinaryPrimitives.WriteUInt16LittleEndian(nativeRow, 7);
+                Assert.ThrowsExactly<InvalidDataException>(() => WeaponProductionCargoCheckpoint.Read(trailer, nativeRow));
+            }
         }
 
         [TestMethod]

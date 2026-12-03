@@ -255,6 +255,7 @@ namespace APIShared.Economy
             private int Deliver(int unitId)
             {
                 bool custom = false;
+                bool committed = false;
                 try
                 {
                     if (unitId != CurrentUnit) return 2;
@@ -270,9 +271,13 @@ namespace APIShared.Economy
                     // Keep a custom batch on the refusal path until its issued phase,
                     // native role and live link all agree. In particular a stale positive
                     // cargo cell cannot turn a manufacturing or buffered lot into a receipt.
-                    if (!hasIssuedCargo || option.BuildingType != role.Building || !workerReady ||
-                        worker->r_LinkedProductionBuildingId != homeId ||
-                        worker->r_LinkedProductionBuildingGlobalId != homeGid) return 2;
+                    if (!hasIssuedCargo || option.BuildingType != role.Building || !workerReady) return 2;
+                    WeaponProductionCargoOwner owner = default;
+                    if (option.Definition.DeliverAfterWorkshopRemoval &&
+                        !WeaponProductionRuntime.TryPinCargoOwner(unitId, worker->r_GlobalId, homeId, homeGid, option, out owner)) return 2;
+                    if (!owner.HomeRemoved && (worker->r_LinkedProductionBuildingId != homeId ||
+                        worker->r_LinkedProductionBuildingGlobalId != homeGid)) return 2;
+                    if (owner.IsKnown && worker->r_ControllableForPlayerId != owner.PlayerId) return 2;
                     if (!StoredDeliveryRouteMatches(role.Building))
                     {
                         ReportFault(true, "Stored Tanner route changed after its recipe was admitted.");
@@ -280,12 +285,17 @@ namespace APIShared.Economy
                     }
                     int destination = *(ushort*)((byte*)worker + WeaponProductionNativeDefinition.StoredDestinationOffset);
                     uint destinationGlobal = *(uint*)((byte*)worker + WeaponProductionNativeDefinition.StoredDestinationGlobalOffset);
-                    if (NativeStorageRuntime.Instance.TryDeliver(option.StoredOutput, unitId, worker->r_GlobalId,
-                        worker->r_LinkedProductionBuildingId, worker->r_LinkedProductionBuildingGlobalId,
-                        destination, destinationGlobal, worker, out _)) return 1;
-                    bool retryAllowed = NativeStorageRuntime.Instance.CanMutateProductionActor(option.StoredOutput,
-                        unitId, worker->r_GlobalId, worker->r_LinkedProductionBuildingId,
-                        worker->r_LinkedProductionBuildingGlobalId, worker, out _);
+                    uint unitGid = worker->r_GlobalId;
+                    committed = NativeStorageRuntime.Instance.TryDeliver(option, unitId, unitGid, homeId, homeGid,
+                        destination, destinationGlobal, worker, owner, out _);
+                    if (committed)
+                    {
+                        if (owner.HomeRemoved)
+                            WeaponProductionRuntime.FinishDetachedArrival(unitId, unitGid, homeId, homeGid, worker, option, owner);
+                        return 1;
+                    }
+                    bool retryAllowed = NativeStorageRuntime.Instance.CanMutateProductionActor(option, unitId,
+                        worker->r_GlobalId, homeId, homeGid, worker, owner, out _);
                     TryRetargetStoredDelivery(worker, role.Building, retryAllowed);
                     return 2;
                 }
@@ -293,8 +303,13 @@ namespace APIShared.Economy
                 {
                     // Do not disable a demanded custom gate after a fault: reverting to the
                     // native fallback would lose its cargo or issue the template good.
-                    ReportFault(custom, "Stored-delivery callback fault.", error);
-                    return 2; // An unclassified failure behind the custom wire gate cannot authorize native credit.
+                    // A publication already committed owns its accepted footer even
+                    // if later managed cleanup faulted. Never run a native add twice.
+                    if (committed)
+                        try { WorkerProductionWorldSafety.Fault("Committed workshop cargo could not close its exact carrier row."); }
+                        catch { }
+                    ReportFault(custom && !committed, "Stored-delivery callback fault.", error);
+                    return committed ? 1 : 2;
                 }
             }
             private void ReportFault(bool custom, string message, Exception error = null)

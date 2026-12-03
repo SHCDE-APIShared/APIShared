@@ -1331,6 +1331,11 @@ already-paid native-timed Armourer work to a legacy storage import; Ready and Ca
 need separate qualified adoption. See [the recipe contract and example](WEAPON_PRODUCTION.md)
 and [paid manufacturing adoption](WEAPON_PRODUCTION.md#adopt-an-already-paid-legacy-manufacturing-charge).
 
+`WithDeliveryAfterWorkshopRemoval` elects terminal-removal handling for an Armorer's
+already-issued stored output. The optional route retains the producing player in
+the workshop save and uses the existing delivery transaction. See
+[stored-output workshops and persistence](WEAPON_PRODUCTION.md#produce-a-registered-custom-good).
+
 `TryGetWorkerBatch` provides an immutable protected observation of an existing
 additional-recipe worker's latched option, phase and exact worker/home identities;
 see [workflow and lifetime limits](WEAPON_PRODUCTION.md#observe-a-workers-latched-batch).
