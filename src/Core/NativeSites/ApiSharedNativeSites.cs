@@ -102,7 +102,7 @@ namespace APIShared
             };
             // The 91 catalog CALL instructions are decoded and must keep calling the wrappers.
             foreach (SoundSource source in SoundSources.All)
-                spans.Add(Observe(source.ReturnRva - 5, 5));
+                if (!source.PlaybackOnly) spans.Add(Observe(source.ReturnRva - 5, 5));
             return spans.ToArray();
         }
 
@@ -266,8 +266,11 @@ namespace APIShared
             Group(Buildings.HumanConstructionRuntime.GoldCallsSite, Buildings.HumanConstructionRuntime.GoldCallSpans()),
             Group(PlayerControlInput, PlayerControlInputSpans()),
             Group(VisibleMapRender, VisibleMapRenderSpans()),
+            Group(Pathfinding.TileRefreshNative.Site, Pathfinding.TileRefreshNative.Spans()),
+            Group(Pathfinding.PclReachabilityNative.Site, Pathfinding.PclReachabilityNative.Spans()),
             Group(AllyTransferChatNative.Site, AllyTransferChatNative.Spans()),
             Group("Units.AiMilitary.Calls", Units.AiMilitary.Native.AiMilitaryNativeBindings.CallOnlySpans()),
+            Group(Units.AiMilitary.Native.AiRaidAdmissionNative.SiteName, Units.AiMilitary.Native.AiRaidAdmissionNative.Spans()),
             Group(Units.AiMilitary.Native.AiMilitaryNativeObservers.SiteName, Units.AiMilitary.Native.AiMilitaryNativeObservers.Spans()),
             Group(Units.AiMilitary.Quota.AiMilitaryQuotaRuntime.SiteName, Units.AiMilitary.Quota.AiMilitaryQuotaRuntime.Spans()),
             Group(Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.SiteName, Units.AiMilitary.Engineering.AiMilitaryEngineeringRuntime.Spans()),

@@ -18,6 +18,8 @@ nested orders. See [unit-move ownership, origin, lifetime and result contracts](
 editor terrain, moat work and demolition observations, consumer-private invocation
 receipts, outer batches and world generations. See [source, thread, lifetime and
 caller-boundary contracts](WORLD_MUTATIONS.md).
+For terminal building and opt-in unit removal, the completion can carry the
+exact cleared actor's copied identity. [Removal receipt contract](WORLD_MUTATIONS.md#invocation-and-outer-batch)
 
 ## Native pooled storage
 
@@ -35,6 +37,21 @@ Consumer migration remains separate. See
 
 `NativeStoredGood.TryGetQuantity` reads one registered good in an exact observed
 store under the existing [protected read contract](NATIVE_STORAGE.md#read-one-good-in-one-store).
+
+`NativeStorageClient.TryRegisterRetirement` declares one owner's saved good at
+startup without an active-good registration or capacity installation. Its handle
+prepares and commits an immutable per-building drain in a matching SP/editor load;
+private-ledger and joint-save acceptance remain the consumer's responsibility.
+See [saved-good retirement](NATIVE_STORAGE.md#retire-one-saved-good) and
+[protected private restore](NATIVE_STORAGE.md#restore-private-ownership-from-a-retired-checkpoint).
+
+The elected owner of a retired Armory good can coordinate private rack stock and
+framework capacity through [private Armory world tokens](NATIVE_STORAGE.md#share-capacity-for-private-armory-stock).
+Enrollment is process-lived and needs the exact protected participant before
+the first world. An exact loaded-map token can use `TryBindAndPublishLoadedMap`
+at managed readiness, after imports finish and before the first storage read.
+`TryObserveLoadedMapImportCompletion` can reserve admission for matching foreign
+imports and queue their completion for that exact token.
 
 `NativeStorageClient.TryPrepareImport` and `TryCommitImport` support bounded typed
 cold migration of an enrolled owner's physical allocations and final cargo. A
@@ -77,7 +94,11 @@ authored maps use confirmed deterministic load data. See the
 [roles, order, ownership and persistence contracts](AI_MILITARY.md).
 
 `AiStrategicOrderEvents` and `AiGlobalTaskEvents` share process-owned native
-observations with diagnostic consumers without competing hooks.
+observations with diagnostic consumers without competing hooks. `MeleeAttackPointEvents`
+observes the native melee approach result of executed group building orders.
+See [AI military observations](AI_MILITARY.md#observing-melee-building-orders).
+`AiRaidAdmission` lets several mods enable the same audited additional raid
+classification through one native resolver. See [raid type registration](AI_MILITARY.md#raid-type-registration).
 
 ## Staged values and maximum health
 
@@ -146,7 +167,9 @@ See [troop-command observation](THIRD_PARTY_GUIDE.md#troop-command-observation).
 `ModApiClient.CriticalSaves` enrolls an owner-matching versioned record in the shared
 SP/editor protected writer, with private prepare/release state and original-record
 protection observations. Acquisition is dormant; enrollment is explicit and
-process-lived. See [startup, prerequisites and limits](SAVE_DATA.md#opt-in-protected-save-participants)
+process-lived. Participants requiring NativeStorage can read the exact frozen
+or original protected companion fingerprint. See
+[startup, prerequisites and limits](SAVE_DATA.md#opt-in-protected-save-participants)
 and the [compiled example](../examples/ThirdPartyMod/SaveDataExample.cs).
 
 ## Managed save calls
@@ -180,10 +203,15 @@ See [Safe managed IL patches](THIRD_PARTY_GUIDE.md#safe-managed-il-patches).
 | Entry point | Contract |
 | --- | --- |
 | `ModApiClient.Automation.Start` | Explicit Unity-thread test run, one active run per process, frame-driven steps and monotonic timeouts |
+| `AutomationClient.StartManual`, `AutomationRun.AdvanceFrame` | Existing Unity Update drivers can advance the shared run once per frame, with pending mission PlayState observation before the test step |
 | `AutomationRun.LoadSave`, `StartSkirmish` | Local game transitions with a matching managed mission receipt |
+| `StartSkirmish(SkirmishStartOptions)` | Local player or spectator setup with a map, teams, authored start positions, built-in or custom lords, AIV/AIC selection and starting rules including Extreme Troops |
 | `StartSkirmish(map, opponents, peaceTimeMinutes, beforeLaunch)` | One synchronous Unity preparation after lobby setup, followed by live room/map revalidation before ordinary Play; existing overload remains unchanged |
+| `StartSkirmish(map, opponents, peaceTimeMinutes, beforeLaunch, spectator)` | Optional Vanilla spectator mode chosen in the lobby before map and opponents; same room with no human row through launch, and a spectator PlayState after start; `false` equals the four-argument overload |
 | `WaitForPlayState`, `WaitForTicks`, `SetPause`, `ZoomStep` | Separate current-mission readiness, native time, pause state and applied zoom checks |
 | `ClickNoesis`, `InSimulation`, `TrySpawnBuilding` | Local UI input, short Extender operations under the engine monitor, and confirmed building identity |
+| `TryGetDrawnTileSprite`, `TryGetDrawnUnitSprite` | Read-only `DrawnSpriteInfo` of the sprite currently drawn on a game tile (tile or chevron layer, current rotation) or a unit's body renderer; Vanilla only for the game's own sprite objects in a GM slot (appended or swapped mod art is not), with GM file/image; false with a reason instead of exceptions |
+| `TryCaptureScreenshot` | Validated new absolute `.png` path in an existing writable directory, then an asynchronous end-of-frame Unity screenshot; false with a reason instead of exceptions |
 
 See [In-game test automation](THIRD_PARTY_GUIDE.md#in-game-test-automation) for usage and limits.
 
@@ -329,8 +357,10 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 
 | Area / entry | Purpose and availability | Thread, ownership and lifetime |
 |---|---|---|
-| `TryGetMissionLifecycle` | Managed initialization checkpoints, completed mission start/end and current context; startup member check | Register on Unity thread; publisher-thread notifications; no guaranteed observer sort; late start replay only; process lifetime |
+| `TryGetMissionLifecycle` | Managed initialization checkpoints, completed mission start/end and current context, including orderly Unity quit; startup member check ([guide](MISSION_LIFECYCLE.md)) | Register on Unity thread; publisher-thread notifications; no guaranteed observer sort; late start replay only; process lifetime |
 | `ModApiClient.TryGetNativeWorldReads` | Coherent managed-ready metadata for the current native world; [read workflow and limits](MISSION_LIFECYCLE.md#acquire-protected-native-world-reads) | Caller holds the validated actual engine monitor; known-mode immutable value; retained world reads return fresh metadata; point-in-time observation grants no mutation or pointer lifetime authority |
+| `NativeWorldReadClient` | [Tile, nearby building and wall-corner queries](MISSION_LIFECYCLE.md) | Caller holds the verified engine monitor; returns copied facts under the applicable world and game-build contract |
+| `APIShared.GroundOwnerMap` | Optional prepared nearest-building owner lookup for many game tiles | Main-thread acquisition and disposable demand per radius; any-thread table reads; mission-scoped results; [contract](MISSION_LIFECYCLE.md#prepared-ground-owner-lookup) |
 | `ModApiClient.TryGetMissionPlayStateReadiness` | First fresh PlayState after managed mission Start, without a loading/pause timeout; see [guide](THIRD_PARTY_GUIDE.md#current-mission-playstate-readiness) | Unity callbacks and ready replay; immutable session receipt; end/replacement invalidates Current; no HUD/identity/authority guarantee |
 | `ModApiClient.TryGetCoopAiStartImport` | Single owner of Vanilla's Coop Trail default-castle upload: imports provider plans (standard/community/historical castles or explicit candidates, optional custom AIC) per AI slot; startup member check ([guide](THIRD_PARTY_GUIDE.md#coop-trail-ai-start-import)) | Register on Unity thread; providers run once per Coop start attempt inside the native multiplayer initialization; contradicting plans abort the attempt; Vanilla unchanged without plans; process lifetime. The same object implements `ICoopAiStartPreviewCapability` for start-button checks; plans may confirm fewer candidates than they list (`ConfirmedCandidateCount`) |
 | `MissionRestart.Run(ownerGuid, action)` | Explicit same-mission restart encompassing preparation and loading; links replacement sessions for settings ownership | Unity thread, ready non-editor source; nested calls share one attempt; no persistence or settings transport |
@@ -350,12 +380,14 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 | `APIShared.ModSettings` | Settings base class, registration, presets, sources and search | Unity-thread UI/registration; host/per-player publication waits for the appropriate lobby/transport identity; personal persistence remains isolated ([guide](MOD_SETTINGS.md#presets-without-serpsmodshost)) |
 | `APIShared.Commands.GameActionEvents` | Managed command Pre, opt-in final validation, Accepted and Post | Startup-thread registration; actual caller thread; order/owner/ID sorting; process lifetime |
 | `APIShared.Presentation.AllyPanelButtonEvents` | Shared ally-panel button interception; first claim wins and later Pre can veto | Startup-thread registration; actual caller thread; [contract](ALLY_GOODS_PANEL.md#coordinating-button-actions) |
-| `APIShared.Presentation.PresentationEvents` | Named HUD Pre/Post; parameter changes, veto and deferred replacement actions | Startup-thread registration; actual presentation caller thread; owner-private State; process lifetime |
+| `APIShared.Presentation.PresentationEvents` | Named HUD interception and Post-only building panel setup with optional logical activation | Startup-thread registration, actual presentation caller thread, owner-private State and process lifetime |
+| `APIShared.Presentation.MarketSelections` | Exclusive virtual selection for a custom good over the native Market panel; scoped tagged trade commands | Unity-thread registration and dispatch; fresh world/HUD/player/slot/GlobalId validation; [guide](THIRD_PARTY_GUIDE.md#custom-goods-in-the-native-market-panel) |
 | `ModApiClient.Ui` | Owner-bound deferred Unity posts and coalesced before-render refresh demand | Managed initialization; pause-capable, thread-safe request/delay/cancel/continuous handles; [contract](THIRD_PARTY_GUIDE.md#deferred-unity-work-and-refresh-demand) |
 | `APIShared.Presentation.VisibleMapRenderEvents` | Ordered native render preparation and reverse cleanup, original exactly once, native dormant guard | Register after native library initialization; caller thread; [contract](THIRD_PARTY_GUIDE.md#shared-render-and-pause-menu-presentation) |
 | `APIShared.Presentation.IngameMenuActions` | Named two-slot ESC rows, inline custom controls (`TryRegisterContent`), explicit takeovers, original-button overrides (`TryOverrideVanillaAction`) and conditional hiding on both pages (`TryRegisterVanillaSuppression`), cached occupancy, optional tooltips and a scrollable additional-actions page | Unity-thread registration/query/providers/commands; event-driven invalidation, permanent registrations; [contract](THIRD_PARTY_GUIDE.md#esc-menu-rows-and-additional-actions) |
 | `APIShared.Presentation.MissionOverEvents` | End-screen buttons, managed end state and game-over OST; ordered Pre/Accepted/Post with guarded at-most-once deferral | Caller thread; permanent hooks installed on demand; [contract](THIRD_PARTY_GUIDE.md#end-screen-presentation) |
 | `APIShared.Presentation.PaintEvents` | After-paint callbacks for body sprites, tile images, chevrons, tile colours and map draw-list layers; ordered claims to replace a result | Startup registration; painting thread (Unity); order/owner/ID; optional sprite-file filter; first registration hooks that site; no replay; process lifetime |
+| `APIShared.Presentation.LordGraphicVariants` | Per-lord replacement building, wall, ground, animation and unit graphics from sprite packages, drawn through the shared paint sites | Unity main-thread registration; package folders or code-built packages; selection by custom lord, AI lord, graphics type, culture, all AI; package priority and optional prepared background owner lookup (`resolveOwner` or `ownerRadius`); reported equivalent atlas repacks; confirmed Extender overrides only with package opt-in; claim first; logical switch-off per owner (`TrySetActive`); local presentation; process lifetime; [guide](LORD_GRAPHIC_VARIANTS.md) |
 | `APIShared.Recruitment.RecruitmentRequestPolicy` | Pure recruitment ceilings and pending-reservation arithmetic | No hook or native affordability guarantee; consumers own reconciliation |
 | `APIShared.Recruitment.RecruitmentMaterialUi` | Shared European weapon-stock HUD bypass predicates | Validated 26-site IL contract; OR combination; process lifetime |
 | `APIShared.Recruitment.RecruitmentAvailability` | One shared pass that disables Vanilla recruit buttons by side-effect-free predicates, with one context per GUI check | Startup-thread registration; GUI-check Post on its Unity caller thread, only in Vanilla recruitment panel modes; already disabled buttons stay untouched; OR combination; process lifetime |
@@ -381,14 +413,19 @@ may not yet be present in published downloads.
 
 ## Multiplayer packets
 
-Requires APIShared 0.7.0 or later; register through `ApiShared.ForMod(ownerGuid).Network`; no SerpsModsHost
-dependency is required. `RegisterChore<T>` retains synchronous simulation execution.
-`RegisterMessage<T>` snapshots payload and Steam identity before FIFO Unity dispatch.
-`RegisterAuthenticatedChore<T>` (0.23.0 or later) provides a native-verified issuer and
-Chore-only single-serialization submission; it grants no foreign-control permission.
-See the [sender, thread and native prerequisites](THIRD_PARTY_GUIDE.md#authenticated-chore-channel).
-Register unconditionally on Unity after the Extender's built-in packet registration,
-in the same order on all peers. Explicit MessagePack formatters are required.
+Register through `ApiShared.ForMod(ownerGuid).Network`. For new multiplayer
+protocols use APIShared 0.79.4 or later and choose `RegisterStableMessage<T>`,
+`RegisterStableChore<T>` or
+`RegisterStableAuthenticatedChore<T>`. These channels address a route by the
+owner GUID, registration name, transport and protocol version. Every peer must
+register the same routes. Registration order can vary across peers.
+See the [selection and migration guide](THIRD_PARTY_GUIDE.md#stable-network-channels).
+
+Existing `RegisterChore<T>` and `RegisterMessage<T>` channels (0.7.0 or later)
+and `RegisterAuthenticatedChore<T>` channels (0.23.0 or later) use Extender IDs
+assigned in registration order. `ReservePacketTypes` reserves legacy types early.
+All channels require explicit MessagePack formatters. No SerpsModsHost dependency
+is required.
 
 `NativeReadinessProof` (0.61.0) evaluates whether the expected peers confirmed the
 same authenticated native command and tick. [Integration guide](THIRD_PARTY_GUIDE.md#native-readiness-proofs)
@@ -441,7 +478,11 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 |---|---|---|---|
 | Client and readiness | [ModApiClient](../src/Core/ModApiClient.cs), [core contracts](../src/Core/Contracts.cs) | [ApiSharedRuntime](../src/Core/ApiSharedRuntime.cs) | [Plugin](../examples/ThirdPartyMod/ExamplePlugin.cs) |
 | External production cargo | [Cargo snapshots and methods](../src/Economy/Storage/NativeStorageCargo.Contracts.cs) | [Closed cargo engine](../src/Economy/Storage/NativeStorageCargoEngine.cs), [world state](../src/Economy/Storage/NativeStorageState.Cargo.cs), [prepared load](../src/Economy/Storage/NativeStoragePreparedLoad.cs) | [Cargo and custody](../examples/ThirdPartyMod/ExternalCargoExample.cs) |
+| Saved-good retirement | [Owner handle and immutable plan](../src/Economy/Storage/NativeStorageRetirement.Contracts.cs) | [Retirement owner](../src/Economy/Storage/NativeStorageRuntime.Retirement.cs), [state transform](../src/Economy/Storage/NativeStorageState.Retirement.cs) | [Alternative storage startup](../examples/ThirdPartyMod/NativeStorageExample.cs) |
+| Retired private state | [Prepared restore token](../src/Economy/Storage/NativeStorageRetirement.Contracts.cs) | [Generation-bound publication](../src/Economy/Storage/NativeStorageRuntime.PrivateRestore.cs) | [Protected archive workflow](NATIVE_STORAGE.md#restore-private-ownership-from-a-retired-checkpoint) |
+| Private Armory capacity | [Election and world tokens](../src/Economy/Storage/NativeStorageArmory.Contracts.cs), [rack claim](../src/Economy/Storage/NativeStoragePrivateArmoryOccupancy.cs) | [Native Storage owner](../src/Economy/Storage/NativeStorageRuntime.PrivateArmory.cs) | [Private stock workflow](NATIVE_STORAGE.md#share-capacity-for-private-armory-stock) |
 | Mission notifications | [Mission contracts](../src/Missions/MissionLifecycleContracts.cs) | [Capability](../src/Missions/MissionLifecycleService.cs), [relay](../src/Missions/Internal/MissionEventRelay.cs), [internal admission](../src/Missions/MissionNativeAdmission.cs) | [Mission observer](../examples/ThirdPartyMod/MissionExample.cs) |
+| In-game test automation | [Client and run](../src/Automation/AutomationClient.cs), [steps](../src/Automation/AutomationStep.cs), [drawn sprites](../src/Automation/DrawnSpriteContracts.cs) | [Sprite probe](../src/Automation/AutomationSpriteProbe.cs), [game scene](../src/Automation/GameDrawnSpriteScene.cs), [screenshot](../src/Automation/AutomationScreenshot.cs) | [Sprite probe and screenshot](../examples/ThirdPartyMod/AutomationExample.cs) |
 | Protected native-world observations | [Read contracts](../src/Missions/NativeWorldReadContracts.cs), [guide](MISSION_LIFECYCLE.md) | [Reader](../src/Missions/NativeWorldReadReader.cs), existing mission owner | [Mission observer](../examples/ThirdPartyMod/MissionExample.cs) |
 | Lobby observations | [Lobby contracts](../src/Lobby/LobbyStateContracts.cs) | [Capability](../src/Lobby/LobbyStateService.cs) | â€” |
 | Multiplayer packets | [Packet contracts](../src/Networking/NetworkPacketContracts.cs), [owner registration](../src/Networking/ModNetworkClient.cs), [existing Chore sender](../src/Networking/ChoreTransport.cs) | [Chore channel](../src/Networking/ChoreChannel.cs), [message channel](../src/Networking/MessageChannel.cs) | [Networking](../examples/ThirdPartyMod/NetworkingExample.cs) |
@@ -473,12 +514,15 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Route tile rules | [Rules and rule sets](../src/Pathfinding/Routes/RouteTileRules.cs) | Passive registry; route engines read effects and the change journal ([section](#route-tile-rules)) | [Hazard tiles](../examples/ThirdPartyMod/RouteTileRulesExample.cs) |
 | Coarse reachability | [PathReachability](../src/Pathfinding/Reachability/PathReachability.cs) | Query through Script Extender path components, no hook ([section](#reachability-and-line-of-sight)) | [Guide](PATHFINDING_RULES.md#asking-whether-a-place-is-reachable) |
 | Path-component refresh | [PathComponentRefresh](../src/Pathfinding/Reachability/PathComponentRefresh.cs) | Synchronous native refresh in an active world under the engine monitor (0.61.0) | [Guide](THIRD_PARTY_GUIDE.md#refreshing-path-components) |
+| Tile-refresh notification | [TileRefreshBroker](../src/Pathfinding/Reachability/TileRefreshBroker.cs) | Ordered Post observations of Vanilla's tile-refresh helper through one process-owned hook | [Guide](PATHFINDING_RULES.md#observing-the-native-tile-refresh) |
+| Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms and final observers, with an audited boolean dispatcher scope | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
 | Line of sight | [Contracts](../src/Sight/LineOfSightContracts.cs), [LineOfSight](../src/Sight/LineOfSight.cs), [sight-blocking buildings](../src/Sight/SightBlockingBuildings.cs) | [Native calls](../src/Sight/LineOfSightNative.cs), [height dispatch owner](../src/Sight/SightBlockingBuildingsNative.cs) | [Guide](LINE_OF_SIGHT.md) |
 | Building panel sections | [Contracts](../src/Presentation/BuildingPanel/BuildingPanelContracts.cs), [registration](../src/Presentation/BuildingPanel/BuildingPanelSections.cs), [recruitment areas](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreaContracts.cs) | [Registry and detection](../src/Presentation/BuildingPanel/BuildingPanelSectionRegistry.cs), [replacement rules](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreas.cs) | [Guide](BUILDING_PANELS.md) |
 | Building actions and panel presenters | [Contracts](../src/Buildings/Actions/BuildingActionContracts.cs), [BuildingActions](../src/Buildings/Actions/BuildingActions.cs), [presenters](../src/Presentation/BuildingPanel/BuildingPanelSections.cs) | [Action registry](../src/Buildings/Actions/BuildingActionRegistry.cs) | [Guide](BUILDING_PANELS.md#presenters-and-building-actions), since 0.73.0 |
 | Per-building state | [Contracts](../src/Buildings/State/BuildingStateContracts.cs), [registration](../src/Buildings/State/BuildingStates.cs) | [Native table](../src/Buildings/State/BuildingStateMemory.cs), [request Chore](../src/Buildings/State/BuildingStatePacket.cs) | [Guide](BUILDING_STATE.md) |
 | Host repair of private gameplay state | [Per-building state](BUILDING_STATE.md#usage), [butchered Hunter prey](HUNTING.md#missions-and-multiplayer) | [Resync contract](THIRD_PARTY_GUIDE.md#host-authoritative-mod-data-during-repair) | Optional, since 0.69.0 |
 | Build-menu availability | [Rules](../src/Buildings/BuildMenu/BuildMenuAvailability.cs) | [Native wrapper owner](../src/Buildings/BuildMenu/BuildMenuAvailabilityRuntime.cs) | [Guide](BUILD_MENU.md) |
+| Effective placement validation | [PlacementValidation](../src/Buildings/PlacementValidation/PlacementValidation.cs) | Final Pre values scoped to the current Extender call | [Guide](THIRD_PARTY_GUIDE.md#reading-effective-placement-arguments) |
 | Chicken population | [Modifiers](../src/Wildlife/ChickenPopulation.cs) | [Native bridge owner](../src/Wildlife/ChickenPopulationRuntime.cs) | [Guide](CHICKENS.md) |
 | Advanced path integration | [Assassin API](../src/Pathfinding/Assassin/AssassinPathAPI.cs), [attack control](../src/Pathfinding/Assassin/AssassinAttackControlAPI.cs), [gate policies](../src/Pathfinding/GateRoutes/EnemyGatePathPolicyBridge.cs), [bridge diagnostics](../src/Pathfinding/GateRoutes/EnemyBridgeDiagnosticBridge.cs), [temporary routes](../src/Pathfinding/GateRoutes/TemporaryGateRouteAcceptanceBridge.cs), [elevated moat state](../src/Pathfinding/Moat/ElevatedMoatAiState.cs) | Named native contracts and implementations beside each entry | â€” |
 | AIV build observation | [Contracts](../src/Diagnostics/AivBuildStepContracts.cs) | [Capability](../src/Diagnostics/AivBuildStepCapability.cs) | â€” |
@@ -488,6 +532,7 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Troop action buttons | [TroopActionHud](../src/Presentation/TroopActions/TroopActionHud.cs), [button contracts](../src/Presentation/TroopActions/TroopActionButtonContracts.cs) | [Legacy layout](../src/Presentation/TroopActions/TroopActionHudLayout.cs), [paging policy](../src/Presentation/TroopActions/TroopActionPagingPolicy.cs) | [HUD](../examples/ThirdPartyMod/HudExample.cs) |
 | In-game tooltip extensions | [Public service](../src/Presentation/Tooltips/TooltipPresentation.cs), [content and positions](../src/Presentation/Tooltips/TooltipContracts.cs) | Shared renderer for buildings, recruitment, siege construction and repair | [Guide](TOOLTIPS.md), [standalone example](../examples/ThirdPartyMod/TooltipExample.cs) |
 | Shared paint sites | [PaintEvents](../src/Presentation/Paint/PaintEvents.cs), [paint values](../src/Presentation/Paint/PaintContracts.cs) | [Sites](../src/Presentation/Paint/PaintSites.cs), [registry](../src/Presentation/Paint/PaintRegistry.cs), [installation guard](../src/Presentation/Paint/PaintSiteGuard.cs), [guide](PAINT.md) | [Paint](../examples/ThirdPartyMod/PaintExample.cs) |
+| Lord graphic variants | [LordGraphicVariants](../src/Presentation/LordVariants/LordGraphicVariants.cs), [selector and culture](../src/Presentation/LordVariants/LordGraphicVariantContracts.cs) | [Service](../src/Presentation/LordVariants/LordGraphicVariantService.cs), [paint callbacks](../src/Presentation/LordVariants/LordGraphicVariantService.Paints.cs), [package folders](../src/Presentation/LordVariants/LordVariantPackageFolder.cs), [guide](LORD_GRAPHIC_VARIANTS.md) | [Lord graphic variants](../examples/ThirdPartyMod/LordGraphicVariantExample.cs) |
 | Building tooltip text | [Public broker](../src/Presentation/BuildingTooltip/BuildingTooltipPresentation.cs) | Shared presentation in that file | [Tooltip](../examples/ThirdPartyMod/BuildingTooltipExample.cs) |
 | Situational audio | [Sound contracts](../src/Audio/SoundContracts.cs), [event broker](../src/Audio/SoundEvents.cs), [source contracts](../src/Audio/SoundSourceContracts.cs), [source events](../src/Audio/SoundSourceEvents.cs) | [Audio contracts and implementation](AUDIO.md) | [Sound](../examples/ThirdPartyMod/SoundExample.cs) |
 | Workshop packages | [Owner-bound client](../src/Workshop/WorkshopClient.cs) | [Publishing and deployment](WORKSHOP.md), [installation core](../src/Workshop/Install/WorkshopSafeInstall.cs), [external mod managers](WORKSHOP.md#external-mod-managers-apisharedmodmanagerjson) | [Workshop](../examples/ThirdPartyMod/WorkshopExample.cs) |
@@ -934,7 +979,7 @@ The additive typed registration and its paging behavior are described under
 Not in packages up to 0.9.1; check the package you require. [PaintEvents](../src/Presentation/Paint/PaintEvents.cs)
 owns one hook per managed draw method: `SpriteMapping.SetBodySprite`,
 `setGenericBuildingTileGraphic` and `getChevronImage`, `gameTile.setTileColour` and the
-`GameMap.addUpdatePixie`/`Fly`/`Org`/`BuildingAnim` draw-list updates. A site is hooked
+`GameMap.addUpdatePixie`/`Fly`/`Org`/`BuildingAnim`/`WallFillin` draw-list updates. A site is hooked
 at its first successful registration. Callbacks run after the game's method and the hooks
 installed beneath the broker, by ascending order, ordinal owner GUID and ID, and receive a
 paint value by reference. A registration that replaces the drawn result claims it first;
@@ -944,6 +989,21 @@ update. Installation refuses a changed signature or an entry redirected outside 
 registration then returns false and consumers keep their own hook. Painting is local
 presentation. See [Shared paint sites](PAINT.md) for per-site composition, limitations and
 measurements, and the [example](../examples/ThirdPartyMod/PaintExample.cs).
+
+## Lord graphic variants
+
+Not in packages up to 0.79.2; check the package you require. [LordGraphicVariants](../src/Presentation/LordVariants/LordGraphicVariants.cs)
+draws replacement building, wall, ground, animation and unit sprites per lord through the shared
+[paint sites](PAINT.md). Register package folders (`package.json` plus one atlas folder per
+graphics group) or code-built `LordVariantPackage` objects on the Unity main thread. Each package
+selects players by custom lord, AI lord, graphics type, culture or all AI. The first
+eligible frame wins by selector stage, then package priority, owner GUID and package name.
+World queries resolve tile ownership and can find nearby buildings on demand. A code
+package can look up a prepared owner for an unoccupied background tile or select by tile facts. Team-colour
+files, including many building animations, need a team-colour mask. Confirmed Script Extender overrides can be replaced only by opted-in packages.
+The service respects existing paint claims and leaves simulation state untouched.
+See [Lord graphic variants](LORD_GRAPHIC_VARIANTS.md) for the package format and
+[example](../examples/ThirdPartyMod/LordGraphicVariantExample.cs).
 
 ## Native market price queries
 
@@ -975,6 +1035,8 @@ carriers and marks exact slot/UInt32 GlobalId instances, including native-confir
 pending peasants. Live simulation reads, immutable presentation/member snapshots,
 world retirement and one versioned simulation save record are shared. See
 [identity ownership, authority and persistence](UNIT_IDENTITIES.md).
+`UnitVariantRegistration.MarkAfter` checks save capacity before running a
+[consumer-owned acquisition](UNIT_IDENTITIES.md#check-identity-capacity-before-a-purchase).
 
 ## Native gold and virtual goods
 
@@ -1010,8 +1072,13 @@ migration steps upgrade older records, entries the current version does not know
 back unchanged, and too-new, unrecognized or unmigratable data is kept byte for byte. The load
 callback runs once per archive load with a documented status, including `NoRecord`. Records
 declared `SimulationRelevant` are compared across players before a multiplayer save loads.
-Usage, the record-version migration policy, the comparison boundary, limits and
+`VersionedSaveWriter.UseVersion` selects a compatible envelope version and reader floor
+for one capture. Usage, the record-version migration policy, the comparison boundary, limits and
 implementation are in [Save data](SAVE_DATA.md).
+`VersionedSaveData.GetAtomicWriteBinding(PreCaptureSaveRoute, out reason)` inspects one
+route without starting a save. It distinguishes an owned framework binding from a
+conditional optional SE provider; see [required atomic records](SAVE_DATA.md#required-atomic-simulation-records)
+for the binding-only contract and unchanged failure behavior.
 The readonly `VersionedSaveLoad.MissionSessionId` associates synchronous archive
 callbacks with queued lifecycle notifications; see the [association contract](SAVE_DATA.md#associating-archive-callbacks-with-a-mission-attempt).
 The registry's internal [tracked-origin and enrolled-capture protocol](SAVE_DATA.md#tracked-origins-and-enrolled-captures)
@@ -1026,8 +1093,8 @@ has a separate binding and supplies no public pre-capture or enrollment API.
 `ApiShared.ForMod(guid).Steam.GetAppAccess(appId)` reads the current local
 Steam user's access to a related app on the Unity main thread. It distinguishes
 available access, no access and an unavailable Steam session. See
-[Steam game dependencies](THIRD_PARTY_GUIDE.md#steam-game-dependencies) for the
-C# and asset-manifest examples.
+[Steam game dependencies](THIRD_PARTY_GUIDE.md#steam-game-dependencies) for
+the C# example and the asset manifest that delegates startup registration to APIShared.
 
 ## Workshop inventory
 
@@ -1070,7 +1137,8 @@ using `TryReplaceClip`. See [clip contracts](AUDIO.md#preloaded-custom-clips).
 The development unit-voice API is separate from SFX: `UnitVoiceEvents` publishes
 Unity Pre/Post for attributed troop/civilian speech, recruitment and special
 actions. `UnitVoiceCatalog`, `UnitVoiceSelection` and `UnitVoiceResources` provide
-discovery, source/player/situation filters and prepared private mod/map voices.
+discovery, source/player/situation filters and prepared private mod/map voices,
+including process-scoped owned-memory PCM16 preparation without a resource index.
 Rules compose request gain or suppress presentation. Emission identity and
 playback-time locale/mission evidence remain distinct; no live unit ID is invented.
 See [unit-voice contracts and limits](AUDIO.md#unit-voices) and the
@@ -1084,6 +1152,18 @@ record is appended: the 91 soldier catalog sources and melee kill cues. `SoundSo
 carries the acting unit's game ID, GlobalId and type, the killed victim for kill cues, and
 `TryReplaceSound`. Use it for exact-unit cue changes instead of detouring 0x2960.
 See [native source events](AUDIO.md#native-source-events).
+
+### Pain playback
+
+Select `SoundSituation.MeleePain` to observe ordinary nonfatal melee vocals
+before the Unity playback call. Availability depends on validation of the
+original native producer. The normal playback veto supports a consumer's
+volume or rate policy without changing simulation or adding a hook.
+See [the playback contract](AUDIO.md#melee-pain-playback).
+
+`SoundSituation.ProjectilePain` selects ordinary projectile vocals from a
+verified living victim. It preserves fatal reactions and has its own
+[availability and attribution contract](AUDIO.md#projectile-pain-playback).
 
 ### Audio source selections
 
@@ -1174,7 +1254,8 @@ informational line for the local player in the active Steam lobby. See the
 [`APIShared.Statistics.LordStatistics`](../src/Statistics/LordStatistics.cs) is a renderer-independent,
 process-lived catalog of third-party numeric columns. It performs no game reads or polling.
 The [contracts](../src/Statistics/LordStatisticColumns.cs) include immutable authorized-player requests,
-nullable decimal batches, logical activation, localized metadata and numeric formatting.
+per-column visibility, optional sorting of hidden values, nullable decimal batches, logical activation,
+localized metadata and numeric formatting.
 See the [integration guide](THIRD_PARTY_GUIDE.md#lord-statistic-columns) and
 [example provider](../examples/ThirdPartyMod/StatisticsExample.cs).
 
@@ -1268,6 +1349,9 @@ and [paid manufacturing adoption](WEAPON_PRODUCTION.md#adopt-an-already-paid-leg
 `TryGetWorkerBatch` provides an immutable protected observation of an existing
 additional-recipe worker's latched option, phase and exact worker/home identities;
 see [workflow and lifetime limits](WEAPON_PRODUCTION.md#observe-a-workers-latched-batch).
+`TryVerifyUnclaimedArmourerCarrier` certifies that a carrying actor in an admitted
+offline/editor world has no eligible Armourer recipe or existing framework row.
+See [external Armourer custody](WEAPON_PRODUCTION.md#verify-external-armourer-custody).
 
 ## Huntable prey
 
@@ -1328,6 +1412,8 @@ so that presenters and other mods can run them for the owner (see
 type, coexisting with other owners' variants by a fixed precedence; `TryGetRecruitmentAreaStatus`
 explains the effective owner for settings presentation (see
 [recruitment-area replacements](BUILDING_PANELS.md#recruitment-area-replacements)).
+`PresentationOperation.BuildingPanelSetup` lets an existing panel owner observe the exact
+ViewModel immediately after Vanilla configures it. See [observing native panel setup](BUILDING_PANELS.md#observing-native-panel-setup).
 
 `APIShared.Buildings.BuildingStates` stores 1 to 12 small values per building identity (ID and
 GlobalId). Owners change values through one tick-synchronous authenticated Chore validated on every
@@ -1350,6 +1436,11 @@ default/current snapshots, per-material global mutations and Unity-thread displa
 Native and managed table bounds are independent; decorations without a native row are never
 indexed into either table. No existing SE cost method is patched. See
 [typed cost access](THIRD_PARTY_GUIDE.md#typed-construction-costs).
+
+Use `ConstructionCostModifiers` for [registered fixed base costs](THIRD_PARTY_GUIDE.md#registered-construction-base-costs), with ordered contributions and ownership-aware restoration.
+
+Use [`AiBuildingAccessExemptions`](THIRD_PARTY_GUIDE.md#ai-building-access-exemptions)
+to contribute standalone building types that AI lords may build and keep without access from their keep.
 
 Human-only extras, saved payments and exact refunds: [HumanConstructionCosts](HUMAN_CONSTRUCTION_COSTS.md). ConstructionRefundPolicies shares action percentages with optional mods. ConstructionDemolition attributes authenticated custom demolition.
 

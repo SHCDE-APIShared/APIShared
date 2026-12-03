@@ -12,9 +12,22 @@ namespace APIShared.Economy
         private static readonly object warmSync = new object();
         private static bool warmed;
         private readonly IGoodsWalletBackend backend;
+        private readonly StockpileCapacityPublication.Reserve reserveCapacity;
 
-        internal NativeStorageExchangeEngine(IGoodsWalletBackend backend)
-        { this.backend = backend ?? throw new ArgumentNullException(nameof(backend)); }
+        internal NativeStorageExchangeEngine(IGoodsWalletBackend backend, StockpileCapacityPublication.Reserve reserveCapacity = null)
+        {
+            this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
+            this.reserveCapacity = reserveCapacity;
+        }
+
+        private bool TryReserveCapacity(out StockpileCapacityPublication.Lease lease, out string reason)
+        {
+            lease = default;
+            reason = string.Empty;
+            if (reserveCapacity == null || reserveCapacity(out lease)) return true;
+            reason = "The shared SE stockpile adapter no longer provides exchange capacity protection.";
+            return false;
+        }
 
         private bool Context(out object world, out string reason)
         {
@@ -51,7 +64,9 @@ namespace APIShared.Economy
 
         internal bool TryExchange(NativeStorageState state, CustomGoodId good, NativeStorageSnapshot expected,
             NativeStorageProbe current, long sequence, int quantityDelta, int goldDelta,
-            out GoodsTransactionStatus status, out string reason)
+            Func<int, NativeStorageProbe> readFinal,
+            out GoodsTransactionStatus status, out string reason,
+            NativeStorageRuntime.ArmoryTransaction armory = default)
         {
             status = GoodsTransactionStatus.InvalidRequest;
             reason = string.Empty;
@@ -59,10 +74,12 @@ namespace APIShared.Economy
             int* cell = null;
             int target = 0;
             bool commit = false;
+            NativeStorageRuntime.ArmoryTransaction.CommitLease publicationLease = default;
+            StockpileCapacityPublication.Lease capacityLease = default;
             try
             {
-                if (state == null || !expected.Probe.IsLive)
-                { reason = "A private storage state and a previously live building snapshot are required."; return false; }
+                if (state == null || !expected.Probe.IsLive || readFinal == null)
+                { reason = "A private storage state, previously live building snapshot and final probe are required."; return false; }
                 if (!Context(out object world, out reason)) return false;
                 if (!ReferenceEquals(expected.World, world))
                 { reason = "The storage observation belongs to another native world."; return false; }
@@ -75,7 +92,7 @@ namespace APIShared.Economy
                 // ledger can recognize a retained retry. New applications still require live=true.
                 var probe = new NativeStorageProbe(live, requested.Slot, requested.GlobalId, requested.PlayerId,
                     requested.Kind, live ? current.NativeUsed : 0, live ? current.Capacity : requested.Capacity);
-                status = state.PrepareExchange(good, sequence, probe, quantityDelta, goldDelta, out prepared, out reason);
+                status = state.PrepareExchange(good, sequence, probe, quantityDelta, goldDelta, out prepared, out reason, armory.Occupancy);
                 if (status == GoodsTransactionStatus.AlreadyApplied)
                 {
                     if (!Context(out object replayWorld, out reason) || !ReferenceEquals(world, replayWorld))
@@ -89,6 +106,8 @@ namespace APIShared.Economy
                     return false;
                 }
 
+                if (!armory.CanPrepare)
+                { status = GoodsTransactionStatus.InvalidRequest; reason = "The elected private Armory selection is unavailable."; return false; }
                 // Free deliveries/consumption have no wallet dependency. Existing signed debt
                 // and a temporarily unavailable player-resources pointer cannot prevent them.
                 int before = 0;
@@ -104,10 +123,20 @@ namespace APIShared.Economy
                     { status = GoodsTransactionStatus.CapacityExceeded; reason = "The exchange would overflow native signed gold."; return false; }
                     target = (int)after;
                 }
+                if (!prepared.IsPrepared || !Context(out object preparedWorld, out reason) || !ReferenceEquals(world, preparedWorld) ||
+                    (cell != null && *cell != before))
+                { status = GoodsTransactionStatus.InvalidRequest; reason = "The prepared storage/world/wallet context changed before publication."; return false; }
+
+                // Use the same exact final identity and occupancy comparison as a batch.
+                if (!SameProbe(current, readFinal(requested.Slot)))
+                { status = GoodsTransactionStatus.InvalidRequest; reason = "The storage identity or native occupancy changed before publication."; return false; }
                 if (!prepared.IsPrepared || !Context(out object finalWorld, out reason) || !ReferenceEquals(world, finalWorld) ||
                     (cell != null && *cell != before))
                 { status = GoodsTransactionStatus.InvalidRequest; reason = "The prepared storage/world/wallet context changed before publication."; return false; }
-                reason = string.Empty;
+                if (!armory.TryAcquire(out publicationLease, out reason))
+                { status = GoodsTransactionStatus.InvalidRequest; return false; }
+                if (!TryReserveCapacity(out capacityLease, out reason))
+                { status = GoodsTransactionStatus.InvalidRequest; return false; }
                 commit = true;
             }
             catch (Exception error)
@@ -117,13 +146,19 @@ namespace APIShared.Economy
             }
             finally
             {
-                if (!commit) prepared?.Dispose();
+                if (!commit)
+                {
+                    using (publicationLease)
+                    using (capacityLease) prepared?.Dispose();
+                }
             }
             if (!commit) return false;
             // Publication is outside the preparation catch: an unexpected invariant violation
             // after a native write must never be reported as an ordinary rejected transaction.
             // Normal allocation/JIT/backend failures are exhausted above. Asynchronous thread
             // termination and process/native failure are outside this in-process atomic contract.
+            using (publicationLease)
+            using (capacityLease)
             using (prepared) PublishGoldAndStorage(cell, target, prepared);
             return true;
         }

@@ -37,7 +37,7 @@ namespace APIShared.Economy
         private readonly CustomGoodsInventory ledger;
         private readonly SortedDictionary<CustomGoodId, CatalogEntry> catalog =
             new SortedDictionary<CustomGoodId, CatalogEntry>(GoodOrder.Instance);
-        private volatile Published published = new Published(Array.Empty<Row>(), new BuildingIndex[BuildingSlots]);
+        private volatile Published published = new Published(Array.Empty<Row>(), new BuildingIndex[BuildingSlots], Array.Empty<int>(), 0);
         private PreparedExchange activePlan;
 
         internal NativeStorageState() : this(new CustomGoodsInventory()) { }
@@ -83,9 +83,29 @@ namespace APIShared.Economy
                 if (prior.Kind != kind) { reason = "The storage pool for this good changed."; return false; }
                 catalog[good] = new CatalogEntry(kind, true); reason = string.Empty; return true;
             }
+            return TryAddCatalogGood(good, kind, true, out reason);
+        }
+
+        // A freshly created protected world can checkpoint an exact retired identity
+        // with zero stock. A dormant identity confers no active exchange or cargo handle.
+        internal bool TryRegisterDormantArmory(CustomGoodId good, out string reason)
+        {
+            if (HasPreparedPublication || !ValidGood(good))
+            { reason = "A valid retired Armory identity and idle storage state are required."; return false; }
+            if (catalog.TryGetValue(good, out var prior))
+            {
+                if (prior.Active || prior.Kind != StoragePool.Armory)
+                { reason = "An active or different pool already owns this Armory identity."; return false; }
+                reason = string.Empty; return true;
+            }
+            return TryAddCatalogGood(good, StoragePool.Armory, false, out reason);
+        }
+
+        private bool TryAddCatalogGood(CustomGoodId good, StoragePool kind, bool active, out string reason)
+        {
             if (catalog.Count >= MaximumGoods) { reason = "The storage-good catalog is full."; return false; }
             if (!ledger.ForOwner(good.OwnerGuid).TryRegister(good.LocalId, int.MaxValue, out _, out reason)) return false;
-            catalog.Add(good, new CatalogEntry(kind, true)); reason = string.Empty; return true;
+            catalog.Add(good, new CatalogEntry(kind, active)); reason = string.Empty; return true;
         }
 
         internal long GetLastSequence(string owner) => ledger.ForOwner(owner).LastAcceptedSequence;
@@ -125,8 +145,9 @@ namespace APIShared.Economy
         }
 
         internal GoodsTransactionStatus PrepareExchange(CustomGoodId good, long ownerSequence, NativeStorageProbe building,
-            int quantityDelta, int goldDelta, out PreparedExchange prepared, out string reason)
-            => PreparePhysicalChange(good, ownerSequence, building, quantityDelta, ExchangeIntent(building, goldDelta), out prepared, out reason);
+            int quantityDelta, int goldDelta, out PreparedExchange prepared, out string reason,
+            NativeStoragePrivateArmoryOccupancy privateOccupancy = null)
+            => PreparePhysicalChange(good, ownerSequence, building, quantityDelta, ExchangeIntent(building, goldDelta), out prepared, out reason, privateOccupancy);
 
         internal bool ProbeExchangeReceipt(CustomGoodId good, long ownerSequence, NativeStorageProbe expected,
             int quantityDelta, int goldDelta, out GoodsTransactionStatus status, out string reason)
@@ -145,11 +166,13 @@ namespace APIShared.Economy
         // A trusted native producer supplies its closed, versioned actor intent. No consumer
         // callback, arbitrary ledger or external replay handle participates in this boundary.
         internal GoodsTransactionStatus PrepareDelivery(CustomGoodId good, long ownerSequence, NativeStorageProbe building,
-            byte[] canonicalIntent, out PreparedExchange prepared, out string reason)
-            => PreparePhysicalChange(good, ownerSequence, building, 1, canonicalIntent, out prepared, out reason);
+            byte[] canonicalIntent, out PreparedExchange prepared, out string reason,
+            NativeStoragePrivateArmoryOccupancy privateOccupancy = null)
+            => PreparePhysicalChange(good, ownerSequence, building, 1, canonicalIntent, out prepared, out reason, privateOccupancy);
 
         private GoodsTransactionStatus PreparePhysicalChange(CustomGoodId good, long ownerSequence, NativeStorageProbe building,
-            int quantityDelta, byte[] canonicalIntent, out PreparedExchange prepared, out string reason)
+            int quantityDelta, byte[] canonicalIntent, out PreparedExchange prepared, out string reason,
+            NativeStoragePrivateArmoryOccupancy privateOccupancy = null)
         {
             prepared = null; reason = string.Empty;
             if (activePlan != null || activeCargoPlan != null) return Reject(GoodsTransactionStatus.InvalidRequest, "An exchange is already prepared.", out reason);
@@ -186,24 +209,23 @@ namespace APIShared.Economy
                     return Reject(GoodsTransactionStatus.InsufficientStock, "This building does not contain enough of the good.", out reason);
                 if (nextQuantity > int.MaxValue)
                     return Reject(GoodsTransactionStatus.CapacityExceeded, "The building allocation exceeds its quantity limit.", out reason);
-                long nextOccupied = (long)occupied.Quantity + quantityDelta;
-                if (quantityDelta > 0 && (long)building.NativeUsed + nextOccupied > building.Capacity)
+                if (quantityDelta > 0 && !NativeStoragePrivateArmoryOccupancy.AllowsIncrease(
+                    building, occupied.Quantity, quantityDelta, privateOccupancy))
                     return Reject(GoodsTransactionStatus.CapacityExceeded, "Native stock and all virtual allocations fill the storage pool.", out reason);
-                int nextCount = before.Rows.Length + (position < 0 ? 1 : 0) - (nextQuantity == 0 ? 1 : 0);
+                int removedRows = position < 0 ? 0 : 1;
+                int insertedRows = nextQuantity == 0 ? 0 : 1;
+                int nextCount = before.Rows.Length - removedRows + insertedRows;
                 if (nextCount > MaximumRows)
                     return Reject(GoodsTransactionStatus.LimitReached, "The physical allocation table is full.", out reason);
+
+                // The lookup also gives the insertion point in canonical save order. Only this
+                // allocation changes, so keep both unchanged ranges in their existing order.
+                int rowIndex = position < 0 ? ~position : position;
+                int suffixStart = rowIndex + removedRows;
                 var nextRows = new Row[nextCount];
-                int output = 0;
-                for (int i = 0; i < before.Rows.Length; i++)
-                {
-                    if (i == position)
-                    {
-                        if (nextQuantity != 0) nextRows[output++] = key.WithQuantity((int)nextQuantity);
-                    }
-                    else nextRows[output++] = before.Rows[i];
-                }
-                if (position < 0) nextRows[output] = key.WithQuantity((int)nextQuantity);
-                Array.Sort(nextRows, RowOrder.Instance);
+                Array.Copy(before.Rows, nextRows, rowIndex);
+                if (insertedRows != 0) nextRows[rowIndex] = key.WithQuantity((int)nextQuantity);
+                Array.Copy(before.Rows, suffixStart, nextRows, rowIndex + insertedRows, before.Rows.Length - suffixStart);
                 Published next = BuildPublished(nextRows);
                 prepared = new PreparedExchange(this, lease, next);
                 activePlan = prepared;
@@ -293,11 +315,17 @@ namespace APIShared.Economy
         {
             internal readonly Row[] Rows;
             internal readonly BuildingIndex[] Index;
-            internal Published(Row[] rows, BuildingIndex[] index) { Rows = rows; Index = index; }
+            // The occupied prefix is sorted by slot, independently of the save order of Rows.
+            internal readonly int[] OccupiedSlots;
+            internal readonly int OccupiedCount;
+            internal Published(Row[] rows, BuildingIndex[] index, int[] occupiedSlots, int occupiedCount)
+            { Rows = rows; Index = index; OccupiedSlots = occupiedSlots; OccupiedCount = occupiedCount; }
         }
         private static Published BuildPublished(Row[] rows)
         {
             var index = new BuildingIndex[BuildingSlots];
+            int[] occupiedSlots = rows.Length == 0 ? Array.Empty<int>() : new int[Math.Min(rows.Length, BuildingSlots - 1)];
+            int occupiedCount = 0;
             Row previous = default;
             for (int i = 0; i < rows.Length; i++)
             {
@@ -312,9 +340,11 @@ namespace APIShared.Economy
                 long quantity = (long)existing.Quantity + row.Quantity;
                 if (quantity > PoolCapacity(row.Kind))
                     throw new InvalidDataException("Virtual allocations exceed the fixed storage-pool capacity.");
+                if (existing.Quantity == 0) occupiedSlots[occupiedCount++] = row.Slot;
                 index[row.Slot] = new BuildingIndex(row.GlobalId, row.Player, row.Kind, (int)quantity);
             }
-            return new Published(rows, index);
+            if (occupiedCount > 1) Array.Sort(occupiedSlots, 0, occupiedCount);
+            return new Published(rows, index, occupiedSlots, occupiedCount);
         }
         private sealed class GoodOrder : IComparer<CustomGoodId>
         {

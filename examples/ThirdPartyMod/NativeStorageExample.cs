@@ -1,6 +1,7 @@
 using APIShared;
 using APIShared.Economy;
 using APIShared.Goods;
+using APIShared.Savegames;
 
 namespace ThirdPartyMod
 {
@@ -10,6 +11,26 @@ namespace ThirdPartyMod
         // compiled but not automatically activated by ExamplePlugin.
         internal static bool Register(ModApiClient client, out NativeStoredGood armor, out string reason) =>
             client.NativeStorage.TryRegisterGood("medium-armor", NativeStoragePool.Armory, out armor, out reason);
+
+        // Alternative to Register for this exact owner/good, never both. Retirement-only
+        // startup installs persistence without a placeholder good, capacity hooks or tick.
+        // After the matching SP/editor load, hold the real engine monitor for TryPrepare
+        // and TryCommit. Keep private stock passive until the matching protected
+        // retired archive reopens. Stage its detached state with TryPreparePrivateRestore,
+        // then publish after the complete load. See docs/NATIVE_STORAGE.md.
+        internal static bool RegisterRetirement(ModApiClient client, out NativeStorageRetirement retirement, out string reason) =>
+            client.NativeStorage.TryRegisterRetirement("medium-armor", out retirement, out reason);
+
+        // With the exact protected participant enrolled before storage and retirement declared,
+        // finish startup outside the engine monitor. Store the process handle and use the token
+        // preparation that matches the next Prepared or newly created editor world.
+        // For a loaded-map token, TryBindAndPublishLoadedMap can bind shared storage at
+        // ManagedReady under the engine monitor once all legacy imports have finished.
+        // When foreign imports are pending, use TryObserveLoadedMapImportCompletion from
+        // this participant's original Loaded callback and retain the observation until the map ends.
+        internal static bool RegisterPrivateArmory(ModApiClient client, NativeStorageRetirement retirement,
+            CriticalSaveParticipant participant, out NativeStorageArmoryCapacity capacity, out string reason) =>
+            client.NativeStorage.TryRegisterPrivateArmoryCapacity(retirement, participant, out capacity, out reason);
 
         // Opt-in observation while already holding the actual engine monitor in a known world.
         // Protected multiplayer reads need no mutation scope. This grants no purchase permission.

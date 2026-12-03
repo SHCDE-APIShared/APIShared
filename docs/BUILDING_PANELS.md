@@ -77,6 +77,19 @@ building as well, without knowing the presenting mod:
   `BuildingActions.GetActionKey(owner, actionId)` (FNV-1a, the same in every process) and resolves
   it on each peer with `TryGetActionByKey`, which refuses unknown and ambiguous keys.
 
+## Observing native panel setup
+
+Existing panel owners that need to update their controls immediately after Vanilla configures the
+panel can register a Post-only `PresentationOperation.BuildingPanelSetup` observer on Unity during
+startup. The observer runs synchronously on the caller thread. Use `args.ViewModel` during the
+callback and check `args.OriginalCompleted` before reading the panel. The two engine arguments pass
+through unchanged. APIShared installs the shared interception only when an observer registers.
+`GuiChecks` remains available for later refreshes while the same panel is open. A panel owner that
+disposes all of its panel registrations can disable its observers using the handles returned by
+`PresentationEvents.TryRegisterToggleable`. Enable them again when a new panel registers. Use one
+hook owner per site when migrating an existing panel owner. The
+[interception example](../examples/ThirdPartyMod/InterceptionExample.cs) shows the registration.
+
 ## Recruitment-area replacements
 
 A mod whose building variant is built on a native type, for example a custom garrison on the stone
@@ -149,8 +162,12 @@ only game code that writes the visibility of the recruitment panels and the clic
 writes only Hidden and Visible (Cecil scan of the audited Assembly-CSharp). A shown replacement
 therefore hides them with Collapsed, records what Vanilla had, re-records and re-hides any later
 Vanilla write while it stays shown, and on deactivation restores only panels that still carry its
-Collapsed, so a newer Vanilla write always wins. The members are validated at the first replacement
-registration; sections are unaffected if they are missing. A steady replaced panel, including a
-known competing pair, allocates nothing per GUI check; the first observation of a pair allocates
-its record once. These rules are covered by `BuildingPanelRecruitmentAreaTests` with a fake view;
+Collapsed, so a newer Vanilla write always wins. If a visibility operation fails, the service
+restores each affected Vanilla panel independently and hides the replacement. Later GUI checks
+retry incomplete cleanup on the same HUD before another replacement can take over. A replacement
+visibility failure before opening emits neither Opened nor Closed. A showing that already opened
+receives Closed once, even if a visibility restore needs a retry. The members are validated at the
+first replacement registration; sections are unaffected if they are missing. A steady replaced
+panel, including a known competing pair, allocates nothing per GUI check; the first observation of
+a pair allocates its record once. These rules are covered by `BuildingPanelRecruitmentAreaTests` with a fake view;
 the live barracks panel, Noesis rendering and multiplayer presentation are not yet tested in game.

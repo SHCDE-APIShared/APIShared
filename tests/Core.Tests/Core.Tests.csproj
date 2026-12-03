@@ -3,6 +3,9 @@
   <ItemGroup>
     <Compile Include="../../src/World/WorldMutationContracts.cs" Link="Production/WorldMutationContracts.cs" />
     <Compile Include="../../src/World/WorldMutationRegistry.cs" Link="Production/WorldMutationRegistry.cs" />
+    <Compile Include="../../src/Automation/DrawnSpriteContracts.cs" Link="Production/DrawnSpriteContracts.cs" />
+    <Compile Include="../../src/Automation/DrawnSpriteQuery.cs" Link="Production/DrawnSpriteQuery.cs" />
+    <Compile Include="../../src/Automation/ScreenshotTarget.cs" Link="Production/ScreenshotTarget.cs" />
 
     <Compile Include="../../src/Units/Identity/UnitIdentitySnapshot.cs" Link="Production/UnitIdentitySnapshot.cs" />
     <Compile Include="../../src/Units/Identity/UnitIdentityRegistry.cs" Link="Production/UnitIdentityRegistry.cs" />
@@ -15,6 +18,8 @@
     <Compile Include="../../src/Economy/Storage/NativeStorageState.Snapshot.cs" Link="Production/NativeStorageState.Snapshot.cs" />
     <Compile Include="../../src/Economy/Storage/NativeStorageState.Cargo.cs" Link="Production/NativeStorageState.Cargo.cs" />
     <Compile Include="../../src/Economy/Storage/NativeStorageState.Import.cs" Link="Production/NativeStorageState.Import.cs" />
+    <Compile Include="../../src/Economy/Storage/NativeStorageState.Retirement.cs" Link="Production/NativeStorageState.Retirement.cs" />
+    <Compile Include="../../src/Economy/Storage/NativeStoragePrivateArmoryOccupancy.cs" Link="Production/NativeStoragePrivateArmoryOccupancy.cs" />
     <Compile Include="../../src/Economy/Storage/NativeStorageBatch.cs" Link="Production/NativeStorageBatch.cs" />
     <Compile Include="../../src/Economy/Storage/NativeStorageState.Batch.cs" Link="Production/NativeStorageState.Batch.cs" />
   </ItemGroup>
@@ -29,6 +34,7 @@
     <Compile Include="../../src/Presentation/UiWork/UiWorkScheduler.cs" Link="Production/UiWorkScheduler.cs" />
     <Compile Include="../../src/ModSettings/UI/SharedToolTipSizing.cs" Link="Production/SharedToolTipSizing.cs" />
     <Compile Include="../../src/Statistics/LordStatisticColumns.cs" Link="Production/LordStatisticColumns.cs" />
+    <Compile Include="../../src/GameModes/GameModeKinds.cs" Link="Production/GameModeKinds.cs" />
     <Compile Include="../../src/Presentation/Tooltips/PopupPixelScale.cs" Link="Production/PopupPixelScale.cs" />
     <Compile Include="../../src/Presentation/IngameMenu/IngameMenuContracts.cs" Link="Production/IngameMenuContracts.cs" />
     <Compile Include="../../src/Presentation/IngameMenu/IngameMenuRegistry.cs" Link="Production/IngameMenuRegistry.cs" />
@@ -41,6 +47,13 @@
     <Content Include="../../Locales/*.txt" Link="Locales/%(Filename)%(Extension)"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../src/Presentation/LordVariants/LordGraphicVariantContracts.cs" Link="Production/LordGraphicVariantContracts.cs" />
+    <Compile Include="../../src/Presentation/LordVariants/LordVariantSelection.cs" Link="Production/LordVariantSelection.cs" />
+    <Compile Include="../../src/Presentation/LordVariants/LordVariantManifest.cs" Link="Production/LordVariantManifest.cs" />
+    <Compile Include="../../src/Presentation/LordVariants/LordVariantSpriteIndex.cs" Link="Production/LordVariantSpriteIndex.cs" />
+    <Compile Include="../../src/Presentation/LordVariants/LordTilemapCoordinates.cs" Link="Production/LordTilemapCoordinates.cs" />
+    <Compile Include="../../src/World/GroundOwnerGrid.cs" Link="Production/GroundOwnerGrid.cs" />
+    <Compile Include="../../src/World/GroundOwnerMap.cs" Link="Production/GroundOwnerMap.cs" />
     <Compile Include="../../src/Presentation/Tooltips/TooltipLayout.cs" Link="Production/TooltipLayout.cs" />
     <Compile Include="../../src/Presentation/Tooltips/TooltipContracts.cs" Link="Production/TooltipContracts.cs" />
     <Compile Include="../../src/Presentation/Tooltips/TooltipProviderAdapters.cs" Link="Production/TooltipProviderAdapters.cs" />
@@ -64,6 +77,8 @@
     <Compile Include="../../src/Workshop/WorkshopContracts.cs" Link="Production/WorkshopContracts.cs" />
     <Compile Include="../../src/Workshop/WorkshopPackageCodec.cs" Link="Production/WorkshopPackageCodec.cs" />
     <Compile Include="../../src/Workshop/WorkshopPaths.cs" Link="Production/WorkshopPaths.cs" />
+    <Compile Include="../../src/Steam/SteamAssetPackage.cs" Link="Production/SteamAssetPackage.cs" />
+    <Compile Include="../../src/Steam/SteamAppAccess.cs" Link="Production/SteamAppAccess.cs" />
     <Compile Include="../../src/Workshop/WorkshopInstallation.cs" Link="Production/WorkshopInstallation.cs" />
     <Compile Include="../../src/Workshop/WorkshopStaging.cs" Link="Production/WorkshopStaging.cs" />
     <Compile Include="../../src/Workshop/Install/WorkshopSafeInstall.cs" Link="Production/WorkshopSafeInstall.cs" />
@@ -100,6 +115,7 @@
     <Compile Include="../../src/ModSettings/ExcludeFromSavegameModSettingsAttribute.cs" Link="Production/ExcludeFromSavegameModSettingsAttribute.cs" />
     <Compile Include="../../src/Savegames/VersionedSaveDataContracts.cs" Link="Production/VersionedSaveDataContracts.cs" />
     <Compile Include="../../src/Savegames/VersionedSaveDataRegistry.cs" Link="Production/VersionedSaveDataRegistry.cs" />
+    <Compile Include="../../src/Savegames/VersionedSaveDataRegistry.StorageRetirement.cs" Link="Production/VersionedSaveDataRegistry.StorageRetirement.cs" />
     <Compile Include="../../src/Savegames/VersionedSavePreparedOrigin.cs" Link="Production/VersionedSavePreparedOrigin.cs" />
     <Compile Include="../../src/Savegames/VersionedSaveCriticalCapture.cs" Link="Production/VersionedSaveCriticalCapture.cs" />
     <Compile Include="../../src/Savegames/CriticalSaveContracts.cs" Link="Production/CriticalSaveContracts.cs" />

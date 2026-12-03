@@ -108,6 +108,7 @@ namespace APISharedTests
                 new[] { "BulkBuildingDetours", "c_game_build_wall", "HumanWall" },
                 new[] { "BulkAIDetours", "c_game_ai_build_wall", "AiWall" },
                 new[] { "BulkBuildingDetours", "c_game_building_bulldoze", "BuildingRemoval" },
+                new[] { "BulkUnitDetours", "c_game_unit_delete", "UnitRemoval" },
                 new[] { "BulkBuildingDetours", "c_game_bulldoze_wall", "WallRemoval" },
                 new[] { "BulkMapEditorDetours", "c_game_editor_brush_set_tiletype", "EditorTileType" },
                 new[] { "BulkMapEditorDetours", "c_game_editor_brush_set_tiletype_to_none", "EditorTileTypeClear" },
@@ -120,21 +121,20 @@ namespace APISharedTests
             foreach (var group in groups)
             {
                 Type owner = typeof(GameBuildingManagerAPI).Assembly.GetType("SHCDESE.Detours." + group[0], true);
-                Type native = owner.GetNestedType(group[1] + "_delegate", BindingFlags.Public | BindingFlags.NonPublic);
+                string delegateSuffix = group[2] == "UnitRemoval" ? "_hook_delegate" : "_delegate";
+                Type native = owner.GetNestedType(group[1] + delegateSuffix, BindingFlags.Public | BindingFlags.NonPublic);
                 MethodInfo method = owner.GetMethod(group[1] + "_hook_impl", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
                 var source = (WorldMutationSource)Enum.Parse(typeof(WorldMutationSource), group[2]);
                 WorldMutationRuntime.ValidateDelegate(native, source);
                 Assert.ThrowsExactly<InvalidOperationException>(() => WorldMutationRuntime.ValidateDelegate(typeof(Func<long, long>), source));
-                bool costOwned = source == WorldMutationSource.BuildStructure || source == WorldMutationSource.BuildingRemoval;
-                var targets = new List<MethodInfo> { method };
-                if (!costOwned) targets.AddRange(owner.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
-                    .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance))
-                    .Where(candidate => candidate.Name.Contains("<" + method.Name + ">")));
-                foreach (var target in targets)
+                bool costOwned = source == WorldMutationSource.BuildStructure || source == WorldMutationSource.BuildingRemoval ||
+                    source == WorldMutationSource.UnitRemoval;
+                var originalTargets = costOwned ? Array.Empty<MethodInfo>() : WorldMutationRuntime.FindOriginalTargets(method, native);
+                foreach (var target in new[] { method }.Concat(originalTargets).Distinct())
                 using (var definition = new DynamicMethodDefinition(target))
                 using (var context = new ILContext(definition.Definition) { ReferenceBag = RuntimeILReferenceBag.Instance })
                 {
-                    if (!costOwned)
+                    if (originalTargets.Contains(target))
                     {
                         Type adapter = typeof(WorldMutationRuntime).GetNestedType("OriginalSite", BindingFlags.NonPublic);
                         object site = Activator.CreateInstance(adapter, BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { source, native }, null);

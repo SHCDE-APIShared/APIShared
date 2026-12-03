@@ -44,6 +44,29 @@ rewrite variant ownership. A mod implementing a transformation decides whether
 its old identity ends and explicitly marks its replacement. There is no automatic
 transfer of another owner's identity or state.
 
+### Check identity capacity before a purchase
+
+Use `variant.MarkAfter(acquire, out reason)` when a synchronous placement or purchase
+determines the exact unit slot. The service reserves one complete row and its
+encoded bytes before invoking your acquisition. Nested acquisitions and ordinary marks
+honor that reservation. It remains private until a verified exact unit is marked.
+
+The callback may perform one independently authorized operation and must return its
+verified one-based slot and unsigned GlobalId. Run it while continuously holding the
+engine monitor, under the same mutation context as `TryMark`. Keep the callback
+synchronous. Leave save/load, mission changes, work dispatch, and game-loop pumping
+outside it.
+
+- `NotInvoked` means admission refused the callback.
+- `NoVerifiedReceipt` means the callback ran and did not report a verified unit.
+- `IdentityRejected` means it reported a unit whose identity could not be marked.
+- `Marked` means the requested exact identity is now registered.
+
+The reservation ends on every exit, including exceptions, which propagate to the
+caller. A world replacement retires its reservations immediately. Native payment,
+compensation, and reconciliation of an uncertain outcome remain the caller's
+responsibility. Reconcile uncertain effects before retrying the purchase.
+
 ## Context and presentation
 
 `TryMark` and `TryUnmark` require the **already held actual engine monitor** and
@@ -52,7 +75,9 @@ shared native-tick or authenticated-Chore mutation scope. Taking the monitor on 
 local UI thread is insufficient in multiplayer. Use identical deterministic
 callbacks/settings on every peer; the service does not synchronize arbitrary calls,
 validate purchases, grant player control or send Chores. Offline/editor callers
-may mark from a native/editor operation while holding the monitor.
+may mark from a native/editor operation while holding the monitor. `TryMark` also
+returns false if its native unit probe invalidates or replaces that admitted world,
+before publishing a new mark or a pending-state change.
 
 `TryGetLive` first applies staged data belonging to the current native world,
 then revalidates the native identity under the caller's engine monitor. It is the

@@ -23,8 +23,20 @@ namespace APIShared.Units
         /// <remarks>The caller must already hold the actual engine monitor. Real multiplayer additionally requires a shared native
         /// tick or authenticated Chore callback; identical registrations and deterministic decisions on every peer remain mandatory.
         /// Offline/editor callers may mark under the monitor in a confirmed world. No dispatch, purchase authorization or command is issued.
-        /// False preserves every existing mark and reports invalid context, stale identity, wrong carrier or conflicting owner/variant.</remarks>
+        /// False preserves every existing mark and reports invalid context, a world invalidated during the native probe,
+        /// stale identity, wrong carrier or conflicting owner/variant.</remarks>
         public bool TryMark(int unitId, uint globalId, out string reason) => runtime.Mark(Definition, unitId, globalId, out reason);
+        /// <summary>Reserves one savable mark before invoking an acquisition, then marks its exact verified result.</summary>
+        /// <remarks>Requires the same mutation context as TryMark. The callback executes at most once, synchronously on the caller's
+        /// thread, with the caller continuously holding the engine monitor. With insufficient row or encoded byte capacity, or
+        /// unavailable identity state, the callback is skipped. While it runs, nested acquisitions and ordinary marks must leave the
+        /// reserved capacity available. The callback must perform at most one acquisition and must not initiate a save,
+        /// load, or mission change, dispatch work, or pump the game loop. Exceptions propagate after releasing capacity.
+        /// This method grants no native operation authority. Results after invocation do not establish the absence of native effects.
+        /// The caller must reconcile native effects when the result is uncertain before attempting another acquisition.</remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="acquire"/> is null.</exception>
+        public UnitIdentityAcquisitionResult MarkAfter(UnitIdentityAcquisition acquire, out string reason) =>
+            runtime.MarkAfter(Definition, acquire, out reason);
         /// <summary>Removes only this variant's exact mark. Missing marks succeed; stale slots and foreign marks are never removed.</summary>
         /// <remarks>Uses the same mutation-context requirements as TryMark. No native unit state is changed.</remarks>
         public bool TryUnmark(int unitId, uint globalId, out string reason) => runtime.Unmark(Definition, unitId, globalId, out reason);

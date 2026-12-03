@@ -62,7 +62,8 @@ namespace APIShared.Economy
             left.PlayerId == right.PlayerId && left.Kind == right.Kind && left.NativeUsed == right.NativeUsed && left.Capacity == right.Capacity;
 
         internal bool TryExchangeBatch(NativeStorageState state, NativeStorageBatch batch, NativeStorageProbe[] currentByRow,
-            long sequence, Func<int, NativeStorageProbe> readFinal, out GoodsTransactionStatus status, out string reason)
+            long sequence, Func<int, NativeStorageProbe> readFinal, out GoodsTransactionStatus status, out string reason,
+            NativeStorageRuntime.ArmoryTransaction armory = default)
         {
             status = GoodsTransactionStatus.InvalidRequest;
             reason = string.Empty;
@@ -70,6 +71,8 @@ namespace APIShared.Economy
             int* cell = null;
             int target = 0;
             bool commit = false;
+            NativeStorageRuntime.ArmoryTransaction.CommitLease publicationLease = default;
+            StockpileCapacityPublication.Lease capacityLease = default;
             try
             {
                 if (state == null || batch == null || currentByRow == null || currentByRow.Length != batch.Count || readFinal == null)
@@ -78,7 +81,7 @@ namespace APIShared.Economy
                 if (!ReferenceEquals(batch.World, world))
                 { reason = "The storage batch belongs to another native world."; return false; }
                 WarmBatchCommitPath();
-                status = state.PrepareBatchExchange(batch, sequence, currentByRow, out prepared, out reason);
+                status = state.PrepareBatchExchange(batch, sequence, currentByRow, out prepared, out reason, armory.Occupancy);
                 if (status == GoodsTransactionStatus.AlreadyApplied)
                 {
                     if (!Context(out object replayWorld, out reason) || !ReferenceEquals(world, replayWorld))
@@ -92,6 +95,8 @@ namespace APIShared.Economy
                     return false;
                 }
 
+                if (!armory.CanPrepare)
+                { status = GoodsTransactionStatus.InvalidRequest; reason = "The elected private Armory selection is unavailable."; return false; }
                 int before = 0;
                 if (batch.GoldDelta != 0)
                 {
@@ -121,6 +126,10 @@ namespace APIShared.Economy
                     (cell != null && *cell != before))
                 { status = GoodsTransactionStatus.InvalidRequest; reason = "The prepared batch/world/wallet context changed before publication."; return false; }
                 reason = string.Empty;
+                if (!armory.TryAcquire(out publicationLease, out reason))
+                { status = GoodsTransactionStatus.InvalidRequest; return false; }
+                if (!TryReserveCapacity(out capacityLease, out reason))
+                { status = GoodsTransactionStatus.InvalidRequest; return false; }
                 commit = true;
             }
             catch (Exception error)
@@ -130,11 +139,17 @@ namespace APIShared.Economy
             }
             finally
             {
-                if (!commit) prepared?.Dispose();
+                if (!commit)
+                {
+                    using (publicationLease)
+                    using (capacityLease) prepared?.Dispose();
+                }
             }
             if (!commit) return false;
             // Use the existing optional raw gold store followed by preallocated ledger/rows
             // publication. Rejection catches and every backend/reader call end above.
+            using (publicationLease)
+            using (capacityLease)
             using (prepared) PublishGoldAndStorage(cell, target, prepared);
             return true;
         }

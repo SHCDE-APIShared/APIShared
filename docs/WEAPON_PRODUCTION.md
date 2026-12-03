@@ -117,8 +117,9 @@ not guarantee eventual delivery. No ingredients are refunded after manufacture.
 
 At an owned arrival gate, a retained stored-output carrier is checked independently
 of its former workshop's demand bit. Classification uses the exact worker slot and
-global identity before validating its mutable native home. A missing/reassigned
-home or other failed actor authorization refuses custom delivery and retains cargo;
+global identity before validating its mutable native home. Authorization requires
+the recipe's issued cargo phase and the matching native workshop role. A missing
+or reassigned home or another failed actor check refuses delivery and retains cargo;
 saved home metadata never authorizes a storage mutation. This forwarding guard does
 not establish that native AI reaches an arrival after workshop loss, or that such
 a carrier can complete delivery without a live authorized workshop.
@@ -242,6 +243,23 @@ template field write cannot distinguish recipes that share a template.
 For AI workshops, call `TrySetAiNextOption` from the same deterministic simulation
 callback on every peer. Supply the same AI-owned building identity and admitted
 option. The consumer decides when the AI should change recipes.
+
+## Verify external Armourer custody
+
+An existing external Armourer delivery owner can call
+`WeaponProduction.TryVerifyUnclaimedArmourerCarrier(unitId, globalId, playerId)`
+under the held engine monitor in a confirmed offline or editor world. The
+frozen catalogue for that world must contain zero Armourer options and the
+exact live carrying Armourer must have no framework worker row, including
+a retained row on the slot's native wire. The result remains available when
+other workshop roles have recipes. Unknown, loading, faulted and replacement
+worlds refuse. The same checks cover worlds with an empty recipe catalogue.
+
+Use this together with your own exact batch and delivery-site ownership
+validation, and recheck across callbacks or native actor or world changes
+before committing a delivery. The read grants no claim, calls no delivery
+code, and changes no storage, carry or recipe. A failed read calls for deferring
+custom delivery. Native carry quantity alone cannot identify your batch.
 
 ## Observe a worker's latched batch
 

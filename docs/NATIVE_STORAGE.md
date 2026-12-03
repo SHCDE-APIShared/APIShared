@@ -11,8 +11,9 @@ physical allocations.
 Register once on initialized Unity startup, after API readiness and before the
 first mission. Both owner GUIDs and local IDs follow the printable-ASCII limits of
 [`CustomGoodId`](CUSTOM_GOODS.md). Choose stable IDs rather than translated labels.
-The first registration installs one process-lived capacity cohort and versioned
-save handler; merely obtaining the client does nothing.
+The first active-good registration installs one process-lived capacity cohort and
+versioned save handler; merely obtaining the client does nothing. Saved-good
+[retirement](#retire-one-saved-good) has a separate persistence-only startup path.
 
 ```csharp
 if (!api.NativeStorage.TryRegisterGood("medium-armor", NativeStoragePool.Armory,
@@ -113,6 +114,17 @@ mutation boundary and equivalent commands/catalogs on every peer. Frozen saves,
 native add-goods Pre/Original/Post chains, overlapping prepared storage/cargo
 commits, blocked restoration and unsupported worlds refuse the operation. The
 batch supplies no new command transport or mutation authority.
+
+A reentrant sequence/maintenance request while a storage or cargo change is
+prepared refuses transiently without blocking the world. Ordinary committed-balance
+reads retain their existing behavior. Genuine reconciliation failures after the
+prepared change is released still block the affected world. Native recruitment
+holds require separate verification at the callback and payment boundary.
+
+Single-store exchanges and batches both recheck the exact live storage identity and
+native occupancy before publishing a new exchange. After that read, the service
+rechecks the prepared state, native world, mutation authority and any wallet cell
+before publishing. Retained receipts still resolve without reading the store again.
 
 Sequences share the owner's existing storage stream, including automatic loss
 maintenance. Read `TryGetLastSequence` at execution and use the next positive
@@ -455,6 +467,204 @@ a new versioned envelope; document that material downgrade limit. This API does
 not establish native route, live coexistence, multiplayer import, UI, audio or
 visual acceptance.
 
+## Retire one saved good
+
+An owner leaving shared storage can declare its exact saved local good ID without
+registering a placeholder `NativeStoredGood` or guessing its former pool. During
+initialized Unity startup, after API readiness and before any world, call:
+
+```csharp
+if (!api.NativeStorage.TryRegisterRetirement("medium-armor",
+        out NativeStorageRetirement retirement, out string reason))
+    Log(reason);
+```
+
+The handle and declaration last for the process. An active registration for the
+same owner/good, duplicate declaration or late registration refuses. Retirement-only
+startup registers persistence but installs no capacity hooks or reconciliation
+tick. A later refusal to start active capacity leaves established retirement
+persistence available. Retirement does not unregister an existing capacity owner, certify competing private
+hooks or supply a live toggle. See the [declarations](../src/Economy/Storage/NativeStorageRetirement.Contracts.cs)
+and the alternative startup helper in the [existing example](../examples/ThirdPartyMod/NativeStorageExample.cs).
+
+After the complete matching load, hold the actual engine monitor in a confirmed
+known single-player/editor world and call `retirement.TryPrepare(out plan, out reason)`.
+The exact readable completed source, archive window and native world must match;
+a session ID or missing callback cannot establish that association. A correctly
+associated `NoRecord` or absent target can produce an empty plan without inventing
+a catalog entry, stock or sequence. Unknown, corrupt, too-new or passive records
+refuse. Preparation and refusal do not activate storage or reconcile other owners'
+losses. No preview or abandoned plan authorizes private stock credit.
+
+Protected retirement-only startup can save an explicitly created blank editor world
+under its retained created-world authorization. Retirement mutation still requires
+a matching completed archive. When ordinary cargo storage accompanies an independent
+critical participant, its own checkpoint retains the ordinary reader floor.
+
+`NativeStorageRetirementPlan` exposes `OwnerGuid`, `GoodId`, diagnostic
+`MissionSessionId` and immutable `Allocations`. Each owned value contains
+`BuildingId`, unsigned `GlobalId`, `PlayerId`, `Pool` and positive `Quantity` in
+saved allocation order. Only that complete owner/good identity is selected;
+same-named foreign goods and the owner's sibling goods remain separate. Every
+target building must still match its live identity, owner and pool. An unavailable
+validated native reader refuses; declaration does not bypass native validation.
+
+Prepare any private replacement as detached state before committing. Retain
+the engine boundary for the shared retirement call:
+
+```csharp
+if (retirement.TryPrepare(out NativeStorageRetirementPlan plan, out reason))
+{
+    // Preallocate and validate the qualified consumer replacement here.
+    if (retirement.TryCommit(plan, out GoodsTransactionStatus status, out reason))
+    {
+        // Applied: the shared debit is complete. Keep private stock passive.
+        // AlreadyApplied: this retry performs no additional debit.
+    }
+}
+```
+
+The registry can revoke the retirement origin after the call returns, while
+the caller still holds the engine monitor. Keep private stock passive until
+the completed archive publishes it through the restore workflow below.
+
+The framework publishes its private ledger debit and physical-row removal together
+after final source/world/publication and save-idle checks. It writes no native
+goods or gold and invokes no consumer callback. Prepared exchanges/cargo, pending
+imports, frozen or capturing saves and native add-goods chains refuse. Reused,
+captured or destroyed target buildings also refuse, without maintenance as a side
+effect. Exact immediate retry of the same plan returns `AlreadyApplied`; changed
+source, world or state publications require fresh preparation. Plans cannot cross
+a load/unload or become a general withdrawal capability.
+
+Outstanding target cargo (`Remaining > 0`) refuses physical-only retirement.
+Dormant catalog identities, owner watermarks, terminal cargo and replay history
+remain serializable. Ordinary maintenance debits consume owner sequences and can
+expire bounded terminal receipts, including another owner's receipt; their
+watermarks prevent execution again. Exhaustion or failed clone/save validation
+leaves the original pair intact. A known empty target is an inert no-op.
+
+Existing cargo/protected checkpoint certification remains required for the shared
+world and related consumer records; retirement cannot downgrade its marker or
+minimum reader. Framework stock publication does not make a private-ledger cutover
+or its saves atomic. The consumer must qualify its preallocated replacement,
+cancellation/retry handling, every stock caller and complete joint save/restore
+path before enabling its private authority. A retained terminal history is not
+proof that shared save obligations or competing-hook restrictions disappeared.
+
+### Restore private ownership from a retired checkpoint
+
+After the shared drain succeeds, keep the detached private replacement in the
+qualified protected checkpoint. Store the NativeStorage fingerprint from the
+same frozen save with the replacement. Verify the protected save, then reopen
+that archive. Stage a complete decoded private state from the owner's exact
+Prepared delivery:
+
+```csharp
+if (!retirement.TryPreparePrivateRestore(participant, load, savedFingerprint,
+        decodedPrivate, out pendingRestore, out string reason))
+    Log(reason);
+```
+
+Staging verifies the exact joined pair and the target catalog entry in the
+original NativeStorage record. The target must have zero physical stock and
+zero outstanding cargo. A drain performed since opening an archive leaves
+that original ineligible. Missing, unreadable or unrelated records refuse
+without providing private stock. Either participant can run Prepared first.
+
+Once the complete load reaches managed Ready, hold the actual engine monitor
+in the matching single-player or editor world and call `pendingRestore.TryPublish(...)`.
+Only the first token for this declaration and generation can publish. A
+current retry of the selected token returns `AlreadyApplied` after the same
+idle checks. In both cases the framework retains the same state reference.
+A frozen save, a competing token or a revoked origin refuses.
+
+Resolve the selected state through `pendingRestore.TryReadCurrent(...)` under
+the monitor for each operation, including protected capture. A replacement
+load revokes the selection. A previously returned reference is detached from
+the new generation. Keep the token as the consumer's access path and use
+existing permission and native world guards for authoritative side effects.
+
+The consumer owns decoding, state validation, save format and compatibility,
+protection of the paired archive and continued capture of private mutations.
+Plan a rollback to a verified complete prior archive before cutover.
+
+### Share capacity for private Armory stock
+
+`NativeStorageClient.TryRegisterPrivateArmoryCapacity` elects one private Armory
+owner for the process. Choose this when the protected consumer keeps a private
+ledger and needs its rack totals to count against native/shared Armory capacity.
+Use initialized Unity startup in this order.
+
+1. Register the consumer's versioned record and enroll its exact protected
+   participant with `RequiresNativeStorage`. Do this before the first storage
+   registration.
+2. Declare the formerly shared Armory good with `TryRegisterRetirement`.
+3. Call `TryRegisterPrivateArmoryCapacity` with those two handles before any
+   world, archive processing or save. Call outside the engine monitor. Election
+   takes effect for the process lifetime and is limited to one owner. A refused
+   election leaves the retirement capability available.
+
+The provider needs the elected owner's selected capacity to admit Armory
+operations. Qualify the entire consumer startup and checkpoint path before
+electing. An unsupported or passive load can leave Armory capacity unavailable.
+Choose the token preparation that matches the exact origin.
+
+| Origin | Prepare the world token |
+| --- | --- |
+| Matching protected archive | In the elected participant's `Prepared` callback, use `TryPrepareArchive` with the exact receiver, decoded state, saved NativeStorage fingerprint and all positive rack quantities. The original shared archive must already have the retired Armory identity with no stock or outstanding cargo. |
+| Existing single-player map or editor map | In the elected participant's `MapToPlay` or `EditorMap` `Prepared` callback, use `TryPrepareLoadedMap` with the exact `NoRecord` receiver and validated empty detached state. The catalog must be free of the retired identity. |
+| Newly created editor world | On Unity under the engine monitor, use `TryPrepareEditorCreated` with the exact current `EditorCreated` context and validated empty detached state. Each other protected participant acknowledges its own created origin. |
+
+Call `TryPublish` in the completed, managed-ready world while holding the
+actual engine monitor. The mapped and created paths require shared storage to
+be bound, which an ordinary storage observation can establish once pending
+imports are finished. For a loaded map, `TryBindAndPublishLoadedMap` can establish
+that binding from the exact completed archive when an earlier storage observation
+has yet to run. A binding that succeeds remains in effect if the subsequent
+private selection refuses. If a loaded map must first admit another owner's exact
+pending legacy import, call the same map token's `TryPublishCapacityOnly`, let
+those owners commit, and then select the detached state with `TryPublish`.
+Early capacity leaves private state unavailable and preserves the pending-import
+barrier. Only that completed map delivery is eligible. A saved game with an
+absent consumer record requires a separate migration, and an existing stocked
+archive must follow the protected retirement workflow.
+
+Use `TryObserveLoadedMapImportCompletion` from the elected participant's exact
+`Loaded` callback with the same token prepared for that map. The returned
+observation is null when there are no pending imports. Continue with normal
+managed-ready selection in that case. When other owners have pending imports,
+the observation reserves capacity-only admission at the first matching import,
+independent of the owners' managed-ready callback order. Continue to keep private
+stock passive until typed selection succeeds.
+
+After the final committed import, the Unity dispatcher invokes the callback once
+under the engine monitor, after the importer can assign its own actor state and
+leave the monitor. Registry and import locks are released before the callback.
+Match the delivered token against the consumer's current token, then call
+`TryBindAndPublishLoadedMap`. Replaced generations, disposed observations and
+stale receipt or world checks drop the notification. A dispatch failure leaves
+already applied imports intact and the detached stock passive. Receipt replay
+never schedules a second callback.
+
+Keep the selected state immutable on the consumer side. Under the engine
+monitor, `TryReadCurrent` gives the current reference. Prepare a separate
+replacement and pass both references to `TryReplaceCurrent`. For each changed
+rack give its final `NativeStorageArmoryClaim` total, including a zero to remove
+the exact prior identity. Include each slot once. Empty changes allow a
+state-only replacement. The provider validates combined capacity for increases
+and selects the new state and claims together. Repeating `TryPublish` on the
+same current token preserves the latest accepted replacement. Discard retained
+tokens and state references when the load changes.
+
+During protected capture, resolve the selected state through the current
+token and store it with the result of
+`CriticalSaveParticipant.TryReadFrozenNativeStorageFingerprint` in the same
+protected writer. The first successful mapped or newly created selection
+retains a dormant Armory identity so its first protected save can reopen via
+`TryPrepareArchive`. The consumer owns durability, format compatibility,
+private actor/stock consistency and player authorization.
+
 ## Public limits
 
 This is a storage/payment backend. It adds no rack art, food consumption, workshop
@@ -465,17 +675,29 @@ external producer.
 
 The commit guarantee covers normal operational failures under conforming locks:
 all validations, allocations and publication warm-up precede the raw gold store
-and prebuilt ledger/physical-state publication. Forced asynchronous thread
+and prebuilt ledger/physical-state publication. A single or batch exchange
+reserves capacity protection immediately before publication. If the shared
+wrapper revokes capacity first, gold and all requested stock changes stay
+unchanged. An exchange that already holds the reservation finishes once.
+Forced asynchronous thread
 termination, process/native faults and unlocked foreign writes are outside it.
 
 This service refuses its own exchanges throughout the native add-goods wrapper's
-entire Pre/Original/Post chain, including nested calls. That preserves the native
-arrival-admission assumptions. Arbitrary foreign callbacks rewriting quantity,
+entire Pre/Original/Post chain, including nested calls. NativeStorage and
+`ProductionGoodsReceived` share the managed Script Extender wrapper. Storage
+checks the effective arguments after Pre, and production receipts measure the
+result of an admitted Original call. A rejected addition still reaches the
+legacy Script Extender Post with its original event arguments. Arbitrary foreign callbacks rewriting quantity,
 good, identity or native stock can violate producer accounting independently;
 this storage backend does not itself supply a lossless worker queue or rewrite
 Vanilla's failed-admission behavior. Registered custom workshop outputs use the
 [qualified shared producer boundary](WEAPON_PRODUCTION.md#produce-a-registered-custom-good),
-which commits cargo and physical stock together. Other producer integrations still
+which commits cargo and physical stock together. The worker delivery reserves
+logical capacity after the final world, cargo and elected checks. If the shared
+wrapper owner revokes capacity first, delivery retains the entire cargo and
+publishes no stock. A reserved assignment-only commit can finish. Capacity
+revocation closes subsequent worker deliveries in the process.
+Other producer integrations still
 need their own verified completion/arrival policy; the
 [external cargo adapter](#external-production-cargo) supplies bounded quantity and storage
 commits for that integration without inventing the evidence.
@@ -498,6 +720,11 @@ Content library's trusted internal prepared commit. Only prebuilt publication
 follows the native gold store. Native hot paths read an immutable marked-building
 index; empty demand follows the complete original path.
 
+Each publication also records its distinct occupied slots in ascending order.
+Reconciliation reads those slots once each, regardless of the number of empty
+slots or goods per store. The direct building lookup, loss order and canonical
+save format retain their existing contracts.
+
 Batch operations reuse that prepared exchange and publication. A kind-5/version-1
 intent stores a 34-byte versioned SHA-256 fingerprint of the canonical complete
 physical changes and gold intent. It fits the existing opaque Content schema-2
@@ -514,12 +741,85 @@ retains its native entry and Pre/Post order. No second B6100 native detour is
 installed. The Granary finder still performs its original aggregate recomputation
 and reachability search. See [the native update contract](../UpdateToNewDLL.md#native-pooled-storage).
 
+The protected restore owner can carry an immutable private Armory capacity index
+with the selected state. Empty and populated typed Armory claims require a retired
+Armory target in both the original saved catalog and the current bound catalog.
+Generic private restoration remains available for retired Granary targets.
+NativeStorage rechecks the archive generation and world for elected capacity reads
+and prepared commits. During Unity startup, a protected retirement owner can prepare
+the existing native capacity hooks and reconciliation tick. The final registry lease
+validates the exact participant and source before publishing the internal owner.
+Failed or interrupted preparation leaves retirement and checkpoint capture available.
+
+For a selected paired archive, the elected owner can publish a detached replacement
+state and its changed rack claims in one update. Increased claims require the
+current Armory identity and enough room for native, shared, and private stock.
+Decreases can drain an overfull rack. The current world, archive selection, and
+shared publications must still match when the update commits. A prepared shared
+transaction also blocks the update until that transaction ends.
+
+Previously returned objects can be retained as immutable snapshots. Resolve the
+current selection before taking action. The provider copies only touched claim
+pages.
+
+An explicitly editor-created world uses the current NativeStorage and
+consumer created origins to publish detached empty Armory state. Its first
+protected checkpoint records the selected retired good as a zero-stock dormant
+Armory catalog identity. On a later load the paired archive follows the same
+identity and fingerprint rules as other protected restores. Private election
+requires one available catalog entry for that checkpoint. Its reservation covers
+native setup and the elected owner. Ordinary storage can use all 128 entries
+when neither is present.
+
+Before the first save, an owner can update detached state and rack claims
+using the same capacity checks as a paired archive. Publication requires
+the exact selected state and both current created origins. Repeating the
+initial publication preserves the accepted replacement.
+
+A completed map loaded into a new single-player mission or the editor can
+initialize an empty, detached Armory state when the enrolled consumer has no
+record in the exact readable map. Both prepared origins must belong to that
+load. An existing catalog identity, a pending import or a save-game
+`NoRecord` does not qualify. The same publication lease adds the dormant
+zero-stock Armory identity and preserves foreign stock and cargo. Historical
+catalog identities can fill all 128 entries even with a reserved startup
+slot. Initialization then leaves shared storage and any verified empty Armory
+capacity selection intact. The first protected save after successful
+initialization can reopen through the paired archive path.
+
+A token for the exact map may publish capacity before the detached state
+is selected. This permits foreign imports to account for the same Armory
+while both origins still identify that load. After selection, the token
+can replace private state and rack claims together. Repeating publication
+keeps the latest accepted state and the next protected save captures it.
+
+See [private Armory election and publication](#share-capacity-for-private-armory-stock).
+
 Core fixtures execute the production state and codec. After warm-up, 1,000
 unchanged reconciliations with two marked-index reads each allocate zero bytes;
-prepared publication also allocates zero bytes. A separate timing loop on .NET
-10.0.8 took 67.216 ms for 10,000 such reconciliation/read iterations with one
-claimed store. This synthetic result excludes Unity/Mono, native callbacks and
-consumer work; it establishes no game frame-rate improvement.
+prepared publication also allocates zero bytes. Paired Release measurements on
+.NET 10.0.8 used the same managed probes and measured allocation separately from
+elapsed time.
+
+| Occupied stores | Median reconciliation before | Median with occupied-slot list | Extra bytes per exchange preparation and publication |
+| ---: | ---: | ---: | ---: |
+| 1 | 3.74 µs | 0.007 µs | 48 |
+| 64 | 4.61 µs | 0.278 µs | 296 |
+| 3,999 | 21.96 µs | 17.84 µs | 16,040 |
+
+Warm reconciliation allocated zero bytes in all six samples. The extra storage
+is built during preparation. Preparation and publication timing varied between
+samples. The fixture excludes Unity/Mono, native probes and other game work.
+
+A single exchange uses the existing lookup position to preserve canonical row
+order during preparation. In a separate order-balanced Release replay on
+.NET 10.0.8, with one allocation row per occupied store, median preparation
+plus publication at 1,024 rows fell from 120.50 µs to 59.61 µs for an edit
+and from 128.44 µs to 57.13 µs for alternating insertion and removal. Both
+paths allocated 64 fewer bytes per operation. The 64-row timing favored the
+change in the replay and varied in the initial pair of runs. One-row timing
+changed direction between launch orders. The exchange fixture excluded the
+native wallet, native building queries and the game engine.
 
 Installed-reference tests call the production SDK-layout and pristine native-byte
 validators and exercise the actual SE wrapper transformation. Two Windows x64

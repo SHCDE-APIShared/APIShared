@@ -61,9 +61,83 @@ count as Vanilla counts them.
   hook between a Vanilla query and Vanilla's use of its result. It keeps no cache; gates and buildings
   change the graph at any moment, so cache briefly and deterministically on the caller side.
 
+## Transforming the native path-component result
+
+Use [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs)
+for a call-site-sensitive transformation of an existing native query.
+[PathReachability](../src/Pathfinding/Reachability/PathReachability.cs) remains the
+API for a mod that only wants to ask a reachability question. The broker always
+runs the original query first, including its native bookkeeping. Each transform
+receives the original and the effective value so far. Return null to preserve
+the current value, or return a valid replacement. CallOriginal explicitly runs
+the owned Vanilla trampoline and requires a successful broker installation.
+
+Register on the Unity thread during LibraryLoaded after APIShared. The returned
+handle starts disabled. Enable it after the rest of the consumer has initialized.
+Dispose it to remove it from future snapshots. A query already in flight can
+finish with its captured registrations. Callbacks run synchronously on the query's
+thread in ascending priority, owner GUID and registration ID order. A reentrant
+query from a transform runs the original without another set of transforms.
+
+Use `TryObserve` when a consumer needs the final broker result. Observers run
+after every captured transform, regardless of their registration priority
+relative to the transforms. Their `CurrentResult` is the same value the broker
+returns. This does not account for decisions made later by the native caller or
+an adapter's own cursor policy. A query reentered from an observer runs Vanilla.
+
+`HasRegisteredForeignUnrestrictedTransform` is a process-lifetime check for
+consumers whose cache proof assumes exclusive control of ordinary queries. A
+foreign all-queries transform counts from its first registration, even when
+disabled or disposed. Observers and dispatcher-only transforms do not count.
+
+The native result can be a path-component ID. Use DispatcherBoolean for policies
+that return only zero or one. This scope admits only eight audited direct boolean
+calls in the native input dispatcher whose live CALL and result-consumer bytes
+match the audit. It also admits the same cursor branch when APIShared's published
+[effective gate cursor adapter](GATE_ROUTING.md#effective-cursor-decisions) forwards
+the query and verifies the live continuation. The consumer must establish its own
+conditions, such as the current selected units. Ordinary managed queries have no
+dispatcher provenance. Keep any existing cursor decision after the effective result.
+
+Only apply an AllQueries transform when you understand the caller's result
+domain. An effective result can depend on selection, invocation context and
+active registrations. Region IDs and movement mode alone are insufficient cache
+keys. Keep native-only cache proofs on explicit Vanilla queries. Handle any
+legacy entry-owner conflict before enabling a consumer. Shared registration
+refuses an occupied entry. See the
+[native update contract](../UpdateToNewDLL.md#path-component-reachability-broker).
+
 ## Limits
 
 - Rules affect only routes of engines that support the contract; with several engines, each states
   what it supports.
 - A replan policy is a request: engines may check units in intervals, share one decision among the
   members of one group order and skip units whose route they cannot read.
+
+## Observing the native tile refresh
+
+Use [`TileRefreshBroker`](../src/Pathfinding/Reachability/TileRefreshBroker.cs) to invalidate
+your own derived data when Vanilla returns from the tile-refresh helper. The callback receives
+the two original integer coordinates, `tileY` and `tileId`. A refresh can occur without a
+terrain change or a path-component rebuild. For an explicit component-generation refresh, see
+[`PathComponentRefresh`](THIRD_PARTY_GUIDE.md#refreshing-path-components).
+
+Declare a dependency on APIShared and register from `LibraryLoaded` on the Unity thread after
+APIShared. The returned handle starts disabled. Enable it once other consumer initialization
+has succeeded, or dispose it if that initialization fails. Disposal removes the registration
+from future dispatches. Already captured callbacks on the native caller's thread may finish.
+Observers are ordered by integer priority, ordinal owner GUID, then ordinal registration ID.
+They run after the original, without thread dispatch or replay. Keep callbacks short and
+deterministic, and restrict changes to consumer-owned data. Refreshes started inside an
+observer run normally without another notification. Callers cannot veto a refresh.
+
+Existing detour owners must remove their own tile-refresh detour when switching to the broker.
+Registration fails if the shared entry is already occupied or differs from the audited native
+image. Record the refusal and keep the feature dormant unless a legacy path can independently
+establish exclusive ownership in that process. A pre-refresh observer must check that it can
+read the same inputs after the refresh before migrating.
+
+When no observers are enabled, a published native guard jumps straight to the original
+trampoline. The registry publishes immutable enabled snapshots through activation changes.
+See the [example](../examples/ThirdPartyMod/PathfindingReplacementExample.cs) and the
+[native update contract](../UpdateToNewDLL.md#tile-refresh-observation).
