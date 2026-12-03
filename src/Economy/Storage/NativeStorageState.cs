@@ -37,7 +37,7 @@ namespace APIShared.Economy
         private readonly CustomGoodsInventory ledger;
         private readonly SortedDictionary<CustomGoodId, CatalogEntry> catalog =
             new SortedDictionary<CustomGoodId, CatalogEntry>(GoodOrder.Instance);
-        private volatile Published published = new Published(Array.Empty<Row>(), new BuildingIndex[BuildingSlots]);
+        private volatile Published published = new Published(Array.Empty<Row>(), new BuildingIndex[BuildingSlots], Array.Empty<int>(), 0);
         private PreparedExchange activePlan;
 
         internal NativeStorageState() : this(new CustomGoodsInventory()) { }
@@ -212,21 +212,20 @@ namespace APIShared.Economy
                 if (quantityDelta > 0 && !NativeStoragePrivateArmoryOccupancy.AllowsIncrease(
                     building, occupied.Quantity, quantityDelta, privateOccupancy))
                     return Reject(GoodsTransactionStatus.CapacityExceeded, "Native stock and all virtual allocations fill the storage pool.", out reason);
-                int nextCount = before.Rows.Length + (position < 0 ? 1 : 0) - (nextQuantity == 0 ? 1 : 0);
+                int removedRows = position < 0 ? 0 : 1;
+                int insertedRows = nextQuantity == 0 ? 0 : 1;
+                int nextCount = before.Rows.Length - removedRows + insertedRows;
                 if (nextCount > MaximumRows)
                     return Reject(GoodsTransactionStatus.LimitReached, "The physical allocation table is full.", out reason);
+
+                // The lookup also gives the insertion point in canonical save order. Only this
+                // allocation changes, so keep both unchanged ranges in their existing order.
+                int rowIndex = position < 0 ? ~position : position;
+                int suffixStart = rowIndex + removedRows;
                 var nextRows = new Row[nextCount];
-                int output = 0;
-                for (int i = 0; i < before.Rows.Length; i++)
-                {
-                    if (i == position)
-                    {
-                        if (nextQuantity != 0) nextRows[output++] = key.WithQuantity((int)nextQuantity);
-                    }
-                    else nextRows[output++] = before.Rows[i];
-                }
-                if (position < 0) nextRows[output] = key.WithQuantity((int)nextQuantity);
-                Array.Sort(nextRows, RowOrder.Instance);
+                Array.Copy(before.Rows, nextRows, rowIndex);
+                if (insertedRows != 0) nextRows[rowIndex] = key.WithQuantity((int)nextQuantity);
+                Array.Copy(before.Rows, suffixStart, nextRows, rowIndex + insertedRows, before.Rows.Length - suffixStart);
                 Published next = BuildPublished(nextRows);
                 prepared = new PreparedExchange(this, lease, next);
                 activePlan = prepared;
@@ -316,11 +315,17 @@ namespace APIShared.Economy
         {
             internal readonly Row[] Rows;
             internal readonly BuildingIndex[] Index;
-            internal Published(Row[] rows, BuildingIndex[] index) { Rows = rows; Index = index; }
+            // The occupied prefix is sorted by slot, independently of the save order of Rows.
+            internal readonly int[] OccupiedSlots;
+            internal readonly int OccupiedCount;
+            internal Published(Row[] rows, BuildingIndex[] index, int[] occupiedSlots, int occupiedCount)
+            { Rows = rows; Index = index; OccupiedSlots = occupiedSlots; OccupiedCount = occupiedCount; }
         }
         private static Published BuildPublished(Row[] rows)
         {
             var index = new BuildingIndex[BuildingSlots];
+            int[] occupiedSlots = rows.Length == 0 ? Array.Empty<int>() : new int[Math.Min(rows.Length, BuildingSlots - 1)];
+            int occupiedCount = 0;
             Row previous = default;
             for (int i = 0; i < rows.Length; i++)
             {
@@ -335,9 +340,11 @@ namespace APIShared.Economy
                 long quantity = (long)existing.Quantity + row.Quantity;
                 if (quantity > PoolCapacity(row.Kind))
                     throw new InvalidDataException("Virtual allocations exceed the fixed storage-pool capacity.");
+                if (existing.Quantity == 0) occupiedSlots[occupiedCount++] = row.Slot;
                 index[row.Slot] = new BuildingIndex(row.GlobalId, row.Player, row.Kind, (int)quantity);
             }
-            return new Published(rows, index);
+            if (occupiedCount > 1) Array.Sort(occupiedSlots, 0, occupiedCount);
+            return new Published(rows, index, occupiedSlots, occupiedCount);
         }
         private sealed class GoodOrder : IComparer<CustomGoodId>
         {

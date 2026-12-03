@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using APIShared.Internal;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -36,7 +37,29 @@ namespace APIShared.Presentation
         private static LordVariantUnitBindings bindings;
         private static IDisposable spawn, interpolate, remove;
 
+        private sealed class SpriteRepack
+        {
+            private readonly WeakReference<Sprite[][]> main, alternate;
+            internal readonly LordVariantRepackedSprites<Sprite> Origins;
+
+            internal SpriteRepack(Sprite[][] main, Sprite[][] alternate, LordVariantRepackedSprites<Sprite> origins)
+            {
+                this.main = new WeakReference<Sprite[][]>(main);
+                this.alternate = new WeakReference<Sprite[][]>(alternate);
+                Origins = origins;
+            }
+
+            internal bool Matches(Sprite[][] main, Sprite[][] alternate) =>
+                this.main.TryGetTarget(out var originalMain) && ReferenceEquals(originalMain, main) &&
+                this.alternate.TryGetTarget(out var originalAlternate) && ReferenceEquals(originalAlternate, alternate);
+        }
+
+        // Published and consumed on the Unity thread. Neither the loader nor its previous repacks are kept alive.
+        private static readonly ConditionalWeakTable<spriteLoader, SpriteRepack> PublishedRepacks =
+            new ConditionalWeakTable<spriteLoader, SpriteRepack>();
+
         private readonly Func<ManualLogSource> log;
+        private NativeWorldReadClient worldReads;
         private readonly object namesGate = new object();
         private Dictionary<string, int> groupFiles;
         private Dictionary<int, List<string>> namesByFile;
@@ -45,6 +68,7 @@ namespace APIShared.Presentation
         private Color[][] currentPalettes;
         private LordVariantSpriteIndex<Sprite> spriteIndex;
         private LordVariantSpriteTables<Sprite> indexedTables;
+        private SpriteRepack indexedRepack;
         private AccessTools.FieldRef<spriteLoader, Sprite[][]> readMain, readAlternate;
         private bool? hasAuditedSlotMapping;
         private bool warnedSpriteIndex, warnedExtenderRegistry;
@@ -111,15 +135,30 @@ namespace APIShared.Presentation
             try { bindings?.Unbind(chimp.sprRenderer); } catch { }
         }
 
-        public int BuildingOwnerAt(int gameX, int gameY)
+        public bool TryReadTile(int gameX, int gameY, out WorldTileInfo tile)
         {
-            GameTileManagerAPI tiles = GameTileManagerAPI.Instance;
-            if (tiles == null || !tiles.IsTileInsideMapBounds(gameX, gameY)) return -1;
-            int tileId = tiles.GetTileId(gameX, gameY);
-            if (!tiles.IsValidTileId(tileId)) return -1;
-            int buildingId = tiles.GetTileBuildingId(tileId);
-            // BuildingAccess instead of GameBuildingManagerAPI.GetOwner: the latter logs an error for stale IDs.
-            return buildingId > 0 && BuildingAccess.TryGetById(buildingId, out GameBuilding* building, out _) ? building->r_PlayerIdOwner : -1;
+            tile = default;
+            if (worldReads == null &&
+                !ApiShared.ForMod(APISharedPlugin.PluginGuid).TryGetNativeWorldReads(out worldReads, out _))
+                return false;
+
+            // Only requested frames reach this read. Vanilla can emit a tile only once,
+            // so skipping a busy lock here can leave the original sprite on screen.
+            lock (worldReads.SyncRoot)
+                return worldReads.TryReadTile(gameX, gameY, out tile);
+        }
+
+        public bool TryReadWallCorner(int gameX, int gameY, out WorldWallCorner corner)
+        {
+            corner = default;
+            if (worldReads == null &&
+                !ApiShared.ForMod(APISharedPlugin.PluginGuid).TryGetNativeWorldReads(out worldReads, out _))
+                return false;
+
+            // Only requested frames reach this read. Vanilla can emit a tile only once,
+            // so skipping a busy lock here can leave the original sprite on screen.
+            lock (worldReads.SyncRoot)
+                return worldReads.TryReadWallCorner(gameX, gameY, out corner);
         }
 
         public bool TryGetTilemapView(out int tilemapSize, out int quarterTurns)
@@ -142,6 +181,39 @@ namespace APIShared.Presentation
         public int UnitOwner(int unitId) =>
             UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ? unit->r_ControllableForPlayerId : -1;
 
+        internal static bool TryRegisterSpriteRepack(string ownerGuid, IReadOnlyDictionary<Sprite, Sprite> replacements,
+            out string reason)
+        {
+            if (!UnityMainThreadDispatch.IsMainThread || MissionLifecycleService.LastAttemptId != 0)
+            { reason = "Report sprite repacks on the Unity thread before the first mission attempt."; return false; }
+            if (string.IsNullOrWhiteSpace(ownerGuid) || replacements == null)
+            { reason = "An owner GUID and sprite replacement map are required."; return false; }
+            try
+            {
+                if (replacements.Count == 0)
+                { reason = "At least one sprite replacement is required."; return false; }
+                spriteLoader loader = spriteLoader.instance;
+                if (loader == null || !loader.spritesLoaded)
+                { reason = "The sprite loader has not completed loading."; return false; }
+                Sprite[][] main = GmSprites.Value(loader), alternate = GmAltSprites.Value(loader);
+                if (main == null || alternate == null)
+                { reason = "The current GM tables are unavailable."; return false; }
+                var previous = PublishedRepacks.TryGetValue(loader, out var existing) && existing.Matches(main, alternate)
+                    ? existing.Origins : null;
+                if (!LordVariantRepackedSprites<Sprite>.TryCreate(previous, replacements, out var origins))
+                { reason = "Sprite replacement pairs must contain distinct objects and agree on each replacement's source."; return false; }
+                PublishedRepacks.Remove(loader);
+                PublishedRepacks.Add(loader, new SpriteRepack(main, alternate, origins));
+                reason = string.Empty;
+                return true;
+            }
+            catch (Exception error)
+            {
+                reason = "Sprite repack registration failed: " + error.Message;
+                return false;
+            }
+        }
+
         // Run from the Unity readiness callback, after the loader and the Extender's override step.
         // Resource membership and the managed Extender register are checked here, off the paint path.
         public bool RefreshSpriteIndex()
@@ -158,34 +230,50 @@ namespace APIShared.Presentation
                 var mainAccessor = GmSprites.Value;
                 var alternateAccessor = GmAltSprites.Value;
                 Sprite[][] main = mainAccessor(loader), alternate = alternateAccessor(loader);
-                if (ReferenceEquals(loader, indexedLoader) && spriteIndex != null && indexedTables.Matches(main, alternate))
+                PublishedRepacks.TryGetValue(loader, out SpriteRepack repack);
+                if (repack != null && !repack.Matches(main, alternate))
+                {
+                    PublishedRepacks.Remove(loader);
+                    repack = null;
+                }
+                if (ReferenceEquals(loader, indexedLoader) && ReferenceEquals(repack, indexedRepack) &&
+                    spriteIndex != null && indexedTables.Matches(main, alternate))
                     return true;
                 indexedLoader = null; // A failed rebuild must not expose the previous snapshot.
                 Dictionary<string, string> paths = SpriteResourcePaths.Value(loader);
                 if (main == null || alternate == null || paths == null || paths.Count == 0)
                     return false;
+                long resourcesStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                var resourcePaths = new HashSet<string>(paths.Values, StringComparer.Ordinal);
                 var resources = new HashSet<Sprite>(LordVariantReferenceComparer<Sprite>.Instance);
-                foreach (string path in new HashSet<string>(paths.Values, StringComparer.Ordinal))
+                foreach (string path in resourcePaths)
                     if (!string.IsNullOrEmpty(path))
                         foreach (Sprite sprite in Resources.LoadAll<Sprite>(path))
                             if (sprite != null) resources.Add(sprite);
                 if (resources.Count == 0) return false;
 
+                long indexingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 Func<int, bool> extender = ReadExtenderMaterialRegistry();
                 var candidate = new LordVariantSpriteIndex<Sprite>(Math.Max(main.Length, alternate.Length),
                     LordVariantReferenceComparer<Sprite>.Instance);
                 bool audited = VerifySlotMapping();
                 var tables = new LordVariantSpriteTables<Sprite>(main, alternate);
-                IndexTables(candidate, tables, main, resources, extender, audited);
-                IndexTables(candidate, tables, alternate, resources, extender, audited);
+                IndexTables(candidate, tables, main, resources, repack?.Origins, extender, audited);
+                IndexTables(candidate, tables, alternate, resources, repack?.Origins, extender, audited);
 
                 currentMaterials = GmMaterials?.GetValue(loader) as Material[][];
                 currentPalettes = GmColours?.GetValue(loader) as Color[][];
                 spriteIndex = candidate;
                 indexedTables = tables;
+                indexedRepack = repack;
                 readMain = mainAccessor;
                 readAlternate = alternateAccessor;
                 indexedLoader = loader;
+
+                long finished = System.Diagnostics.Stopwatch.GetTimestamp();
+                double millisecondsPerTick = 1000d / System.Diagnostics.Stopwatch.Frequency;
+                NativeApiLog.Info(log(), FormattableString.Invariant(
+                    $"LordGraphicVariants: sprite index ready; paths={resourcePaths.Count}; sprites={resources.Count}; resourcesMs={(indexingStarted - resourcesStarted) * millisecondsPerTick:F1}; indexMs={(finished - indexingStarted) * millisecondsPerTick:F1}."));
                 return true;
             }
             catch (Exception error)
@@ -201,7 +289,8 @@ namespace APIShared.Presentation
         }
 
         private static void IndexTables(LordVariantSpriteIndex<Sprite> index, LordVariantSpriteTables<Sprite> snapshot,
-            Sprite[][] tables, HashSet<Sprite> resources, Func<int, bool> isExtenderOverride, bool audited)
+            Sprite[][] tables, HashSet<Sprite> resources, LordVariantRepackedSprites<Sprite> repacked,
+            Func<int, bool> isExtenderOverride, bool audited)
         {
             for (int file = 0; file < tables.Length; file++)
             {
@@ -211,16 +300,23 @@ namespace APIShared.Presentation
                 {
                     Sprite sprite = images[slot];
                     if (sprite == null) continue;
-                    bool vanilla = resources.Contains(sprite);
+                    Sprite resource = resources.Contains(sprite) ? sprite : repacked?.FindOriginal(sprite, resources);
+                    bool vanilla = !ReferenceEquals(resource, null);
                     bool extender = !vanilla && isExtenderOverride != null && isExtenderOverride(sprite.GetInstanceID());
                     if (!vanilla && !extender) continue;
-                    string frame = LordVariantFrameNames.Normalize(sprite.name, out string group, out int image);
-                    var evidence = LordVariantSpriteIndex<Sprite>.SlotEvidence.Unqualified;
-                    if (audited && LordVariantGmFiles.TryGetCanonicalSlot(file, group, image, out int original))
-                        evidence = snapshot.Classify(file, slot, original, sprite);
-                    index.Add(file, slot, sprite, extender, frame, evidence);
+                    AddKnownSprite(index, snapshot, file, slot, sprite, vanilla ? resource.name : sprite.name, extender, audited);
                 }
             }
+        }
+
+        internal static void AddKnownSprite(LordVariantSpriteIndex<Sprite> index, LordVariantSpriteTables<Sprite> snapshot,
+            int file, int slot, Sprite sprite, string name, bool extenderOverride, bool audited)
+        {
+            string frame = LordVariantFrameNames.Normalize(name, out string group, out int image);
+            var evidence = LordVariantSpriteIndex<Sprite>.SlotEvidence.Unqualified;
+            if (audited && LordVariantGmFiles.TryGetCanonicalSlot(file, group, image, out int original))
+                evidence = snapshot.Classify(file, slot, original, sprite);
+            index.Add(file, slot, sprite, extenderOverride, frame, evidence);
         }
 
         private bool VerifySlotMapping()

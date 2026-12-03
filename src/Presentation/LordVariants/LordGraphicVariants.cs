@@ -21,13 +21,12 @@ namespace APIShared.Presentation
         /// <param name="teamMasks">Optional team-colour masks per sprite file, laid out like the atlas of that file's
         /// sprites. Needed for every file the game draws with team colour (most units, flags and many building
         /// animations); unit sprites and team-colour animation sprites are used only for files with a mask.</param>
-        /// <param name="ownerRadius">Ring radius in tiles, 0..10, within which a tile without a building of its own
-        /// (walls, fill-ins, ground) still belongs to the nearest building owner; 0 disables that fallback. Null
-        /// (the default) chooses automatically: 3 when the package has a sprite for any file that is not a unit body
-        /// file (buildings, castle and walls, chevrons, ground, building animations, wall fill-ins), otherwise 0.</param>
+        /// <param name="ownerRadius">Ground colouring radius (0..10). Above 0 and without <paramref name="resolveOwner"/>,
+        /// unoccupied ground uses the shared <see cref="GroundOwnerMap"/> of this radius, prepared outside paint.</param>
         /// <param name="priority">Lower values win within the same selector stage.</param>
         /// <param name="replaceExtenderOverrides">Allow replacement of confirmed Script Extender overrides.</param>
-        /// <param name="resolveOwner">Optional Unity-thread resolver for tiles without a direct owner. Return a one-based player ID or 0.</param>
+        /// <param name="resolveOwner">Optional Unity-thread lookup for an unoccupied tile's prepared area rule.
+        /// Return a one-based player ID or 0. No native reads, waiting or neighbourhood scans here.</param>
         /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="selector"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownerRadius"/> is outside 0..10.</exception>
         public LordVariantPackage(string name, LordVariantSelector selector,
@@ -49,7 +48,7 @@ namespace APIShared.Presentation
             IReadOnlyDictionary<(int file, int image), Sprite> sprites,
             IReadOnlyDictionary<(int file, string frame), Sprite> atlasSprites,
             IReadOnlyDictionary<int, Texture2D> teamMasks, int? ownerRadius,
-            int priority, bool replaceExtenderOverrides, Func<int, int, int> resolveOwner)
+            int priority, bool replaceExtenderOverrides, Func<int, int, int> resolveOwner, Func<WorldTileInfo, bool> tileMatches = null)
         {
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Selector = selector ?? throw new ArgumentNullException(nameof(selector));
@@ -58,6 +57,7 @@ namespace APIShared.Presentation
             Priority = priority;
             ReplaceExtenderOverrides = replaceExtenderOverrides;
             ResolveOwner = resolveOwner;
+            TileMatches = tileMatches;
             var copy = new Dictionary<(int file, int image), Sprite>();
             if (sprites != null)
                 foreach (KeyValuePair<(int file, int image), Sprite> entry in sprites)
@@ -69,20 +69,35 @@ namespace APIShared.Presentation
             Sprites = new ReadOnlyDictionary<(int file, int image), Sprite>(copy);
             TeamMasks = new ReadOnlyDictionary<int, Texture2D>(masks);
             AtlasSprites = atlasSprites;
-            OwnerRadius = ownerRadius ?? AutomaticOwnerRadius();
+            OwnerRadius = ownerRadius ?? 0;
         }
 
-        // Unit body files are classified by their vanilla group names (body_*), see LordVariantGmFiles.
-        private int AutomaticOwnerRadius()
+        /// <summary>Creates a package selected by game-tile facts, including building type and owner.
+        /// The predicate runs on the Unity paint thread and should be a cheap value comparison.</summary>
+        /// <remarks>Matching lord packages have precedence. This selector applies to visible tiles,
+        /// chevrons and building animation layers with a readable game tile.</remarks>
+        public static LordVariantPackage CreateForTiles(string name, Func<WorldTileInfo, bool> matches,
+            IReadOnlyDictionary<(int file, int image), Sprite> sprites,
+            IReadOnlyDictionary<int, Texture2D> teamMasks = null, int priority = 0,
+            bool replaceExtenderOverrides = false)
         {
-            foreach (var key in Sprites.Keys)
-                if (!LordVariantGmFiles.IsUnitFile(key.file)) return LordVariantManifest.AutomaticOwnerRadius;
-            if (AtlasSprites != null)
-                foreach (var entry in AtlasSprites)
-                    if (!ReferenceEquals(entry.Value, null) && !LordVariantGmFiles.IsUnitFile(entry.Key.file))
-                        return LordVariantManifest.AutomaticOwnerRadius;
-            return 0;
+            if (matches == null) throw new ArgumentNullException(nameof(matches));
+            return new LordVariantPackage(name, new LordVariantSelector(), sprites, null, teamMasks, null,
+                priority, replaceExtenderOverrides, null, matches);
         }
+
+        /// <summary>Returns a copy of this lord package with a caller-provided wall-corner owner rule.
+        /// The rule runs during paint. Return a one-based player ID, or zero to keep the current image.
+        /// Passing null selects the default: use the common positive owner of both walls, if present.</summary>
+        public LordVariantPackage WithWallCornerOwner(Func<WorldWallCorner, int> selectOwner)
+        {
+            var copy = (LordVariantPackage)MemberwiseClone();
+            copy.WallCornerOwner = selectOwner;
+            return copy;
+        }
+
+        internal Func<WorldWallCorner, int> WallCornerOwner { get; private set; }
+        internal Func<WorldTileInfo, bool> TileMatches { get; }
 
         internal IReadOnlyDictionary<(int file, string frame), Sprite> AtlasSprites { get; }
 
@@ -94,14 +109,14 @@ namespace APIShared.Presentation
         public IReadOnlyDictionary<(int file, int image), Sprite> Sprites { get; }
         /// <summary>Team-colour masks per sprite file; required for unit sprites and team-colour animation sprites.</summary>
         public IReadOnlyDictionary<int, Texture2D> TeamMasks { get; }
-        /// <summary>Effective ring radius in tiles (0..10) of the owner fallback for tiles without a building: the
-        /// explicit value, or without one 3 for packages with any non-unit art and 0 for unit-only packages.</summary>
+        /// <summary>Ground colouring radius; above 0 the package reads the shared <see cref="GroundOwnerMap"/> of this
+        /// radius unless it supplies <see cref="ResolveOwner"/>. Painting itself performs no area search.</summary>
         public int OwnerRadius { get; }
         /// <summary>Ascending priority within the same selector stage.</summary>
         public int Priority { get; }
         /// <summary>Whether confirmed Script Extender overrides may be replaced.</summary>
         public bool ReplaceExtenderOverrides { get; }
-        /// <summary>Optional replacement for nearest-owner search. Runs synchronously on Unity while painting.</summary>
+        /// <summary>Optional prepared area lookup for unoccupied tile backgrounds. Runs synchronously while painting.</summary>
         public Func<int, int, int> ResolveOwner { get; }
     }
 
@@ -114,8 +129,8 @@ namespace APIShared.Presentation
     /// without a custom name); lord graphics type (AI only); culture; all AI players (humans only with
     /// <see cref="LordVariantSelector.IncludeHumans"/>). Within a stage packages sort by priority, then ordinal owner GUID and package name.
     /// The first eligible package with a variant for the frame wins.</para>
-    /// <para><b>Owners.</b> Direct building or controlling unit owners take precedence. A package can opt into a
-    /// bounded nearest-owner search or provide a resolver for tiles without a building owner.</para>
+    /// <para><b>Owners.</b> Uses recorded building and wall owners and unit controllers. Consumers can return
+    /// a previously prepared area owner for unoccupied tiles.</para>
     /// <para><b>Paint rules.</b> Vanilla and explicitly allowed Script Extender overrides may be replaced when the
     /// paint is unclaimed. The service leaves construction previews and simulation state untouched.</para>
     /// <para><b>Lifetime.</b> Register during plugin startup on the Unity main thread. Registrations last for the
@@ -126,6 +141,23 @@ namespace APIShared.Presentation
         /// <summary>Dispatch order of the service's paint registrations: after exact-identity art at the default
         /// order 0, before file-wide themes with larger orders.</summary>
         public const int PaintOrder = 100;
+
+        /// <summary>Reports exact sprite replacements made by an equivalent atlas repack during startup.
+        /// Call on the Unity main thread after replacing the sprites and their matching materials in the
+        /// current loader, before the first mission attempt. Copy the original art, frame placement and
+        /// palette behaviour. Use the actual source and replacement objects, in that order. The mapping is
+        /// copied and applies to this loader and its current GM tables. A replacement qualifies for lord
+        /// variants only where it is present in those tables and its source is an original game resource.</summary>
+        /// <param name="ownerGuid">The reporting plugin's GUID.</param>
+        /// <param name="replacements">A map from source sprites to their equivalent replacements.</param>
+        /// <param name="reason">Empty on success; otherwise why the registration was refused.</param>
+        /// <returns>False for invalid arguments, conflicting mappings or an unavailable startup loader.</returns>
+        public static bool TryRegisterSpriteRepack(string ownerGuid, IReadOnlyDictionary<Sprite, Sprite> replacements, out string reason)
+        {
+            if (!LordVariantGameWorld.TryRegisterSpriteRepack(ownerGuid, replacements, out reason)) return false;
+            LordGraphicVariantService.RefreshAfterSpriteRepack();
+            return true;
+        }
 
         /// <summary>
         /// Loads and registers lord variant packages from a folder: the folder itself when it contains

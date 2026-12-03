@@ -24,8 +24,9 @@ namespace APIShared.Presentation
         /// <summary>Feeds renderer-to-unit bindings from the Script Extender's unit visual events; null on success.</summary>
         string ObserveUnitVisuals(LordVariantUnitBindings bindings);
 
-        /// <summary>Owner (&gt; 0) of the building on a game tile, or a value &lt;= 0 without one or outside the map.</summary>
-        int BuildingOwnerAt(int gameX, int gameY);
+        /// <summary>Reads the current game tile under the validated engine monitor.</summary>
+        bool TryReadTile(int gameX, int gameY, out WorldTileInfo tile);
+        bool TryReadWallCorner(int gameX, int gameY, out WorldWallCorner corner);
         /// <summary>The live tilemap size and view rotation in quarter turns (0 North .. 3 West); false without a map.</summary>
         bool TryGetTilemapView(out int tilemapSize, out int quarterTurns);
         /// <summary>Controlling player of a unit, or a value &lt;= 0.</summary>
@@ -57,14 +58,6 @@ namespace APIShared.Presentation
         Material[] BuildTeamMaterials(Texture2D mask, out string reason);
 
         void Warn(string message);
-    }
-
-    /// <summary>Reference equality for Unity objects: their == treats destroyed and uninitialized objects as equal.</summary>
-    internal sealed class LordVariantReferenceComparer<T> : IEqualityComparer<T> where T : class
-    {
-        internal static readonly LordVariantReferenceComparer<T> Instance = new LordVariantReferenceComparer<T>();
-        public bool Equals(T x, T y) => ReferenceEquals(x, y);
-        public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     /// <summary>

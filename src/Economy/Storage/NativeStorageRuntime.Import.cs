@@ -33,6 +33,9 @@ namespace APIShared.Economy
                 if (generation <= importGeneration) return;
                 importGeneration = generation;
                 ReleasePrivateRestoresBefore(generation);
+                var observation = loadedMapImportObservation;
+                if (observation != null && observation.Consumer.Generation < generation)
+                    CancelLoadedMapImportObservation(observation);
                 // Publish protection before revoking binding or releasing pending
                 // metadata. Every delayed empty-stock writer uses this same gate.
                 PublishCapacityDemand(true);
@@ -51,7 +54,7 @@ namespace APIShared.Economy
             out NativeStorageImportPlan plan, out string reason)
         {
             plan = null;
-            if (!ready || criticalPreparedSource == null || participant == null || !participant.RequiresNativeStorage ||
+            if (!CapacityReady || criticalPreparedSource == null || participant == null || !participant.RequiresNativeStorage ||
                 !StringComparer.Ordinal.Equals(owner, participant.OwnerGuid) ||
                 !ReferenceEquals(participant.Registry, criticalPreparedSource.Registry))
             { reason = "The exact owner participant must jointly enroll initialized protected storage."; return false; }
@@ -102,12 +105,13 @@ namespace APIShared.Economy
                     { reason = "One owner cargo sequence appears more than once."; return false; }
                 // Caller collections may have reentered another load or service. Do not bind
                 // their copied payload to the replacement, even within the same mission attempt.
-                if (!ready || criticalPreparedSource == null || !participant.TryGetPreparedOrigin(owner, load, out var after, out reason) ||
+                if (!CapacityReady || criticalPreparedSource == null || !participant.TryGetPreparedOrigin(owner, load, out var after, out reason) ||
                     !ReferenceEquals(after, origin)) return false;
                 byte[] intent = ImportFingerprint(origin.CopyOriginalRecordDigest(), rows, lots);
                 var preparedPlan = new NativeStorageImportPlan(participant, origin, load.MissionSessionId, rows, lots, intent, publicCargo);
                 lock (importSync)
                 {
+                    if (!CapacityReady) { reason = CapacityUnavailable; return false; }
                     if (importGeneration != origin.Generation)
                     { reason = "The import lifecycle binding or original load changed during preparation."; return false; }
                     var pending = pendingImports;
@@ -124,6 +128,7 @@ namespace APIShared.Economy
                     Array.Copy(pending, next, pending.Length); next[pending.Length] = preparedPlan;
                     // This successful preparation publishes conservative metadata only.
                     // Abandonment cannot expose empty capacity before migration finishes.
+                    if (!CapacityReady) { reason = CapacityUnavailable; return false; }
                     Volatile.Write(ref pendingImports, next); plan = preparedPlan;
                 }
                 reason = string.Empty; return true;
@@ -162,7 +167,9 @@ namespace APIShared.Economy
                 foreach (var pending in pendingBefore) if (ReferenceEquals(pending, plan)) { found = true; break; }
                 if (!found) { reason = "The exact prepared import is not pending."; return false; }
             }
-            if (!ArmoryTransaction.TryCaptureImport(this, world, plan, out var armory, out reason)) return false;
+            if (!ArmoryTransaction.TryCaptureImport(this, world, plan, out var armory, out reason) &&
+                (!TryPublishObservedMapCapacity(world, plan) ||
+                    !ArmoryTransaction.TryCaptureImport(this, world, plan, out armory, out reason))) return false;
             object publication = before.PublicationIdentity, cargoPublication = before.CargoPublicationIdentity;
             NativeStoragePreparedLoad prepared = preparedLoad;
             var observed = new Dictionary<int, NativeStorageProbe>();
@@ -208,9 +215,9 @@ namespace APIShared.Economy
             }
             catch (Exception error)
             { reason = "Import preparation failed: " + error.Message; return false; }
-            // Exact engine ownership excludes another publisher. This is outside the refusal
-            // catch: no callback, stock validation or allocation follows the first
-            // publication. The existing demand DWORD is then updated for the new rows.
+            LoadedMapImportObservation notification = null;
+            // The commit itself runs no callback. After the preallocated publications,
+            // update the demand DWORD and schedule any matching post-import notification.
             // The caller's preallocated actor-state assignment follows under this same
             // monitor. A previously staged world is activated only on success.
             lock (importSync)
@@ -248,14 +255,17 @@ namespace APIShared.Economy
                     state = candidate; completedImports = next; importWorld = world;
                     Volatile.Write(ref boundWorld, world); staged = null;
                     Volatile.Write(ref pendingImports, remaining);
+                    if (remaining.Length == 0)
+                        notification = MarkLoadedMapImportCompletion(world, plan);
                 }
                 // The registry lease has ended. Publish only trusted process-owned wire
                 // bytes/demand while engine/import monitors still exclude native execution.
-                // No native actor/resource write or consumer callback follows publication.
+                // No native actor/resource write or synchronous consumer callback follows publication.
                 manufacturing?.PublishWire();
             }
             prepared?.ReleaseState();
             RefreshImportPublicationDemand();
+            QueueLoadedMapImportCompletion(notification);
             status = GoodsTransactionStatus.Applied; reason = string.Empty; return true;
         }
 

@@ -276,6 +276,7 @@ APIShared.Audio.UnitVoiceResources | public static class APIShared.Audio.UnitVoi
 APIShared.Audio.UnitVoiceResources | public static bool IsReady { get; }
 APIShared.Audio.UnitVoiceResources | public static bool TryPrepareMapResource(string ownerGuid, string registrationId, string archivePath, System.Action<APIShared.Audio.UnitVoiceResourceHandle> completed, out APIShared.Audio.UnitVoiceResourceHandle handle, out string reason, float baseVolume = 1f)
 APIShared.Audio.UnitVoiceResources | public static bool TryPrepareModResource(string ownerGuid, string registrationId, string relativePath, System.Action<APIShared.Audio.UnitVoiceResourceHandle> completed, out APIShared.Audio.UnitVoiceResourceHandle handle, out string reason, float baseVolume = 1f)
+APIShared.Audio.UnitVoiceResources | public static bool TryPreparePcm16Resource(string ownerGuid, string registrationId, byte[] pcm16LittleEndian, int channels, int frequency, System.Action<APIShared.Audio.UnitVoiceResourceHandle> completed, out APIShared.Audio.UnitVoiceResourceHandle handle, out string reason, float baseVolume = 1f)
 APIShared.Audio.UnitVoiceResources | public static long CallbackFailures { get; }
 APIShared.Audio.UnitVoiceResources | public static string Diagnostic { get; }
 APIShared.Audio.UnitVoiceSelection | public sealed class APIShared.Audio.UnitVoiceSelection
@@ -323,6 +324,7 @@ APIShared.Audio.UnitVoiceTargetKind | Resource = 2
 APIShared.Audio.UnitVoiceTargetKind | Vanilla = 1
 APIShared.Automation.AutomationClient | public sealed class APIShared.Automation.AutomationClient
 APIShared.Automation.AutomationClient | public APIShared.Automation.AutomationRun Start(System.Guid runId, System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationStep> steps, BepInEx.Logging.ManualLogSource logger, System.Action<APIShared.Automation.AutomationResult> completed = null, bool quitWhenDone = false)
+APIShared.Automation.AutomationClient | public APIShared.Automation.AutomationRun StartManual(System.Guid runId, System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationStep> steps, BepInEx.Logging.ManualLogSource logger, System.Action<APIShared.Automation.AutomationResult> completed = null, bool quitWhenDone = false)
 APIShared.Automation.AutomationResult | public sealed class APIShared.Automation.AutomationResult
 APIShared.Automation.AutomationResult | public APIShared.Automation.AutomationStatus Status { get; }
 APIShared.Automation.AutomationResult | public System.Guid RunId { get; }
@@ -335,11 +337,13 @@ APIShared.Automation.AutomationRun | public APIShared.MissionContext CurrentMiss
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> ClickNoesis(string elementName)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> LoadSave(string path)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> SetPause(APIShared.MissionContext mission, bool paused)
+APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> StartSkirmish(APIShared.Automation.SkirmishStartOptions options)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> StartSkirmish(string map, System.Collections.Generic.IEnumerable<SHCDESE.Interop.AILords> opponents, int? peaceTimeMinutes = null)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> StartSkirmish(string map, System.Collections.Generic.IEnumerable<SHCDESE.Interop.AILords> opponents, int? peaceTimeMinutes, System.Action beforeLaunch)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> StartSkirmish(string map, System.Collections.Generic.IEnumerable<SHCDESE.Interop.AILords> opponents, int? peaceTimeMinutes, System.Action beforeLaunch, bool spectator)
 APIShared.Automation.AutomationRun | public System.Collections.Generic.IEnumerable<APIShared.Automation.AutomationWait> ZoomStep(APIShared.MissionContext mission, bool zoomIn, System.Action<float> actualScale)
 APIShared.Automation.AutomationRun | public T InSimulation<T>(APIShared.MissionContext mission, System.Func<T> action)
+APIShared.Automation.AutomationRun | public bool AdvanceFrame()
 APIShared.Automation.AutomationRun | public bool TryCaptureScreenshot(string path, out string reason)
 APIShared.Automation.AutomationRun | public bool TryGetDrawnTileSprite(int gameX, int gameY, APIShared.Automation.DrawnSpriteLayer layer, out APIShared.Automation.DrawnSpriteInfo info, out string reason)
 APIShared.Automation.AutomationRun | public bool TryGetDrawnTileSprite(int gameX, int gameY, out APIShared.Automation.DrawnSpriteInfo info, out string reason)
@@ -367,6 +371,47 @@ APIShared.Automation.DrawnSpriteLayer | public enum APIShared.Automation.DrawnSp
 APIShared.Automation.DrawnSpriteLayer | Chevron = 1
 APIShared.Automation.DrawnSpriteLayer | Tile = 0
 APIShared.Automation.DrawnSpriteLayer | UnitBody = 2
+APIShared.Automation.SkirmishAiSlot | public sealed class APIShared.Automation.SkirmishAiSlot
+APIShared.Automation.SkirmishAiSlot | public .ctor(SHCDESE.Interop.AILords lord)
+APIShared.Automation.SkirmishAiSlot | public .ctor(string customLord)
+APIShared.Automation.SkirmishAiSlot | public APIShared.Automation.SkirmishSlotPlacement Placement { get; set; }
+APIShared.Automation.SkirmishAiSlot | public SHCDESE.Interop.AILords? Lord { get; }
+APIShared.Automation.SkirmishAiSlot | public System.Collections.Generic.IEnumerable<APIShared.Automation.SkirmishAiv> Aivs { get; set; }
+APIShared.Automation.SkirmishAiSlot | public int? AivRotationDegrees { get; set; }
+APIShared.Automation.SkirmishAiSlot | public string Aic { get; set; }
+APIShared.Automation.SkirmishAiSlot | public string CustomLord { get; }
+APIShared.Automation.SkirmishAiv | public sealed class APIShared.Automation.SkirmishAiv
+APIShared.Automation.SkirmishAiv | public .ctor(int variant, APIShared.Automation.SkirmishAivSet set = (APIShared.Automation.SkirmishAivSet)0)
+APIShared.Automation.SkirmishAiv | public .ctor(string nameOrPath)
+APIShared.Automation.SkirmishAiv | public APIShared.Automation.SkirmishAivSet Set { get; }
+APIShared.Automation.SkirmishAiv | public int? Variant { get; }
+APIShared.Automation.SkirmishAiv | public string NameOrPath { get; }
+APIShared.Automation.SkirmishAivSet | public enum APIShared.Automation.SkirmishAivSet : int
+APIShared.Automation.SkirmishAivSet | Community = 1
+APIShared.Automation.SkirmishAivSet | Default = 0
+APIShared.Automation.SkirmishAivSet | Historical = 2
+APIShared.Automation.SkirmishSlotPlacement | public sealed class APIShared.Automation.SkirmishSlotPlacement
+APIShared.Automation.SkirmishSlotPlacement | public .ctor(int? startPosition = null, int? team = null)
+APIShared.Automation.SkirmishSlotPlacement | public int? StartPosition { get; }
+APIShared.Automation.SkirmishSlotPlacement | public int? Team { get; }
+APIShared.Automation.SkirmishStartOptions | public sealed class APIShared.Automation.SkirmishStartOptions
+APIShared.Automation.SkirmishStartOptions | public .ctor(string map, System.Collections.Generic.IEnumerable<APIShared.Automation.SkirmishAiSlot> opponents)
+APIShared.Automation.SkirmishStartOptions | public APIShared.Automation.SkirmishSlotPlacement Human { get; set; }
+APIShared.Automation.SkirmishStartOptions | public APIShared.Automation.SkirmishStartingGoods? StartingGoods { get; set; }
+APIShared.Automation.SkirmishStartOptions | public System.Action BeforeLaunch { get; set; }
+APIShared.Automation.SkirmishStartOptions | public System.Collections.Generic.IReadOnlyList<APIShared.Automation.SkirmishAiSlot> Opponents { get; }
+APIShared.Automation.SkirmishStartOptions | public bool Spectator { get; set; }
+APIShared.Automation.SkirmishStartOptions | public bool? AutoTrade { get; set; }
+APIShared.Automation.SkirmishStartOptions | public bool? ExtremeTroops { get; set; }
+APIShared.Automation.SkirmishStartOptions | public bool? PrebuiltCastles { get; set; }
+APIShared.Automation.SkirmishStartOptions | public int? AutosaveMinutes { get; set; }
+APIShared.Automation.SkirmishStartOptions | public int? GameSpeed { get; set; }
+APIShared.Automation.SkirmishStartOptions | public int? PeaceTimeMinutes { get; set; }
+APIShared.Automation.SkirmishStartOptions | public string Map { get; }
+APIShared.Automation.SkirmishStartingGoods | public enum APIShared.Automation.SkirmishStartingGoods : int
+APIShared.Automation.SkirmishStartingGoods | High = 3
+APIShared.Automation.SkirmishStartingGoods | Low = 1
+APIShared.Automation.SkirmishStartingGoods | Medium = 2
 APIShared.BriefingGoldAdjuster | public delegate int APIShared.BriefingGoldAdjuster(APIShared.BriefingGoldContext context)
 APIShared.BriefingGoldAdjustmentStage | public enum APIShared.BriefingGoldAdjustmentStage : int
 APIShared.BriefingGoldAdjustmentStage | ModAdjustment = 100
@@ -894,6 +939,8 @@ APIShared.Economy.NativeStorageArmoryClaim | public int PlayerId { get; }
 APIShared.Economy.NativeStorageArmoryClaim | public int Quantity { get; }
 APIShared.Economy.NativeStorageArmoryClaim | public uint GlobalId { get; }
 APIShared.Economy.NativeStorageArmoryWorld<TState> | public sealed class APIShared.Economy.NativeStorageArmoryWorld<TState> where TState : class
+APIShared.Economy.NativeStorageArmoryWorld<TState> | public bool TryBindAndPublishLoadedMap(out APIShared.Goods.GoodsTransactionStatus status, out string reason)
+APIShared.Economy.NativeStorageArmoryWorld<TState> | public bool TryObserveLoadedMapImportCompletion(APIShared.Savegames.VersionedSaveLoad load, System.Action<APIShared.Economy.NativeStorageArmoryWorld<TState>> completed, out System.IDisposable observation, out string reason)
 APIShared.Economy.NativeStorageArmoryWorld<TState> | public bool TryPublish(out APIShared.Goods.GoodsTransactionStatus status, out string reason)
 APIShared.Economy.NativeStorageArmoryWorld<TState> | public bool TryPublishCapacityOnly(out string reason)
 APIShared.Economy.NativeStorageArmoryWorld<TState> | public bool TryReadCurrent(out TState state, out string reason)
@@ -1058,6 +1105,7 @@ APIShared.Economy.WeaponProduction | public static bool TryGetWorkerBatch(int un
 APIShared.Economy.WeaponProduction | public static bool TryPrepareManufacturingAdoption(string ownerGuid, APIShared.Savegames.CriticalSaveParticipant participant, APIShared.Savegames.VersionedSaveLoad load, APIShared.Economy.NativeStorageImportPlan storageImport, System.Collections.Generic.IReadOnlyList<APIShared.Economy.WeaponProductionPaidManufacturing> actors, out APIShared.Economy.WeaponProductionManufacturingAdoption adoption, out string reason)
 APIShared.Economy.WeaponProduction | public static bool TryRegister(string ownerGuid, string optionId, APIShared.Economy.WeaponProductionOptionDefinition definition, out APIShared.Economy.WeaponProductionRegistration registration, out string reason)
 APIShared.Economy.WeaponProduction | public static bool TrySetAiNextOption(int buildingId, uint globalId, APIShared.Economy.WeaponProductionOptionId optionId)
+APIShared.Economy.WeaponProduction | public static bool TryVerifyUnclaimedArmourerCarrier(int unitId, uint globalId, int playerId)
 APIShared.Economy.WeaponProductionBatchPhase | public enum APIShared.Economy.WeaponProductionBatchPhase : int
 APIShared.Economy.WeaponProductionBatchPhase | Cargo = 2
 APIShared.Economy.WeaponProductionBatchPhase | LocalProduct = 1
@@ -1495,6 +1543,14 @@ APIShared.GatehouseTimingValues | public const double VanillaAiDelaySeconds = 30
 APIShared.GatehouseTimingValues | public const double VanillaAiDistanceTiles = 25d
 APIShared.GatehouseTimingValues | public const double VanillaHumanDelaySeconds = 2.5d
 APIShared.GatehouseTimingValues | public const double VanillaHumanDistanceTiles = 17.5d
+APIShared.GroundOwnerMap | public sealed class APIShared.GroundOwnerMap : System.IDisposable
+APIShared.GroundOwnerMap | public bool IsReady { get; }
+APIShared.GroundOwnerMap | public const int MaxRadius = 10
+APIShared.GroundOwnerMap | public int OwnerAt(int x, int y)
+APIShared.GroundOwnerMap | public int Radius { get; }
+APIShared.GroundOwnerMap | public long Version { get; }
+APIShared.GroundOwnerMap | public static bool TryAcquire(int radius, out APIShared.GroundOwnerMap map, out string reason)
+APIShared.GroundOwnerMap | public void Dispose()
 APIShared.Health.HealthInitializationReason | public enum APIShared.Health.HealthInitializationReason : int
 APIShared.Health.HealthInitializationReason | Created = 1
 APIShared.Health.HealthInitializationReason | MissionStart = 0
@@ -2899,13 +2955,21 @@ APIShared.NativeSites.NativeSiteSpan | public int Rva { get; }
 APIShared.NativeSites.NativeSiteSpan | public override string ToString()
 APIShared.NativeSites.NativeSiteSpan | public string ExpectedOriginalSha256 { get; }
 APIShared.NativeWorldReadClient | public sealed class APIShared.NativeWorldReadClient
+APIShared.NativeWorldReadClient | public bool TryFindBuildingsNearTile(int x, int y, int radius, out System.Collections.Generic.IReadOnlyList<APIShared.NearbyBuildingInfo> buildings)
 APIShared.NativeWorldReadClient | public bool TryReadCurrent(APIShared.NativeWorldReadSnapshot expectedWorld, out APIShared.NativeWorldReadSnapshot current, out string reason)
 APIShared.NativeWorldReadClient | public bool TryReadCurrent(out APIShared.NativeWorldReadSnapshot current, out string reason)
+APIShared.NativeWorldReadClient | public bool TryReadTile(int x, int y, out APIShared.WorldTileInfo tile)
+APIShared.NativeWorldReadClient | public bool TryReadWallCorner(int x, int y, out APIShared.WorldWallCorner corner)
 APIShared.NativeWorldReadClient | public object SyncRoot { get; }
 APIShared.NativeWorldReadSnapshot | public struct APIShared.NativeWorldReadSnapshot
 APIShared.NativeWorldReadSnapshot | public APIShared.GameModes.GameModeSnapshot Mode { get; }
 APIShared.NativeWorldReadSnapshot | public APIShared.MissionContext Mission { get; }
 APIShared.NativeWorldReadSnapshot | public long WorldId { get; }
+APIShared.NearbyBuildingInfo | public struct APIShared.NearbyBuildingInfo
+APIShared.NearbyBuildingInfo | public SHCDESE.Interop.eStructs BuildingType { get; }
+APIShared.NearbyBuildingInfo | public int BuildingId { get; }
+APIShared.NearbyBuildingInfo | public int DistanceInTiles { get; }
+APIShared.NearbyBuildingInfo | public int OwnerPlayerId { get; }
 APIShared.Networking.AuthenticatedChoreChannel<T> | public sealed class APIShared.Networking.AuthenticatedChoreChannel<T> where T : class
 APIShared.Networking.AuthenticatedChoreChannel<T> | public APIShared.Networking.NetworkSendResult Send(T packet)
 APIShared.Networking.AuthenticatedChoreChannel<T> | public bool IsAvailable { get; }
@@ -3050,9 +3114,12 @@ APIShared.Pathfinding.PathReachabilityResult | Connected = 2
 APIShared.Pathfinding.PathReachabilityResult | Unknown = 0
 APIShared.Pathfinding.PathReachabilityResult | Unreachable = 1
 APIShared.Pathfinding.PclReachabilityBroker | public static class APIShared.Pathfinding.PclReachabilityBroker
+APIShared.Pathfinding.PclReachabilityBroker | public static bool HasRegisteredForeignUnrestrictedTransform(string ownerGuid)
+APIShared.Pathfinding.PclReachabilityBroker | public static bool TryObserve(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.PclReachabilityScope scope, APIShared.Pathfinding.PclReachabilityObserver observer, out APIShared.Pathfinding.PclReachabilityRegistration registration, out string reason)
 APIShared.Pathfinding.PclReachabilityBroker | public static bool TryRegister(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.PclReachabilityScope scope, APIShared.Pathfinding.PclReachabilityTransform transform, out APIShared.Pathfinding.PclReachabilityRegistration registration, out string reason)
 APIShared.Pathfinding.PclReachabilityBroker | public static int CallOriginal(System.IntPtr manager, int player, int firstComponent, int secondComponent, int mode)
 APIShared.Pathfinding.PclReachabilityBroker | public static long CallbackFailures { get; }
+APIShared.Pathfinding.PclReachabilityObserver | public delegate void APIShared.Pathfinding.PclReachabilityObserver(in APIShared.Pathfinding.PclReachabilityResult query)
 APIShared.Pathfinding.PclReachabilityRegistration | public sealed class APIShared.Pathfinding.PclReachabilityRegistration : System.IDisposable
 APIShared.Pathfinding.PclReachabilityRegistration | public void Dispose()
 APIShared.Pathfinding.PclReachabilityRegistration | public void SetEnabled(bool enabled)
@@ -3526,6 +3593,7 @@ APIShared.Presentation.LordGraphicVariants | public static class APIShared.Prese
 APIShared.Presentation.LordGraphicVariants | public const int PaintOrder = 100
 APIShared.Presentation.LordGraphicVariants | public static bool TryRegister(string ownerGuid, APIShared.Presentation.LordVariantPackage package, out string reason)
 APIShared.Presentation.LordGraphicVariants | public static bool TryRegisterPackageFolder(string ownerGuid, string folder, out string reason)
+APIShared.Presentation.LordGraphicVariants | public static bool TryRegisterSpriteRepack(string ownerGuid, System.Collections.Generic.IReadOnlyDictionary<UnityEngine.Sprite, UnityEngine.Sprite> replacements, out string reason)
 APIShared.Presentation.LordGraphicVariants | public static bool TrySetActive(string ownerGuid, bool active, out string reason)
 APIShared.Presentation.LordMessageAudio | public sealed class APIShared.Presentation.LordMessageAudio
 APIShared.Presentation.LordMessageAudio | public APIShared.Presentation.LordMessageSourceKind Kind { get; }
@@ -3584,6 +3652,7 @@ APIShared.Presentation.LordMessageVideo | public static APIShared.Presentation.L
 APIShared.Presentation.LordMessageVideo | public string Path { get; }
 APIShared.Presentation.LordVariantPackage | public sealed class APIShared.Presentation.LordVariantPackage
 APIShared.Presentation.LordVariantPackage | public .ctor(string name, APIShared.Presentation.LordVariantSelector selector, System.Collections.Generic.IReadOnlyDictionary<System.ValueTuple<int, int>, UnityEngine.Sprite> sprites, System.Collections.Generic.IReadOnlyDictionary<int, UnityEngine.Texture2D> teamMasks = null, int? ownerRadius = null, int priority = 0, bool replaceExtenderOverrides = false, System.Func<int, int, int> resolveOwner = null)
+APIShared.Presentation.LordVariantPackage | public APIShared.Presentation.LordVariantPackage WithWallCornerOwner(System.Func<APIShared.WorldWallCorner, int> selectOwner)
 APIShared.Presentation.LordVariantPackage | public APIShared.Presentation.LordVariantSelector Selector { get; }
 APIShared.Presentation.LordVariantPackage | public System.Collections.Generic.IReadOnlyDictionary<System.ValueTuple<int, int>, UnityEngine.Sprite> Sprites { get; }
 APIShared.Presentation.LordVariantPackage | public System.Collections.Generic.IReadOnlyDictionary<int, UnityEngine.Texture2D> TeamMasks { get; }
@@ -3591,6 +3660,7 @@ APIShared.Presentation.LordVariantPackage | public System.Func<int, int, int> Re
 APIShared.Presentation.LordVariantPackage | public bool ReplaceExtenderOverrides { get; }
 APIShared.Presentation.LordVariantPackage | public int OwnerRadius { get; }
 APIShared.Presentation.LordVariantPackage | public int Priority { get; }
+APIShared.Presentation.LordVariantPackage | public static APIShared.Presentation.LordVariantPackage CreateForTiles(string name, System.Func<APIShared.WorldTileInfo, bool> matches, System.Collections.Generic.IReadOnlyDictionary<System.ValueTuple<int, int>, UnityEngine.Sprite> sprites, System.Collections.Generic.IReadOnlyDictionary<int, UnityEngine.Texture2D> teamMasks = null, int priority = 0, bool replaceExtenderOverrides = false)
 APIShared.Presentation.LordVariantPackage | public string Name { get; }
 APIShared.Presentation.LordVariantSelector | public sealed class APIShared.Presentation.LordVariantSelector
 APIShared.Presentation.LordVariantSelector | public .ctor(System.Collections.Generic.IEnumerable<string> customLords = null, System.Collections.Generic.IEnumerable<string> aiLords = null, System.Collections.Generic.IEnumerable<int> lordGraphicsTypes = null, System.Collections.Generic.IEnumerable<APIShared.Presentation.LordCulture> cultures = null, bool allAi = false, bool includeHumans = false)
@@ -3614,6 +3684,28 @@ APIShared.Presentation.MapperSelectionCameraPreEventArgs | public bool SuppressC
 APIShared.Presentation.MapperSelectionCameraPreEventArgs | public int Mapper { get; }
 APIShared.Presentation.MapperSelectionCameraPreEventArgs | public long SessionId { get; }
 APIShared.Presentation.MapperSelectionCameraPreEventArgs | public object State { get; set; }
+APIShared.Presentation.MarketSelectionContext | public struct APIShared.Presentation.MarketSelectionContext
+APIShared.Presentation.MarketSelectionContext | public int BuildingId { get; }
+APIShared.Presentation.MarketSelectionContext | public int NativeAnchor { get; }
+APIShared.Presentation.MarketSelectionContext | public int PlayerId { get; }
+APIShared.Presentation.MarketSelectionContext | public uint BuildingGlobalId { get; }
+APIShared.Presentation.MarketSelectionLease | public sealed class APIShared.Presentation.MarketSelectionLease
+APIShared.Presentation.MarketSelectionLease | public APIShared.Presentation.MarketSelectionStatus GetStatus(out APIShared.Presentation.MarketSelectionContext context)
+APIShared.Presentation.MarketSelectionLease | public bool TrySubmit(APIShared.Economy.MarketPriceDirection direction, int quantity)
+APIShared.Presentation.MarketSelectionLease | public void Close()
+APIShared.Presentation.MarketSelectionRegistration | public sealed class APIShared.Presentation.MarketSelectionRegistration
+APIShared.Presentation.MarketSelectionRegistration | public bool TryBegin(CrusaderDE.MainViewModel viewModel, int nativeAnchor, out APIShared.Presentation.MarketSelectionLease lease)
+APIShared.Presentation.MarketSelectionStatus | public enum APIShared.Presentation.MarketSelectionStatus : int
+APIShared.Presentation.MarketSelectionStatus | Active = 2
+APIShared.Presentation.MarketSelectionStatus | Closed = 0
+APIShared.Presentation.MarketSelectionStatus | Pending = 1
+APIShared.Presentation.MarketSelectionTrade | public struct APIShared.Presentation.MarketSelectionTrade
+APIShared.Presentation.MarketSelectionTrade | public APIShared.Economy.MarketPriceDirection Direction { get; }
+APIShared.Presentation.MarketSelectionTrade | public APIShared.Presentation.MarketSelectionContext Context { get; }
+APIShared.Presentation.MarketSelectionTrade | public int Quantity { get; }
+APIShared.Presentation.MarketSelections | public static class APIShared.Presentation.MarketSelections
+APIShared.Presentation.MarketSelections | public static bool TryRegister(string ownerGuid, string selectionId, System.Func<APIShared.Presentation.MarketSelectionTrade, bool> submit, out APIShared.Presentation.MarketSelectionRegistration registration, out string reason)
+
 APIShared.Presentation.MissionOverContinuation | public sealed class APIShared.Presentation.MissionOverContinuation
 APIShared.Presentation.MissionOverContinuation | public bool TryInvoke()
 APIShared.Presentation.MissionOverEvents | public static class APIShared.Presentation.MissionOverEvents
@@ -3714,9 +3806,11 @@ APIShared.Presentation.PaintSite | TileGraphic = 1
 APIShared.Presentation.PaintSite | WallFillinLayer = 8
 APIShared.Presentation.PresentationEvents | public static class APIShared.Presentation.PresentationEvents
 APIShared.Presentation.PresentationEvents | public static bool TryRegister(APIShared.Presentation.PresentationOperation operation, string ownerGuid, string registrationId, System.Action<APIShared.Presentation.PresentationPreEventArgs> pre, System.Action<APIShared.Presentation.PresentationPostEventArgs> post, out string reason, int order = 0)
+APIShared.Presentation.PresentationEvents | public static bool TryRegisterToggleable(APIShared.Presentation.PresentationOperation operation, string ownerGuid, string registrationId, System.Action<APIShared.Presentation.PresentationPreEventArgs> pre, System.Action<APIShared.Presentation.PresentationPostEventArgs> post, bool initiallyEnabled, out APIShared.Presentation.PresentationRegistration registration, out string reason, int order = 0)
 APIShared.Presentation.PresentationEvents | public static bool TryRegisterViewInputGuard(APIShared.Presentation.PresentationOperation operation, string ownerGuid, string registrationId, System.Func<CrusaderDE.MainViewModel, object, bool> allows, out string reason, int order = 0)
 APIShared.Presentation.PresentationEvents | public static long GetCallbackFailures(APIShared.Presentation.PresentationOperation operation)
 APIShared.Presentation.PresentationOperation | public enum APIShared.Presentation.PresentationOperation : int
+APIShared.Presentation.PresentationOperation | BuildingPanelSetup = 12
 APIShared.Presentation.PresentationOperation | BuildingRollover = 1
 APIShared.Presentation.PresentationOperation | ExtendedFeaturesAction = 11
 APIShared.Presentation.PresentationOperation | GuiChecks = 0
@@ -3751,6 +3845,9 @@ APIShared.Presentation.PresentationPreEventArgs | public System.Action<object> R
 APIShared.Presentation.PresentationPreEventArgs | public object Instance { get; }
 APIShared.Presentation.PresentationPreEventArgs | public object OriginalParameter { get; }
 APIShared.Presentation.PresentationPreEventArgs | public object Parameter { get; set; }
+APIShared.Presentation.PresentationRegistration | public sealed class APIShared.Presentation.PresentationRegistration
+APIShared.Presentation.PresentationRegistration | public bool IsEnabled { get; }
+APIShared.Presentation.PresentationRegistration | public void SetEnabled(bool value)
 APIShared.Presentation.SideHudVisibility | public static class APIShared.Presentation.SideHudVisibility
 APIShared.Presentation.SideHudVisibility | public static bool TryGetState(CrusaderDE.MainViewModel view, out APIShared.Presentation.SideHudVisibilityState state)
 APIShared.Presentation.SideHudVisibilityState | public enum APIShared.Presentation.SideHudVisibilityState : int
@@ -3930,6 +4027,10 @@ APIShared.SavegameModSettingsRecordFormatter | public sealed class APIShared.Sav
 APIShared.SavegameModSettingsRecordFormatter | public .ctor()
 APIShared.SavegameModSettingsRecordFormatter | public APIShared.SavegameModSettingsRecord Deserialize(ref MessagePack.MessagePackReader reader, MessagePack.MessagePackSerializerOptions options)
 APIShared.SavegameModSettingsRecordFormatter | public void Serialize(ref MessagePack.MessagePackWriter writer, APIShared.SavegameModSettingsRecord value, MessagePack.MessagePackSerializerOptions options)
+APIShared.Savegames.AtomicSaveRouteBinding | public enum APIShared.Savegames.AtomicSaveRouteBinding : int
+APIShared.Savegames.AtomicSaveRouteBinding | FrameworkBound = 1
+APIShared.Savegames.AtomicSaveRouteBinding | OptionalProviderBound = 2
+APIShared.Savegames.AtomicSaveRouteBinding | Unavailable = 0
 APIShared.Savegames.CriticalSaveAggregateBudget | public enum APIShared.Savegames.CriticalSaveAggregateBudget : int
 APIShared.Savegames.CriticalSaveAggregateBudget | Extended16MiB = 1
 APIShared.Savegames.CriticalSaveAggregateBudget | Standard8MiB = 0
@@ -4013,6 +4114,12 @@ APIShared.Savegames.NativeWorldRestoreEvents | public static class APIShared.Sav
 APIShared.Savegames.NativeWorldRestoreEvents | public static bool IsAvailable { get; }
 APIShared.Savegames.NativeWorldRestoreEvents | public static bool TryRegister(string ownerGuid, string registrationId, System.Func<APIShared.Savegames.NativeWorldRestoreContext, bool> callback, out string reason, int order = 0)
 APIShared.Savegames.NativeWorldRestoreEvents | public static long CallbackFailures { get; }
+APIShared.Savegames.PreCaptureSaveRoute | public enum APIShared.Savegames.PreCaptureSaveRoute : int
+APIShared.Savegames.PreCaptureSaveRoute | EditorMap = 2
+APIShared.Savegames.PreCaptureSaveRoute | NormalSave = 1
+APIShared.Savegames.PreCaptureSaveRoute | Synchronized = 4
+APIShared.Savegames.PreCaptureSaveRoute | Trail = 3
+APIShared.Savegames.PreCaptureSaveRoute | Unknown = 0
 APIShared.Savegames.SaveLoadDialogCallbacks | public sealed class APIShared.Savegames.SaveLoadDialogCallbacks
 APIShared.Savegames.SaveLoadDialogCallbacks | public .ctor()
 APIShared.Savegames.SaveLoadDialogCallbacks | public System.Action<APIShared.Savegames.SaveLoadDialogContext, APIShared.Savegames.SaveLoadDialogOutcome> Closed { get; set; }
@@ -4041,6 +4148,7 @@ APIShared.Savegames.VersionedSaveContext | public bool IsMapEditorSave { get; }
 APIShared.Savegames.VersionedSaveContext | public bool IsSaveFile { get; }
 APIShared.Savegames.VersionedSaveContext | public string FilePath { get; }
 APIShared.Savegames.VersionedSaveData | public static class APIShared.Savegames.VersionedSaveData
+APIShared.Savegames.VersionedSaveData | public static APIShared.Savegames.AtomicSaveRouteBinding GetAtomicWriteBinding(APIShared.Savegames.PreCaptureSaveRoute route, out string reason)
 APIShared.Savegames.VersionedSaveData | public static bool IsAtomicWriteAvailable { get; }
 APIShared.Savegames.VersionedSaveData | public static bool TryRegister(APIShared.Savegames.VersionedSaveDataRegistration registration, out APIShared.Savegames.VersionedSaveDataHandle handle, out string reason)
 APIShared.Savegames.VersionedSaveData | public static int MaximumEntries { get; }
@@ -4573,6 +4681,12 @@ APIShared.Units.TroopCommandInput | public int X { get; }
 APIShared.Units.TroopCommandInput | public int Y { get; }
 APIShared.Units.TroopCommandInputEvents | public static class APIShared.Units.TroopCommandInputEvents
 APIShared.Units.TroopCommandInputEvents | public static bool TryRegister(string ownerGuid, string registrationId, System.Action<APIShared.Units.TroopCommandInput> callback, out string reason, int order = 0)
+APIShared.Units.UnitIdentityAcquisition | public delegate bool APIShared.Units.UnitIdentityAcquisition(out int unitId, out uint globalId, out string reason)
+APIShared.Units.UnitIdentityAcquisitionResult | public enum APIShared.Units.UnitIdentityAcquisitionResult : int
+APIShared.Units.UnitIdentityAcquisitionResult | IdentityRejected = 2
+APIShared.Units.UnitIdentityAcquisitionResult | Marked = 3
+APIShared.Units.UnitIdentityAcquisitionResult | NoVerifiedReceipt = 1
+APIShared.Units.UnitIdentityAcquisitionResult | NotInvoked = 0
 APIShared.Units.UnitIdentityClient | public sealed class APIShared.Units.UnitIdentityClient
 APIShared.Units.UnitIdentityClient | public bool IsCurrentWorldReady { get; }
 APIShared.Units.UnitIdentityClient | public bool TryGet(int unitId, uint globalId, out APIShared.Units.UnitIdentitySnapshot identity)
@@ -4694,6 +4808,7 @@ APIShared.Units.UnitSettledNotification | public int SimulationTick { get; }
 APIShared.Units.UnitSettledNotification | public int TicksObserved { get; }
 APIShared.Units.UnitSettledNotification | public int UnitId { get; }
 APIShared.Units.UnitVariantRegistration | public sealed class APIShared.Units.UnitVariantRegistration
+APIShared.Units.UnitVariantRegistration | public APIShared.Units.UnitIdentityAcquisitionResult MarkAfter(APIShared.Units.UnitIdentityAcquisition acquire, out string reason)
 APIShared.Units.UnitVariantRegistration | public System.Collections.Generic.IReadOnlyList<APIShared.Units.UnitIdentitySnapshot> GetMembers()
 APIShared.Units.UnitVariantRegistration | public bool TryMark(int unitId, uint globalId, out string reason)
 APIShared.Units.UnitVariantRegistration | public bool TryUnmark(int unitId, uint globalId, out string reason)
@@ -5021,3 +5136,19 @@ APIShared.WorldMutations.WorldMutationSource | MoatFill = 4096
 APIShared.WorldMutations.WorldMutationSource | None = 0
 APIShared.WorldMutations.WorldMutationSource | UnitRemoval = 32768
 APIShared.WorldMutations.WorldMutationSource | WallRemoval = 16384
+APIShared.WorldTileInfo | public struct APIShared.WorldTileInfo
+APIShared.WorldTileInfo | public SHCDESE.Interop.Enums.TilePropertyFlag Flags { get; }
+APIShared.WorldTileInfo | public SHCDESE.Interop.eStructs BuildingType { get; }
+APIShared.WorldTileInfo | public bool IsFreeStandingWall { get; }
+APIShared.WorldTileInfo | public bool IsStockpileConnection { get; }
+APIShared.WorldTileInfo | public int BuildingId { get; }
+APIShared.WorldTileInfo | public int OwnerPlayerId { get; }
+APIShared.WorldTileInfo | public int RegisteredBuildingId { get; }
+APIShared.WorldTileInfo | public int TileId { get; }
+APIShared.WorldWallCorner | public struct APIShared.WorldWallCorner
+APIShared.WorldWallCorner | public APIShared.WorldWallCornerTile First { get; }
+APIShared.WorldWallCorner | public APIShared.WorldWallCornerTile Second { get; }
+APIShared.WorldWallCornerTile | public struct APIShared.WorldWallCornerTile
+APIShared.WorldWallCornerTile | public int OwnerPlayerId { get; }
+APIShared.WorldWallCornerTile | public int X { get; }
+APIShared.WorldWallCornerTile | public int Y { get; }

@@ -48,7 +48,10 @@ See [saved-good retirement](NATIVE_STORAGE.md#retire-one-saved-good) and
 The elected owner of a retired Armory good can coordinate private rack stock and
 framework capacity through [private Armory world tokens](NATIVE_STORAGE.md#share-capacity-for-private-armory-stock).
 Enrollment is process-lived and needs the exact protected participant before
-the first world.
+the first world. An exact loaded-map token can use `TryBindAndPublishLoadedMap`
+at managed readiness, after imports finish and before the first storage read.
+`TryObserveLoadedMapImportCompletion` can reserve admission for matching foreign
+imports and queue their completion for that exact token.
 
 `NativeStorageClient.TryPrepareImport` and `TryCommitImport` support bounded typed
 cold migration of an enrolled owner's physical allocations and final cargo. A
@@ -200,7 +203,9 @@ See [Safe managed IL patches](THIRD_PARTY_GUIDE.md#safe-managed-il-patches).
 | Entry point | Contract |
 | --- | --- |
 | `ModApiClient.Automation.Start` | Explicit Unity-thread test run, one active run per process, frame-driven steps and monotonic timeouts |
+| `AutomationClient.StartManual`, `AutomationRun.AdvanceFrame` | Existing Unity Update drivers can advance the shared run once per frame, with pending mission PlayState observation before the test step |
 | `AutomationRun.LoadSave`, `StartSkirmish` | Local game transitions with a matching managed mission receipt |
+| `StartSkirmish(SkirmishStartOptions)` | Local player or spectator setup with a map, teams, authored start positions, built-in or custom lords, AIV/AIC selection and starting rules including Extreme Troops |
 | `StartSkirmish(map, opponents, peaceTimeMinutes, beforeLaunch)` | One synchronous Unity preparation after lobby setup, followed by live room/map revalidation before ordinary Play; existing overload remains unchanged |
 | `StartSkirmish(map, opponents, peaceTimeMinutes, beforeLaunch, spectator)` | Optional Vanilla spectator mode chosen in the lobby before map and opponents; same room with no human row through launch, and a spectator PlayState after start; `false` equals the four-argument overload |
 | `WaitForPlayState`, `WaitForTicks`, `SetPause`, `ZoomStep` | Separate current-mission readiness, native time, pause state and applied zoom checks |
@@ -354,6 +359,8 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 |---|---|---|
 | `TryGetMissionLifecycle` | Managed initialization checkpoints, completed mission start/end and current context, including orderly Unity quit; startup member check ([guide](MISSION_LIFECYCLE.md)) | Register on Unity thread; publisher-thread notifications; no guaranteed observer sort; late start replay only; process lifetime |
 | `ModApiClient.TryGetNativeWorldReads` | Coherent managed-ready metadata for the current native world; [read workflow and limits](MISSION_LIFECYCLE.md#acquire-protected-native-world-reads) | Caller holds the validated actual engine monitor; known-mode immutable value; retained world reads return fresh metadata; point-in-time observation grants no mutation or pointer lifetime authority |
+| `NativeWorldReadClient` | [Tile, nearby building and wall-corner queries](MISSION_LIFECYCLE.md) | Caller holds the verified engine monitor; returns copied facts under the applicable world and game-build contract |
+| `APIShared.GroundOwnerMap` | Optional prepared nearest-building owner lookup for many game tiles | Main-thread acquisition and disposable demand per radius; any-thread table reads; mission-scoped results; [contract](MISSION_LIFECYCLE.md#prepared-ground-owner-lookup) |
 | `ModApiClient.TryGetMissionPlayStateReadiness` | First fresh PlayState after managed mission Start, without a loading/pause timeout; see [guide](THIRD_PARTY_GUIDE.md#current-mission-playstate-readiness) | Unity callbacks and ready replay; immutable session receipt; end/replacement invalidates Current; no HUD/identity/authority guarantee |
 | `ModApiClient.TryGetCoopAiStartImport` | Single owner of Vanilla's Coop Trail default-castle upload: imports provider plans (standard/community/historical castles or explicit candidates, optional custom AIC) per AI slot; startup member check ([guide](THIRD_PARTY_GUIDE.md#coop-trail-ai-start-import)) | Register on Unity thread; providers run once per Coop start attempt inside the native multiplayer initialization; contradicting plans abort the attempt; Vanilla unchanged without plans; process lifetime. The same object implements `ICoopAiStartPreviewCapability` for start-button checks; plans may confirm fewer candidates than they list (`ConfirmedCandidateCount`) |
 | `MissionRestart.Run(ownerGuid, action)` | Explicit same-mission restart encompassing preparation and loading; links replacement sessions for settings ownership | Unity thread, ready non-editor source; nested calls share one attempt; no persistence or settings transport |
@@ -373,13 +380,14 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 | `APIShared.ModSettings` | Settings base class, registration, presets, sources and search | Unity-thread UI/registration; host/per-player publication waits for the appropriate lobby/transport identity; personal persistence remains isolated ([guide](MOD_SETTINGS.md#presets-without-serpsmodshost)) |
 | `APIShared.Commands.GameActionEvents` | Managed command Pre, opt-in final validation, Accepted and Post | Startup-thread registration; actual caller thread; order/owner/ID sorting; process lifetime |
 | `APIShared.Presentation.AllyPanelButtonEvents` | Shared ally-panel button interception; first claim wins and later Pre can veto | Startup-thread registration; actual caller thread; [contract](ALLY_GOODS_PANEL.md#coordinating-button-actions) |
-| `APIShared.Presentation.PresentationEvents` | Named HUD Pre/Post; parameter changes, veto and deferred replacement actions | Startup-thread registration; actual presentation caller thread; owner-private State; process lifetime |
+| `APIShared.Presentation.PresentationEvents` | Named HUD interception and Post-only building panel setup with optional logical activation | Startup-thread registration, actual presentation caller thread, owner-private State and process lifetime |
+| `APIShared.Presentation.MarketSelections` | Exclusive virtual selection for a custom good over the native Market panel; scoped tagged trade commands | Unity-thread registration and dispatch; fresh world/HUD/player/slot/GlobalId validation; [guide](THIRD_PARTY_GUIDE.md#custom-goods-in-the-native-market-panel) |
 | `ModApiClient.Ui` | Owner-bound deferred Unity posts and coalesced before-render refresh demand | Managed initialization; pause-capable, thread-safe request/delay/cancel/continuous handles; [contract](THIRD_PARTY_GUIDE.md#deferred-unity-work-and-refresh-demand) |
 | `APIShared.Presentation.VisibleMapRenderEvents` | Ordered native render preparation and reverse cleanup, original exactly once, native dormant guard | Register after native library initialization; caller thread; [contract](THIRD_PARTY_GUIDE.md#shared-render-and-pause-menu-presentation) |
 | `APIShared.Presentation.IngameMenuActions` | Named two-slot ESC rows, inline custom controls (`TryRegisterContent`), explicit takeovers, original-button overrides (`TryOverrideVanillaAction`) and conditional hiding on both pages (`TryRegisterVanillaSuppression`), cached occupancy, optional tooltips and a scrollable additional-actions page | Unity-thread registration/query/providers/commands; event-driven invalidation, permanent registrations; [contract](THIRD_PARTY_GUIDE.md#esc-menu-rows-and-additional-actions) |
 | `APIShared.Presentation.MissionOverEvents` | End-screen buttons, managed end state and game-over OST; ordered Pre/Accepted/Post with guarded at-most-once deferral | Caller thread; permanent hooks installed on demand; [contract](THIRD_PARTY_GUIDE.md#end-screen-presentation) |
 | `APIShared.Presentation.PaintEvents` | After-paint callbacks for body sprites, tile images, chevrons, tile colours and map draw-list layers; ordered claims to replace a result | Startup registration; painting thread (Unity); order/owner/ID; optional sprite-file filter; first registration hooks that site; no replay; process lifetime |
-| `APIShared.Presentation.LordGraphicVariants` | Per-lord replacement building, wall, ground, animation and unit graphics from sprite packages, drawn through the shared paint sites | Unity main-thread registration; package folders or code-built packages; selection by custom lord, AI lord, graphics type, culture, all AI; per-package owner resolver, radius and priority; confirmed Extender overrides only with package opt-in; claim first; logical switch-off per owner (`TrySetActive`); local presentation; process lifetime; [guide](LORD_GRAPHIC_VARIANTS.md) |
+| `APIShared.Presentation.LordGraphicVariants` | Per-lord replacement building, wall, ground, animation and unit graphics from sprite packages, drawn through the shared paint sites | Unity main-thread registration; package folders or code-built packages; selection by custom lord, AI lord, graphics type, culture, all AI; package priority and optional prepared background owner lookup (`resolveOwner` or `ownerRadius`); reported equivalent atlas repacks; confirmed Extender overrides only with package opt-in; claim first; logical switch-off per owner (`TrySetActive`); local presentation; process lifetime; [guide](LORD_GRAPHIC_VARIANTS.md) |
 | `APIShared.Recruitment.RecruitmentRequestPolicy` | Pure recruitment ceilings and pending-reservation arithmetic | No hook or native affordability guarantee; consumers own reconciliation |
 | `APIShared.Recruitment.RecruitmentMaterialUi` | Shared European weapon-stock HUD bypass predicates | Validated 26-site IL contract; OR combination; process lifetime |
 | `APIShared.Recruitment.RecruitmentAvailability` | One shared pass that disables Vanilla recruit buttons by side-effect-free predicates, with one context per GUI check | Startup-thread registration; GUI-check Post on its Unity caller thread, only in Vanilla recruitment panel modes; already disabled buttons stay untouched; OR combination; process lifetime |
@@ -507,7 +515,7 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Coarse reachability | [PathReachability](../src/Pathfinding/Reachability/PathReachability.cs) | Query through Script Extender path components, no hook ([section](#reachability-and-line-of-sight)) | [Guide](PATHFINDING_RULES.md#asking-whether-a-place-is-reachable) |
 | Path-component refresh | [PathComponentRefresh](../src/Pathfinding/Reachability/PathComponentRefresh.cs) | Synchronous native refresh in an active world under the engine monitor (0.61.0) | [Guide](THIRD_PARTY_GUIDE.md#refreshing-path-components) |
 | Tile-refresh notification | [TileRefreshBroker](../src/Pathfinding/Reachability/TileRefreshBroker.cs) | Ordered Post observations of Vanilla's tile-refresh helper through one process-owned hook | [Guide](PATHFINDING_RULES.md#observing-the-native-tile-refresh) |
-| Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms, with an audited boolean dispatcher scope | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
+| Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms and final observers, with an audited boolean dispatcher scope | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
 | Line of sight | [Contracts](../src/Sight/LineOfSightContracts.cs), [LineOfSight](../src/Sight/LineOfSight.cs), [sight-blocking buildings](../src/Sight/SightBlockingBuildings.cs) | [Native calls](../src/Sight/LineOfSightNative.cs), [height dispatch owner](../src/Sight/SightBlockingBuildingsNative.cs) | [Guide](LINE_OF_SIGHT.md) |
 | Building panel sections | [Contracts](../src/Presentation/BuildingPanel/BuildingPanelContracts.cs), [registration](../src/Presentation/BuildingPanel/BuildingPanelSections.cs), [recruitment areas](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreaContracts.cs) | [Registry and detection](../src/Presentation/BuildingPanel/BuildingPanelSectionRegistry.cs), [replacement rules](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreas.cs) | [Guide](BUILDING_PANELS.md) |
 | Building actions and panel presenters | [Contracts](../src/Buildings/Actions/BuildingActionContracts.cs), [BuildingActions](../src/Buildings/Actions/BuildingActions.cs), [presenters](../src/Presentation/BuildingPanel/BuildingPanelSections.cs) | [Action registry](../src/Buildings/Actions/BuildingActionRegistry.cs) | [Guide](BUILDING_PANELS.md#presenters-and-building-actions), since 0.73.0 |
@@ -990,8 +998,8 @@ draws replacement building, wall, ground, animation and unit sprites per lord th
 graphics group) or code-built `LordVariantPackage` objects on the Unity main thread. Each package
 selects players by custom lord, AI lord, graphics type, culture or all AI. The first
 eligible frame wins by selector stage, then package priority, owner GUID and package name.
-For tiles without a building, each package uses a nearest-owner lookup (radius 3 by default for
-packages with non-unit art, configurable 0 to 10) or provides a custom resolver. Team-colour
+World queries resolve tile ownership and can find nearby buildings on demand. A code
+package can look up a prepared owner for an unoccupied background tile or select by tile facts. Team-colour
 files, including many building animations, need a team-colour mask. Confirmed Script Extender overrides can be replaced only by opted-in packages.
 The service respects existing paint claims and leaves simulation state untouched.
 See [Lord graphic variants](LORD_GRAPHIC_VARIANTS.md) for the package format and
@@ -1027,6 +1035,8 @@ carriers and marks exact slot/UInt32 GlobalId instances, including native-confir
 pending peasants. Live simulation reads, immutable presentation/member snapshots,
 world retirement and one versioned simulation save record are shared. See
 [identity ownership, authority and persistence](UNIT_IDENTITIES.md).
+`UnitVariantRegistration.MarkAfter` checks save capacity before running a
+[consumer-owned acquisition](UNIT_IDENTITIES.md#check-identity-capacity-before-a-purchase).
 
 ## Native gold and virtual goods
 
@@ -1065,6 +1075,10 @@ declared `SimulationRelevant` are compared across players before a multiplayer s
 `VersionedSaveWriter.UseVersion` selects a compatible envelope version and reader floor
 for one capture. Usage, the record-version migration policy, the comparison boundary, limits and
 implementation are in [Save data](SAVE_DATA.md).
+`VersionedSaveData.GetAtomicWriteBinding(PreCaptureSaveRoute, out reason)` inspects one
+route without starting a save. It distinguishes an owned framework binding from a
+conditional optional SE provider; see [required atomic records](SAVE_DATA.md#required-atomic-simulation-records)
+for the binding-only contract and unchanged failure behavior.
 The readonly `VersionedSaveLoad.MissionSessionId` associates synchronous archive
 callbacks with queued lifecycle notifications; see the [association contract](SAVE_DATA.md#associating-archive-callbacks-with-a-mission-attempt).
 The registry's internal [tracked-origin and enrolled-capture protocol](SAVE_DATA.md#tracked-origins-and-enrolled-captures)
@@ -1123,7 +1137,8 @@ using `TryReplaceClip`. See [clip contracts](AUDIO.md#preloaded-custom-clips).
 The development unit-voice API is separate from SFX: `UnitVoiceEvents` publishes
 Unity Pre/Post for attributed troop/civilian speech, recruitment and special
 actions. `UnitVoiceCatalog`, `UnitVoiceSelection` and `UnitVoiceResources` provide
-discovery, source/player/situation filters and prepared private mod/map voices.
+discovery, source/player/situation filters and prepared private mod/map voices,
+including process-scoped owned-memory PCM16 preparation without a resource index.
 Rules compose request gain or suppress presentation. Emission identity and
 playback-time locale/mission evidence remain distinct; no live unit ID is invented.
 See [unit-voice contracts and limits](AUDIO.md#unit-voices) and the
@@ -1339,6 +1354,9 @@ the workshop save and uses the existing delivery transaction. See
 `TryGetWorkerBatch` provides an immutable protected observation of an existing
 additional-recipe worker's latched option, phase and exact worker/home identities;
 see [workflow and lifetime limits](WEAPON_PRODUCTION.md#observe-a-workers-latched-batch).
+`TryVerifyUnclaimedArmourerCarrier` certifies that a carrying actor in an admitted
+offline/editor world has no eligible Armourer recipe or existing framework row.
+See [external Armourer custody](WEAPON_PRODUCTION.md#verify-external-armourer-custody).
 
 ## Huntable prey
 
@@ -1399,6 +1417,8 @@ so that presenters and other mods can run them for the owner (see
 type, coexisting with other owners' variants by a fixed precedence; `TryGetRecruitmentAreaStatus`
 explains the effective owner for settings presentation (see
 [recruitment-area replacements](BUILDING_PANELS.md#recruitment-area-replacements)).
+`PresentationOperation.BuildingPanelSetup` lets an existing panel owner observe the exact
+ViewModel immediately after Vanilla configures it. See [observing native panel setup](BUILDING_PANELS.md#observing-native-panel-setup).
 
 `APIShared.Buildings.BuildingStates` stores 1 to 12 small values per building identity (ID and
 GlobalId). Owners change values through one tick-synchronous authenticated Chore validated on every

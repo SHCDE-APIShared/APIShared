@@ -61,8 +61,8 @@ lock (reads.SyncRoot)
 Log($"World {observed.WorldId}, mission {observed.Mission.SessionId}, mode {observed.Mode.Kind}");
 ```
 
-Every read requires the calling thread to hold the exact `SyncRoot`. Reads do not
-acquire a lock, dispatch, call consumers or look up units/native game state. They
+Every read requires the calling thread to hold the exact `SyncRoot`. Metadata reads do not
+acquire a lock, dispatch or call consumers. They
 compare the existing owner's volatile native-load receipt with its exact
 managed-ready context and recheck both publications before returning.
 
@@ -99,6 +99,35 @@ process-local numbers; they are not persistence, wire or cross-process tokens,
 and numeric equality cannot replace the opaque check. Historical snapshots remain
 immutable and may be retained as values.
 
+## Read tiles, nearby buildings and wall corners
+
+`TryReadTile` copies the flags, building registration, resolved building type
+and owner for one playable tile. A live stockpile sector can be resolved from
+a connector even when the ordinary building grid is empty. The raw grid entry
+and resolved ID are separate fields. A tower or gatehouse carrying the wall flag
+retains its building association. A free-standing wall supplies the player ID
+stored on the tile. Owner zero means neutral or unavailable.
+
+`TryFindBuildingsNearTile` resolves distinct live building records within a square
+radius, measured in tiles. The distance is the minimum over occupied tiles of
+the larger absolute X or Y offset. A multi-tile building counts once; a stockpile
+sector counts as its own native record. Results sort by distance then record ID.
+Radius zero checks the query tile. A successful empty result contains no matches;
+failure leaves the result null.
+
+`TryReadWallCorner` reports the two game-map tiles contributing to a verified
+corner filler on the audited native build. Each wall has its own owner value.
+Mixed ownership and unavailable owners remain visible to the caller. A false
+result leaves the output at its default value.
+
+
+These calls run on demand with the same caller-held monitor. They use the
+Script Extender's checked map access, keep native pointers inside the calls,
+and recheck the same opaque world before publishing values. Nearby lookup
+scans a map-clamped area synchronously, so use a radius appropriate to the
+work rather than calling it from a frequent callback. Each caller chooses
+how to use the returned facts.
+
 ## Limits and native ownership
 
 A successful read is point-in-time evidence. It grants no mutation authority,
@@ -113,14 +142,51 @@ for global unit-stat tables. It does not restore consumer-written defaults or
 coordinate overlapping native table changes. Those need separately qualified
 ownership and native boundaries; queued lifecycle callbacks cannot supply them.
 
+## Prepared ground owner lookup
+
+Use `APIShared.GroundOwnerMap` when you need the nearest building owner for many game
+tiles, such as a landscape overlay around castles. Acquire once on the Unity main
+thread after APIShared is ready. Keep the handle while the feature is active and
+dispose it when disabling the feature or tearing down the consumer.
+
+```csharp
+if (!APIShared.GroundOwnerMap.TryAcquire(4, out var map, out var reason))
+{
+    Log(reason);
+    return;
+}
+
+// Keep map in the active feature and call this lookup whenever needed.
+int owner = map.OwnerAt(gameX, gameY);
+// When the feature is disabled, call map.Dispose().
+```
+
+The radius is 1 to 10 tiles. Distance is the larger of the two axis offsets to the
+nearest resolved tile of a live, owned building. Stockpile sectors count, including
+their verified connection tiles. Neutral buildings and free-standing walls do not
+supply an owner. Ownership is the building record's owner, consistent with the
+tile query. Temporary control of a captured gatehouse leaves that record's owner
+intact. Two different owners tied at the closest distance, unavailable
+results, nonplayable tiles and tiles outside the requested radius give 0. Owners are one-based.
+
+`OwnerAt` uses only the last published table and is callable on any thread.
+`IsReady` describes this handle's current table, and `Version` changes when it
+receives or loses one. Work occurs in bounded frame slices while a mission has
+active requests. It resumes after building changes and coalesces changes during a
+scan. All radii share one calculation. An existing table stays readable during
+an ordinary refresh. Mission boundaries clear it while the new world is prepared.
+Acquisition failure returns a diagnostic. Disposing releases demand and clears the
+handle.
+
 ## Implementation and verification
 
 The existing mission lifecycle remains the sole native-world publisher and hook
 owner. Successful native loads create a private world identity; existing
 load/unload and mission retirement paths invalidate it. The reader adds no work
 to those publishers and changes no existing notification timing. Acquisition
-resolves the actual engine monitor once, and prepared readers use only immutable
-metadata and reference checks. Successful reads allocate no managed objects.
+resolves the actual engine monitor once. `TryReadCurrent` uses immutable metadata
+and reference checks without managed allocations. Nearby building queries read
+native tile data and allocate a result collection.
 
 The focused tests execute the production reader and lifecycle state for nested
 and failed loads, reloads, queued replacement/replay, incoherent metadata and

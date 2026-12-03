@@ -121,6 +121,11 @@ reads retain their existing behavior. Genuine reconciliation failures after the
 prepared change is released still block the affected world. Native recruitment
 holds require separate verification at the callback and payment boundary.
 
+Single-store exchanges and batches both recheck the exact live storage identity and
+native occupancy before publishing a new exchange. After that read, the service
+rechecks the prepared state, native world, mutation authority and any wallet cell
+before publishing. Retained receipts still resolve without reading the store again.
+
 Sequences share the owner's existing storage stream, including automatic loss
 maintenance. Read `TryGetLastSequence` at execution and use the next positive
 sequence while retaining the protected boundary; the read reserves nothing.
@@ -614,13 +619,33 @@ Choose the token preparation that matches the exact origin.
 Call `TryPublish` in the completed, managed-ready world while holding the
 actual engine monitor. The mapped and created paths require shared storage to
 be bound, which an ordinary storage observation can establish once pending
-imports are finished. If a loaded map must first admit another owner's exact
+imports are finished. For a loaded map, `TryBindAndPublishLoadedMap` can establish
+that binding from the exact completed archive when an earlier storage observation
+has yet to run. A binding that succeeds remains in effect if the subsequent
+private selection refuses. If a loaded map must first admit another owner's exact
 pending legacy import, call the same map token's `TryPublishCapacityOnly`, let
 those owners commit, and then select the detached state with `TryPublish`.
 Early capacity leaves private state unavailable and preserves the pending-import
 barrier. Only that completed map delivery is eligible. A saved game with an
 absent consumer record requires a separate migration, and an existing stocked
 archive must follow the protected retirement workflow.
+
+Use `TryObserveLoadedMapImportCompletion` from the elected participant's exact
+`Loaded` callback with the same token prepared for that map. The returned
+observation is null when there are no pending imports. Continue with normal
+managed-ready selection in that case. When other owners have pending imports,
+the observation reserves capacity-only admission at the first matching import,
+independent of the owners' managed-ready callback order. Continue to keep private
+stock passive until typed selection succeeds.
+
+After the final committed import, the Unity dispatcher invokes the callback once
+under the engine monitor, after the importer can assign its own actor state and
+leave the monitor. Registry and import locks are released before the callback.
+Match the delivered token against the consumer's current token, then call
+`TryBindAndPublishLoadedMap`. Replaced generations, disposed observations and
+stale receipt or world checks drop the notification. A dispatch failure leaves
+already applied imports intact and the detached stock passive. Receipt replay
+never schedules a second callback.
 
 Keep the selected state immutable on the consumer side. Under the engine
 monitor, `TryReadCurrent` gives the current reference. Prepare a separate
@@ -654,13 +679,21 @@ and prebuilt ledger/physical-state publication. Forced asynchronous thread
 termination, process/native faults and unlocked foreign writes are outside it.
 
 This service refuses its own exchanges throughout the native add-goods wrapper's
-entire Pre/Original/Post chain, including nested calls. That preserves the native
-arrival-admission assumptions. Arbitrary foreign callbacks rewriting quantity,
+entire Pre/Original/Post chain, including nested calls. NativeStorage and
+`ProductionGoodsReceived` share the managed Script Extender wrapper. Storage
+checks the effective arguments after Pre, and production receipts measure the
+result of an admitted Original call. A rejected addition still reaches the
+legacy Script Extender Post with its original event arguments. Arbitrary foreign callbacks rewriting quantity,
 good, identity or native stock can violate producer accounting independently;
 this storage backend does not itself supply a lossless worker queue or rewrite
 Vanilla's failed-admission behavior. Registered custom workshop outputs use the
 [qualified shared producer boundary](WEAPON_PRODUCTION.md#produce-a-registered-custom-good),
-which commits cargo and physical stock together. Other producer integrations still
+which commits cargo and physical stock together. The worker delivery reserves
+logical capacity after the final world, cargo and elected checks. If the shared
+wrapper owner revokes capacity first, delivery retains the entire cargo and
+publishes no stock. A reserved assignment-only commit can finish. Capacity
+revocation closes subsequent worker deliveries in the process.
+Other producer integrations still
 need their own verified completion/arrival policy; the
 [external cargo adapter](#external-production-cargo) supplies bounded quantity and storage
 commits for that integration without inventing the evidence.
@@ -682,6 +715,11 @@ The [pure state/codec](../src/Economy/Storage/NativeStorageState.cs) uses the
 Content library's trusted internal prepared commit. Only prebuilt publication
 follows the native gold store. Native hot paths read an immutable marked-building
 index; empty demand follows the complete original path.
+
+Each publication also records its distinct occupied slots in ascending order.
+Reconciliation reads those slots once each, regardless of the number of empty
+slots or goods per store. The direct building lookup, loss order and canonical
+save format retain their existing contracts.
 
 Batch operations reuse that prepared exchange and publication. A kind-5/version-1
 intent stores a 34-byte versioned SHA-256 fingerprint of the canonical complete
@@ -755,10 +793,29 @@ See [private Armory election and publication](#share-capacity-for-private-armory
 
 Core fixtures execute the production state and codec. After warm-up, 1,000
 unchanged reconciliations with two marked-index reads each allocate zero bytes;
-prepared publication also allocates zero bytes. A separate timing loop on .NET
-10.0.8 took 67.216 ms for 10,000 such reconciliation/read iterations with one
-claimed store. This synthetic result excludes Unity/Mono, native callbacks and
-consumer work; it establishes no game frame-rate improvement.
+prepared publication also allocates zero bytes. Paired Release measurements on
+.NET 10.0.8 used the same managed probes and measured allocation separately from
+elapsed time.
+
+| Occupied stores | Median reconciliation before | Median with occupied-slot list | Extra bytes per exchange preparation and publication |
+| ---: | ---: | ---: | ---: |
+| 1 | 3.74 µs | 0.007 µs | 48 |
+| 64 | 4.61 µs | 0.278 µs | 296 |
+| 3,999 | 21.96 µs | 17.84 µs | 16,040 |
+
+Warm reconciliation allocated zero bytes in all six samples. The extra storage
+is built during preparation. Preparation and publication timing varied between
+samples. The fixture excludes Unity/Mono, native probes and other game work.
+
+A single exchange uses the existing lookup position to preserve canonical row
+order during preparation. In a separate order-balanced Release replay on
+.NET 10.0.8, with one allocation row per occupied store, median preparation
+plus publication at 1,024 rows fell from 120.50 µs to 59.61 µs for an edit
+and from 128.44 µs to 57.13 µs for alternating insertion and removal. Both
+paths allocated 64 fewer bytes per operation. The 64-row timing favored the
+change in the replay and varied in the initial pair of runs. One-row timing
+changed direction between launch orders. The exchange fixture excluded the
+native wallet, native building queries and the game engine.
 
 Installed-reference tests call the production SDK-layout and pristine native-byte
 validators and exercise the actual SE wrapper transformation. Two Windows x64
