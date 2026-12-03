@@ -176,10 +176,10 @@ namespace APIShared.Economy
                     if (!batch.CargoOwner.IsKnown) continue;
                     if (batch.Phase != BatchPhase.Cargo || !IsCargoWorldCurrent())
                         throw new InvalidDataException("Issued workshop cargo is not in its admitted carrying world.");
-                    ValidateIssuedCargoActor(pair.Key, batch.UnitGlobalId, batch.BuildingId, batch.BuildingGlobalId,
-                        batch.Option, batch.CargoOwner);
+                    var owner = CaptureIssuedCargoActor(pair.Key, batch.UnitGlobalId, batch.BuildingId,
+                        batch.BuildingGlobalId, batch.Option, batch.CargoOwner);
                     if (issuedCargo == null) issuedCargo = new List<KeyValuePair<int, WeaponProductionCargoOwner>>();
-                    issuedCargo.Add(new KeyValuePair<int, WeaponProductionCargoOwner>(pair.Key, batch.CargoOwner));
+                    issuedCargo.Add(new KeyValuePair<int, WeaponProductionCargoOwner>(pair.Key, owner));
                 }
             if (issuedCargo != null) frozenRecordVersion = frozenSaveVersion = CargoReaderVersion;
             using (var stream = new MemoryStream())
@@ -312,24 +312,41 @@ namespace APIShared.Economy
         private static void ValidateIssuedCargoActor(int unitId, uint unitGid, int homeId, uint homeGid,
             WeaponProductionOption option, WeaponProductionCargoOwner owner)
         {
+            GameUnit* unit = ReadPositiveIssuedCarrier(unitId, unitGid, option);
+            if (!owner.IsQuarantined && !HasIssuedCargoAuthority(unit, homeId, homeGid, option, owner))
+                throw new InvalidDataException("The original workshop or issued cargo owner does not match the saved carrier.");
+        }
+
+        private static WeaponProductionCargoOwner CaptureIssuedCargoActor(int unitId, uint unitGid,
+            int homeId, uint homeGid, WeaponProductionOption option, WeaponProductionCargoOwner owner)
+        {
+            GameUnit* unit = ReadPositiveIssuedCarrier(unitId, unitGid, option);
+            return owner.IsQuarantined || HasIssuedCargoAuthority(unit, homeId, homeGid, option, owner)
+                ? owner : owner.Quarantine();
+        }
+
+        private static GameUnit* ReadPositiveIssuedCarrier(int unitId, uint unitGid, WeaponProductionOption option)
+        {
             if (option?.Definition.DeliverAfterWorkshopRemoval != true ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) || unit->r_GlobalId != unitGid ||
                 !MatchesWorkerRole(option.BuildingType, unit->r_UnitChimp) ||
                 (!UnitAccess.IsReallyAlive(unit) && !(unit->r_AliveState == AliveState.Paused && unit->r_IsKilledByProjectile == 0)) ||
-                unit->r_ControllableForPlayerId != owner.PlayerId ||
-                *(short*)((byte*)unit + NativeStorageDeliveryEngine.CargoOffset) <= 0 ||
-                !BuildingAccess.TryGetById(homeId, out GameBuilding* home, out _))
+                *(short*)((byte*)unit + NativeStorageDeliveryEngine.CargoOffset) <= 0)
                 throw new InvalidDataException("Issued workshop cargo does not match its saved carrier.");
+            return unit;
+        }
+
+        private static bool HasIssuedCargoAuthority(GameUnit* unit, int homeId, uint homeGid,
+            WeaponProductionOption option, WeaponProductionCargoOwner owner)
+        {
+            if (unit->r_ControllableForPlayerId != owner.PlayerId ||
+                !BuildingAccess.TryGetById(homeId, out GameBuilding* home, out _)) return false;
             if (owner.HomeRemoved)
-            {
-                if (home->r_GlobalId == homeGid || !owner.MatchesDetachedCarrier(unit->r_ControllableForPlayerId,
-                    unit->r_LinkedProductionBuildingId, unit->r_LinkedProductionBuildingGlobalId, homeId, homeGid))
-                    throw new InvalidDataException("The carrier has a different home or its original home still exists.");
-            }
-            else if (home->r_GlobalId != homeGid || home->r_PlayerIdOwner != owner.PlayerId ||
-                home->r_BuildingType != option.BuildingType || unit->r_LinkedProductionBuildingId != homeId ||
-                unit->r_LinkedProductionBuildingGlobalId != homeGid)
-                throw new InvalidDataException("The original workshop loss or owner change has no qualified receipt.");
+                return home->r_GlobalId != homeGid && owner.MatchesDetachedCarrier(unit->r_ControllableForPlayerId,
+                    unit->r_LinkedProductionBuildingId, unit->r_LinkedProductionBuildingGlobalId, homeId, homeGid);
+            return home->r_GlobalId == homeGid && home->r_PlayerIdOwner == owner.PlayerId &&
+                home->r_BuildingType == option.BuildingType && unit->r_LinkedProductionBuildingId == homeId &&
+                unit->r_LinkedProductionBuildingGlobalId == homeGid;
         }
 
         private static void ValidateSaveRows(ReadOnlySpan<byte> bytes, int stride, int maxId)

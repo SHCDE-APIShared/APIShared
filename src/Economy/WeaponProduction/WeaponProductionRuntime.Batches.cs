@@ -21,7 +21,8 @@ namespace APIShared.Economy
         internal static bool TryGetOrLatch(int id, uint gid, int unitId, uint unitGid, out WeaponProductionOption option)
         {
             option = null;
-            if (!HasHudDemand || unitId <= 0 || unitId > MaxUnitId || unitGid == 0 || !TryBuilding(id, gid, out var building)) return false;
+            if (!HasHudDemand || unitId <= 0 || unitId > MaxUnitId || unitGid == 0 ||
+                HasUnresolvedIssuedCargo(unitId, unitGid) || !TryBuilding(id, gid, out var building)) return false;
             var state = FindState(id, gid, building->r_BuildingType);
             if (state == null) return false;
             var existing = FindBatch(id, gid, unitId, unitGid);
@@ -54,7 +55,8 @@ namespace APIShared.Economy
         internal static bool TryAdoptFinishedBatch(int id, uint gid, int unitId, uint unitGid, out WeaponProductionOption option)
         {
             option = null;
-            if (unitId <= 0 || unitId > MaxUnitId || unitGid == 0 || !TryBuilding(id, gid, out var building)) return false;
+            if (unitId <= 0 || unitId > MaxUnitId || unitGid == 0 || HasUnresolvedIssuedCargo(unitId, unitGid) ||
+                !TryBuilding(id, gid, out var building)) return false;
             var state = FindState(id, gid, building->r_BuildingType);
             if (state?.Current?.Phase != BatchPhase.LocalProduct) return false;
             var previous = state.Current;

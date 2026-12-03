@@ -131,6 +131,13 @@ the destination are checked again before storage changes. A reassigned home,
 unproven removal or invalid destination leaves the load carried. The original
 live-home route remains the default, including for loads issued before opt-in.
 
+When a save can identify the exact carrying worker but cannot confirm its
+original authority, it retains the issuing player and marks that trip as
+quarantined. The native save still owns the amount. A restored quarantined
+trip refuses delivery and cannot be reassigned to another recipe or player.
+Mutable links alone cannot establish custody after that conflict. Saves with
+an issued cargo record require the matching recipe catalogue and reader 3.
+
 Custom acceptance bypasses native template stock, weapons-produced counters,
 weapon achievements, the native stock cue and the template AddGood event chain.
 Those would describe an item which was not delivered. Native recipes retain their
@@ -233,12 +240,11 @@ goods/cargo ledger or per-batch save sidecar is created by this subset.
 
 Ready/local-product and Carrying adoption are outside this capability. A suppressed
 native local-product buffer needs qualified recovery and per-lot base provenance;
-final cargo cannot be imported as a separate external lot and also treated as native
-custody. Managed stored-output delivery authorization still requires a live home.
-The arrival forwarding guard described above retains/refuses custom custody when
-that authorization is absent; it does not establish arrival reachability, orphan
-hauling, or Ready/Carrying adoption. Those extensions must extend that same owner
-and its checkpoint, not bypass these prerequisites.
+final cargo belongs to its native carrier. The delivery exception described above
+applies to Armorer cargo issued under the enabled recipe, with a confirmed removal
+receipt for its original workshop. The arrival guard preserves custody when
+authorization fails. Ready/Carrying adoption and native arrival reachability
+still need separate qualification through the same owner and checkpoint.
 
 ## Select recipes in a mission
 

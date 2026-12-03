@@ -7,13 +7,14 @@ namespace APIShared.Economy
     // including after partial delivery, save/load, and an authorized retry.
     internal readonly struct WeaponProductionCargoOwner
     {
-        private const byte OwnerMask = 15, RemovedFlag = 16;
+        private const byte OwnerMask = 15, RemovedFlag = 16, QuarantinedFlag = 32;
         private readonly byte value;
 
         private WeaponProductionCargoOwner(byte value) { this.value = value; }
         internal int PlayerId => value & OwnerMask;
         internal bool IsKnown => PlayerId != 0;
         internal bool HomeRemoved => (value & RemovedFlag) != 0;
+        internal bool IsQuarantined => (value & QuarantinedFlag) != 0;
         internal byte Encoded => value;
 
         internal static WeaponProductionCargoOwner Issued(int player) =>
@@ -22,10 +23,14 @@ namespace APIShared.Economy
         internal static bool TryDecode(byte flags, out WeaponProductionCargoOwner owner)
         {
             var candidate = new WeaponProductionCargoOwner(flags);
-            if ((flags & ~(OwnerMask | RemovedFlag)) != 0 || candidate.PlayerId < 1 || candidate.PlayerId > 8)
+            if ((flags & ~(OwnerMask | RemovedFlag | QuarantinedFlag)) != 0 || candidate.PlayerId < 1 || candidate.PlayerId > 8)
             { owner = default; return false; }
             owner = candidate; return true;
         }
+
+        // A refusal receipt retains custody without authorizing an existing or new home.
+        internal WeaponProductionCargoOwner Quarantine() =>
+            IsKnown ? new WeaponProductionCargoOwner((byte)(value | QuarantinedFlag)) : this;
 
         // Called only with a terminal receipt from the world owner and the original
         // immutable batch identity. An invalid/reused lookup never makes this transition.

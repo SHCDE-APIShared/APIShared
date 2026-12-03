@@ -78,6 +78,15 @@ namespace APISharedTests
                 nativeRow[19] = (int)WeaponProductionBatchPhase.Cargo << 1;
                 BinaryPrimitives.WriteUInt16LittleEndian(nativeRow, 7);
                 Assert.ThrowsExactly<InvalidDataException>(() => WeaponProductionCargoCheckpoint.Read(trailer, nativeRow));
+
+                storage.SetLength(0);
+                BinaryPrimitives.WriteUInt16LittleEndian(nativeRow, 6);
+                WeaponProductionCargoCheckpoint.Write(writer,
+                    new[] { new KeyValuePair<int, WeaponProductionCargoOwner>(6, confirmed.Quarantine()) });
+                var reopened = WeaponProductionCargoCheckpoint.Read(storage.ToArray(), nativeRow)[6];
+                Assert.IsTrue(reopened.IsQuarantined);
+                Assert.IsTrue(reopened.HomeRemoved);
+                Assert.AreEqual(owner.PlayerId, reopened.PlayerId);
             }
         }
 

@@ -44,7 +44,18 @@ namespace APIShared.Economy
             var batch = FindBatch(homeId, homeGid, unitId, unitGid);
             if (batch?.Phase != BatchPhase.Cargo || !ReferenceEquals(batch.Option, option)) return false;
             owner = batch.CargoOwner;
-            return true;
+            return !owner.IsQuarantined;
+        }
+
+        // A new workshop latch must not overwrite a live issued row or its native
+        // stored-output guard. Raw zero permits the normal next trip to take over.
+        private static bool HasUnresolvedIssuedCargo(int unitId, uint unitGid)
+        {
+            if (!Volatile.Read(ref active).HasDeliveryAfterWorkshopRemoval || !workers.TryGetValue(unitId, out var batch) ||
+                batch.UnitGlobalId != unitGid || batch.Phase != BatchPhase.Cargo || !batch.CargoOwner.IsKnown)
+                return false;
+            return !UnitAccess.TryGetById(unitId, out var worker, out _) || worker->r_GlobalId != unitGid ||
+                *(short*)((byte*)worker + NativeStorageDeliveryEngine.CargoOffset) != 0;
         }
 
         private static bool TryReadOriginalHome(int homeId, uint homeGid, out bool originalExists)
