@@ -137,6 +137,9 @@ quarantined. The native save still owns the amount. A restored quarantined
 trip refuses delivery and cannot be reassigned to another recipe or player.
 Mutable links alone cannot establish custody after that conflict. Saves with
 an issued cargo record require the matching recipe catalogue and reader 3.
+The native Armorer completion branch can retire an issued trip once it verifies
+the same worker has finished with zero cargo. A save or tick that observes a
+temporary zero before the native output write cannot retire the trip.
 
 Custom acceptance bypasses native template stock, weapons-produced counters,
 weapon achievements, the native stock cue and the template AddGood event chain.

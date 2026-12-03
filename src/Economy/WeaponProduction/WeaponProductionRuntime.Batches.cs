@@ -190,10 +190,12 @@ namespace APIShared.Economy
                 CompleteBatch(id, gid, unitId, unitGid);
         }
 
-        internal static void CompleteBatch(int id, uint gid, int unitId, uint unitGid)
+        internal static void CompleteBatch(int id, uint gid, int unitId, uint unitGid, bool legacyNativeCompletion = false)
         {
             var batch = FindBatch(id, gid, unitId, unitGid);
-            if (batch == null) return;
+            // The linked-home callback uses the ambient unit. Issued cargo
+            // retirement requires the physical Armorer footer or accepted debit.
+            if (batch == null || (legacyNativeCompletion && batch.CargoOwner.IsKnown)) return;
             workers.Remove(unitId);
             WorkerWire(unitId).Clear();
             ((ushort*)WorkerWireKindsAddress)[unitId] = 0;

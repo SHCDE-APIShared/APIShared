@@ -61,6 +61,7 @@ namespace APIShared.Economy
     internal static partial class WeaponProductionNativeDefinition
     {
         internal const int CycleRva = 0xB6240, YieldRva = 0x18D940, AddGoodRva = 0xB6100;
+        internal const int ArmorerCompleteRva = 0x13DB8C;
         internal const int MaxBuildingId = 3999, MaxUnitId = 9999;
         internal const int BuildingStride = 0x32C;
         internal const int LinkedBuildingOffset = 0x990;
@@ -94,7 +95,7 @@ namespace APIShared.Economy
                 S(WeaponProductionNativeOperation.RecoverLocalProduct, 0x13D71A, "41B918000000E8DB89F7FF486305982B7F00", "4533C0"),
                 S(WeaponProductionNativeOperation.Yield, 0x13D77D, "664289AC2B20090000E8B5010500", "664289842BE0090000"),
                 S(WeaponProductionNativeOperation.Deposit, 0x13DA07, "468B8429F8060000488BCBE8E986F7FF", "486305A6287F00"),
-                S(WeaponProductionNativeOperation.Complete, 0x13DB8C, "664339AC2EE00900000F8FEA040000", "8BD6")),
+                S(WeaponProductionNativeOperation.Complete, ArmorerCompleteRva, "664339AC2EE00900000F8FEA040000", "8BD6")),
             new WeaponProductionNativeRole(eStructs.STRUCT_TANNERS_WORKSHOP, eChimps.CHIMP_TYPE_TANNER, 0x13E0B0,
                 S(WeaponProductionNativeOperation.LatchAfterCall, 0x13ECD6, "420FBF942190090000488BCEE85975F7FF", "486305D6157F00"),
                 S(WeaponProductionNativeOperation.Manufacturing, 0x13EB8C, "420FBF942390090000488BCE458BC5E8A076F7FF", "85C0"),

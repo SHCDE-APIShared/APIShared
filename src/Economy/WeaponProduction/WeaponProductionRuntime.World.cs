@@ -91,7 +91,7 @@ namespace APIShared.Economy
             { reason = "This mission mode does not allow the saved weapon-workshop recipes."; return false; }
             var catalog = allowed ? frozen : WeaponProductionCatalog.Empty;
             Volatile.Write(ref active, catalog);
-            WeaponProductionNativeRuntime.SetDemand(catalog.HasOptions);
+            WeaponProductionNativeRuntime.SetDemand(catalog.HasOptions, catalog.HasDeliveryAfterWorkshopRemoval);
             return true;
         }
 

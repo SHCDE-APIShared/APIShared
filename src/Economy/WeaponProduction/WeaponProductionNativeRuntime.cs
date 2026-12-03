@@ -38,6 +38,9 @@ namespace APIShared.Economy
         private delegate void Observation();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void ResultObservation(int result);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void EmptyCargoObservation(int unitId, uint unitGid);
+        private static readonly EmptyCargoObservation ArmorerEmptyCargo = ObserveEmptyIssuedArmorer;
 
         internal static bool TryInitialize(CrusaderLibraryLoadContext context, string hash, ManualLogSource log, out string reason)
         {
@@ -113,9 +116,9 @@ namespace APIShared.Economy
             return "Unsupported weapon workshop type.";
         }
 
-        internal static void SetDemand(bool demand)
+        internal static void SetDemand(bool demand, bool issuedArmorerRetirement = false)
         {
-            foreach (Adapter adapter in Adapters) adapter?.SetDemand(demand);
+            foreach (Adapter adapter in Adapters) adapter?.SetDemand(demand, issuedArmorerRetirement);
             SetStoredDeliveryDemand(demand && WeaponProductionRuntime.HasStoredOutputDemand);
             foreach (Adapter adapter in IngredientAdapters)
                 if (adapter != null)
@@ -183,6 +186,12 @@ namespace APIShared.Economy
                 building->r_GlobalId == worker->r_LinkedProductionBuildingGlobalId;
         }
 
+        private static void ObserveEmptyIssuedArmorer(int unitId, uint unitGid)
+        {
+            try { WeaponProductionRuntime.RetireEmptyIssuedArmorer(unitId, unitGid); }
+            catch (Exception error) { Report(error); }
+        }
+
         private static void Report(Exception error)
         {
             // A runtime exception is a simulation fault. Never let it unwind through the
@@ -205,6 +214,7 @@ namespace APIShared.Economy
             private readonly HookHandle<X64InlineHook>[] handles;
             private readonly Delegate[] callbacks;
             private readonly NativeInlineStubGroup group;
+            private readonly ulong armorerEmptyCallback;
             private IntPtr enabled;
 
             internal Adapter(WeaponProductionNativeRole role, WeaponProductionNativeSite[] sites, bool ingredient)
@@ -215,15 +225,24 @@ namespace APIShared.Economy
                 handles = new HookHandle<X64InlineHook>[sites.Length];
                 callbacks = new Delegate[handles.Length];
                 group = new NativeInlineStubGroup(claim, publication);
+                if (!ingredient && role.Building == eStructs.STRUCT_ARMOURERS_WORKSHOP)
+                    armorerEmptyCallback = Address(Marshal.GetFunctionPointerForDelegate(ArmorerEmptyCargo));
             }
 
             internal bool Ready => publication.IsReady;
             internal eStructs Building => role.Building;
 
-            internal void SetDemand(bool demand)
+            internal void SetDemand(bool demand, bool issuedArmorerRetirement = false)
             {
-                if (Ready) Volatile.Write(ref *(int*)enabled, demand ? 1 : 0);
+                if (!Ready) return;
+                int value = demand ? 1 : 0;
+                if (demand && issuedArmorerRetirement && armorerEmptyCallback != 0)
+                    value = WeaponProductionNativeAssembly.ArmorerEmptyRetirementDemand;
+                Volatile.Write(ref *(int*)enabled, value);
             }
+
+            private ulong ArmorerEmptyAt(WeaponProductionNativeSite site) =>
+                site.Rva == WeaponProductionNativeDefinition.ArmorerCompleteRva ? armorerEmptyCallback : 0;
 
             internal void Install(CrusaderLibraryLoadContext context)
             {
@@ -253,12 +272,15 @@ namespace APIShared.Economy
                         WeaponProductionNativeSite site = sites[i];
                         Delegate callback = callbacks[i] = Callback(site.Operation);
                         ulong callbackAddress = Address(Marshal.GetFunctionPointerForDelegate(callback));
+                        ulong emptyCallbackAddress = ArmorerEmptyAt(site);
                         WeaponProductionNativeAssembly.ExpectedStub(site, image, image + NativeInlineStub.PreflightStubOffset,
-                            Address(enabled), Address(buildingDemand), callbackAddress, ProductionGoodsReceivedNativeRuntime.AdapterAddress);
+                            Address(enabled), Address(buildingDemand), callbackAddress,
+                            ProductionGoodsReceivedNativeRuntime.AdapterAddress, emptyCallbackAddress);
                         handles[i] = new HookHandle<X64InlineHook>();
                         group.Add(handles[i], image + (uint)site.Rva,
                             (assembler, original, back) => WeaponProductionNativeAssembly.Generate(assembler, original, back,
-                                site, image, Address(enabled), Address(buildingDemand), callbackAddress, ProductionGoodsReceivedNativeRuntime.AdapterAddress), site.Bytes.Length);
+                                site, image, Address(enabled), Address(buildingDemand), callbackAddress,
+                                ProductionGoodsReceivedNativeRuntime.AdapterAddress, emptyCallbackAddress), site.Bytes.Length);
                     }
                     var result = group.Commit("Weapon production preparation was incomplete.");
                     ValidatePrepared(false);
@@ -298,7 +320,8 @@ namespace APIShared.Economy
                     Delegate callback = callbacks[i];
                     NativeInlineStub.Verify(handles[i], Address(module + site.Rva), site.Bytes.Length, installed,
                         stub => WeaponProductionNativeAssembly.ExpectedStub(site, Address(module), stub,
-                            Address(enabled), Address(buildingDemand), Address(Marshal.GetFunctionPointerForDelegate(callback)), ProductionGoodsReceivedNativeRuntime.AdapterAddress),
+                            Address(enabled), Address(buildingDemand), Address(Marshal.GetFunctionPointerForDelegate(callback)),
+                            ProductionGoodsReceivedNativeRuntime.AdapterAddress, ArmorerEmptyAt(site)),
                         check =>
                         {
                             switch (check)
@@ -433,7 +456,7 @@ namespace APIShared.Economy
                     int unitId = CurrentUnit;
                     if (TryGetWorker(role, unitId, out GameUnit* worker))
                         WeaponProductionRuntime.CompleteBatch(worker->r_LinkedProductionBuildingId, worker->r_LinkedProductionBuildingGlobalId,
-                            unitId, worker->r_GlobalId);
+                            unitId, worker->r_GlobalId, legacyNativeCompletion: true);
                 }
                 catch (Exception error) { Report(error); }
             }

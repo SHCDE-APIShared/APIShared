@@ -13,6 +13,7 @@ internal static partial class Program
 {
     private static void TestWeaponProductionAdapters()
     {
+        TestArmorerZeroRetirement();
         const int buildingId = 3;
         const int slots = WeaponProductionNativeDefinition.MaxBuildingId + 1;
         IntPtr state = Marshal.AllocHGlobal(slots + 16);

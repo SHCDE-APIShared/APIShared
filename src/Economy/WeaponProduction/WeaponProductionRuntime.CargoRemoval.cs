@@ -66,6 +66,23 @@ namespace APIShared.Economy
             return true;
         }
 
+        // The only caller is the post-output native Armorer footer. Yield marks
+        // the managed row before the carried amount is written, so this proof is
+        // deliberately unavailable to a save or tick that happens to see zero.
+        internal static void RetireEmptyIssuedArmorer(int unitId, uint unitGid)
+        {
+            if (unitId < 1 || unitId > MaxUnitId || unitGid == 0 || !IsCargoWorldCurrent() ||
+                !workers.TryGetValue(unitId, out var batch) || batch.UnitId != unitId || batch.UnitGlobalId != unitGid ||
+                batch.Phase != BatchPhase.Cargo || !batch.CargoOwner.IsKnown ||
+                batch.Option?.BuildingType != eStructs.STRUCT_ARMOURERS_WORKSHOP ||
+                !batch.Option.Definition.DeliverAfterWorkshopRemoval ||
+                !UnitAccess.TryGetById(unitId, out var worker, out _) || worker->r_GlobalId != unitGid ||
+                !UnitAccess.IsReallyAlive(worker) || worker->r_UnitChimp != eChimps.CHIMP_TYPE_ARMOURER ||
+                *(short*)((byte*)worker + NativeStorageDeliveryEngine.CargoOffset) != 0)
+                return;
+            CompleteBatch(batch.BuildingId, batch.BuildingGlobalId, unitId, unitGid);
+        }
+
         internal static bool CanDeliverDetachedCargo(int unitId, uint unitGid, int homeId, uint homeGid,
             GameUnit* worker, WeaponProductionOption option, WeaponProductionCargoOwner expected)
         {
