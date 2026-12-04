@@ -315,6 +315,121 @@ namespace APISharedTests
                 "Off-thread Run reached admission, managed initialization, Original or changed the existing mission.");
         }
 
+        private sealed class SaveOriginalProbe
+        {
+            internal int Calls;
+            internal void Original(EditorDirector self, string file, string name, FileHeader header) => Calls++;
+        }
+
+        private static string WriteSettingsSave(string directory, string name, APIShared.GameModes.GameModeKind mode, bool customize)
+        {
+            string file = System.IO.Path.Combine(directory, name + ".msv");
+            var record = new APIShared.SavegameModSettingsRecord
+            {
+                Version = 3, Kind = (int)mode, Variant = (int)APIShared.GameModes.GameModeLaunchVariant.Standard,
+                TrailCustomizeAllowed = customize,
+                Mods = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, byte[]>>(),
+                CreatorRules = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, APIShared.TrailCreatorRule>>()
+            };
+            using (var archive = SHCDESE.API.Components.Archive.MapArchive.CreateEmpty(file))
+            {
+                Assert(archive.TryWriteBinaryFile("_SE_ModData_APIShared-SavegameModSettings.msgpack",
+                    APIShared.SavegameModSettings.SerializeWithinLimit(record), true, true), "The fixture settings record was not written.");
+                archive.CommitChanges();
+                System.IO.File.WriteAllBytes(file, new byte[10000].Concat(archive.ArchiveStream.ToArray()).ToArray());
+            }
+            return file;
+        }
+
+        // Both save entries prepare before Run: the archive record, its load choice and the Trail
+        // policy, and for a different pending path the release of the earlier prepared context.
+        // While a boundary is required, the real local save entry must refuse before that work.
+        [TestMethod]
+        [DoNotParallelize]
+        public void RealRequiredSaveEntryRefusesBeforeArchivePreparation()
+        {
+            var settings = typeof(APIShared.SavegameModSettings);
+            var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo Field(string name) => settings.GetField(name, flags) ??
+                throw new System.MissingFieldException(name);
+            var contextField = typeof(APIShared.ModSettings.ModSettingsApplication).GetField("contextId", flags);
+            var names = new[] { "loaded", "legacyChoice", "chosenPath", "chosenCurrent", "useChosenCurrent",
+                "activeCreatorRules", "activeTrailCustomizeAllowed", "preparedPath", "preparedApplicationContext",
+                "preparedRecord", "preparedApplied", "preparedTransferred" };
+            var saved = names.Select(name => Field(name).GetValue(null)).ToArray();
+            object savedContext = contextField.GetValue(null);
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                "apishared-save-refusal-" + System.Guid.NewGuid().ToString("N").Substring(0, 8));
+            System.IO.Directory.CreateDirectory(directory);
+            void Choose(string path)
+            {
+                Field("chosenPath").SetValue(null, path);
+                Field("chosenCurrent").SetValue(null,
+                    new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, byte[]>>(System.StringComparer.Ordinal));
+                Field("useChosenCurrent").SetValue(null, false);
+            }
+            try
+            {
+                string prior = WriteSettingsSave(directory, "previous", APIShared.GameModes.GameModeKind.CoopTrail, true);
+                string selected = WriteSettingsSave(directory, "selected", APIShared.GameModes.GameModeKind.CustomGame, false);
+                Choose(prior);
+                settings.GetMethod("BeginLoad", flags).Invoke(null, new object[] { prior, false });
+                Assert(APIShared.SavegameModSettings.TryGetRestoredMode(out var priorMode, out _) &&
+                    priorMode == APIShared.GameModes.GameModeKind.CoopTrail &&
+                    (bool)Field("activeTrailCustomizeAllowed").GetValue(null), "The prior save record did not load.");
+                object priorRecord = Field("loaded").GetValue(null);
+
+                var load = typeof(APIShared.MissionLifecycleService).GetMethod("LoadSaveGame", MissionInstance);
+                var saveField = typeof(APIShared.MissionLifecycleService).GetField("save", MissionInstance);
+                const string previousContext = "save:fixture-previous|context";
+                foreach (bool samePath in new[] { true, false })
+                {
+                    var service = CreateMissionProducer();
+                    var owner = new MissionProducerOwner { Demand = true };
+                    MissionProducerAdmission(service).Attach(owner);
+                    var original = new SaveOriginalProbe();
+                    saveField.SetValue(service, System.Delegate.CreateDelegate(saveField.FieldType, original, nameof(SaveOriginalProbe.Original)));
+                    if (samePath) Choose(selected);
+                    else
+                    {
+                        // A different pending choice takes BeginLoad's PrepareLoad fallback,
+                        // which releases this untransferred context.
+                        Choose(prior);
+                        Field("preparedApplicationContext").SetValue(null, previousContext);
+                        Field("preparedTransferred").SetValue(null, false);
+                        contextField.SetValue(null, previousContext);
+                    }
+                    System.Exception caught = null;
+                    try { InvokeMissionProducer(load, service, null, selected, "selected", null); }
+                    catch (System.Exception error) { caught = error; }
+                    Assert(caught is System.InvalidOperationException rejected &&
+                        rejected.InnerException is APIShared.MissionNativeAdmission.Abort refusal &&
+                        refusal.Attempt.Entry == APIShared.MissionNativeOuterEntry.SaveLoad && refusal.Attempt.Closed &&
+                        !refusal.Attempt.Retired, "The required save entry did not refuse with its bound admission attempt.");
+                    Assert(original.Calls == 0 && owner.CloseCalls == 1 && owner.RetireCalls == 0 &&
+                        MissionProducerState(service).Context == null,
+                        "The refused save reached retirement, a lifecycle attempt or the native Original.");
+                    Assert(object.ReferenceEquals(Field("loaded").GetValue(null), priorRecord) &&
+                        APIShared.SavegameModSettings.TryGetRestoredMode(out var mode, out _) &&
+                        mode == APIShared.GameModes.GameModeKind.CoopTrail &&
+                        (bool)Field("activeTrailCustomizeAllowed").GetValue(null),
+                        "The refused save replaced the loaded record or the active Trail policy.");
+                    Assert((string)Field("chosenPath").GetValue(null) == (samePath ? selected : prior),
+                        "The refused save changed the pending choice.");
+                    if (!samePath)
+                        Assert((string)Field("preparedApplicationContext").GetValue(null) == previousContext &&
+                            APIShared.ModSettings.ModSettingsApplication.ContextId == previousContext,
+                            "The refused save released the earlier prepared settings context.");
+                }
+            }
+            finally
+            {
+                for (int i = 0; i < names.Length; i++) Field(names[i]).SetValue(null, saved[i]);
+                contextField.SetValue(null, savedContext);
+                try { System.IO.Directory.Delete(directory, true); } catch { }
+            }
+        }
+
         [TestMethod]
         public void RealUntrackedNativeWrapperRefusesBeforeItsCoreOrOriginal()
         {

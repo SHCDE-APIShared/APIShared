@@ -181,6 +181,32 @@ namespace APIShared
             }
         }
 
+        // For an outer entry whose caller prepares managed state that a later refusal cannot
+        // undo. Same thread check and admission close as Execute; never retires or cleans up.
+        internal void RefuseBeforePreparation(MissionNativeOuterEntry entry, bool unityThread)
+        {
+            if (!Required) return;
+            if (active != null) throw new InvalidOperationException("Mission retirement admission is already active.");
+            var attempt = new Attempt(entry);
+            active = attempt;
+            LastCleanupFailure = null;
+            try
+            {
+                if (!unityThread) throw new Abort(attempt, "Native retirement requires the owning Unity thread.");
+                owner.CloseAdmission(attempt);
+                throw new Abort(attempt, "Save preparation is not qualified for retirement; the entry refused before preparing.");
+            }
+            catch (Abort failure) when (ReferenceEquals(failure.Attempt, attempt))
+            {
+                throw new InvalidOperationException("Mission native admission refused: " + failure.Message, failure);
+            }
+            finally
+            {
+                attempt.Closed = true;
+                active = null;
+            }
+        }
+
         internal Scope EnterInner(MissionNativeInnerEntry entry)
         {
             if (!Required) return default;
@@ -229,6 +255,8 @@ namespace APIShared
             }
         }
 
+        // SaveLoad keeps its stage binding for a future qualified save route. Until then the
+        // lifecycle owner refuses both save entries through RefuseBeforePreparation.
         internal static bool IsSupported(MissionNativeOuterEntry entry) =>
             entry == MissionNativeOuterEntry.EditorCreate || entry == MissionNativeOuterEntry.EditorLoad ||
             entry == MissionNativeOuterEntry.SaveLoad || entry == MissionNativeOuterEntry.SkirmishStart;

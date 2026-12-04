@@ -573,5 +573,42 @@ namespace APISharedTests
             Assert.AreEqual(1, stages); Assert.AreEqual(0, observerCalls); Assert.AreEqual(0, cleanups);
             Assert.IsFalse(owner.LastAttempt.Failed); Assert.IsTrue(owner.LastAttempt.Closed);
         }
+        [TestMethod]
+        public void SaveEntriesRefuseBeforePreparationWithoutRetirementOrCleanup()
+        {
+            var dormant = new MissionNativeAdmission();
+            dormant.RefuseBeforePreparation(MissionNativeOuterEntry.SaveLoad, true);
+            dormant.RefuseBeforePreparation(MissionNativeOuterEntry.MultiplayerSave, false);
+
+            foreach (var entry in new[] { MissionNativeOuterEntry.SaveLoad, MissionNativeOuterEntry.MultiplayerSave })
+            {
+                var owner = new OwnerProbe();
+                var admission = Attached(owner);
+                var refusal = BoundAbort(Assert.ThrowsExactly<InvalidOperationException>(
+                    () => admission.RefuseBeforePreparation(entry, true)));
+                Assert.AreSame(owner.LastAttempt, refusal.Attempt);
+                Assert.AreEqual(entry, refusal.Attempt.Entry);
+                Assert.IsTrue(refusal.Attempt.Closed && owner.AdmissionClosed);
+                Assert.IsFalse(refusal.Attempt.Retired);
+                Assert.AreEqual(1, owner.Closes); Assert.AreEqual(0, owner.Retirements);
+
+                // The refused attempt is no longer current: a later supported entry still admits once.
+                Assert.AreEqual(5, admission.Execute(MissionNativeOuterEntry.EditorLoad, true, () => new object(), () => 5, null));
+                Assert.AreEqual(2, owner.Closes); Assert.AreEqual(1, owner.Retirements);
+            }
+
+            var offThreadOwner = new OwnerProbe();
+            var offThread = BoundAbort(Assert.ThrowsExactly<InvalidOperationException>(
+                () => Attached(offThreadOwner).RefuseBeforePreparation(MissionNativeOuterEntry.SaveLoad, false)));
+            Assert.IsTrue(offThread.Attempt.Closed);
+            Assert.AreEqual(0, offThreadOwner.Closes); Assert.AreEqual(0, offThreadOwner.Retirements);
+
+            var closeFailure = new ApplicationException("close identity");
+            var failingOwner = new OwnerProbe { CloseFailure = closeFailure };
+            Assert.AreSame(closeFailure, Assert.ThrowsExactly<ApplicationException>(
+                () => Attached(failingOwner).RefuseBeforePreparation(MissionNativeOuterEntry.SaveLoad, true)));
+            Assert.IsTrue(failingOwner.LastAttempt.Closed);
+            Assert.AreEqual(0, failingOwner.Retirements);
+        }
     }
 }

@@ -264,11 +264,7 @@ namespace APIShared
                 Run(new Operation { Kind = MissionStartKind.NewGame, Intent = GameModeKind.VanillaTrail, Trail = type, MissionIndex = id, Difficulty = difficulty }, () => trail(self, type, id, difficulty)));
             customTrail = Hook<CustomTrail>(typeof(EditorDirector), nameof(EditorDirector.LoadCustomTrailMap), (self, name, id, difficulty) =>
                 Run(new Operation { Kind = MissionStartKind.NewGame, Intent = GameModeKind.CustomTrail, Name = name, MissionIndex = id - 1, Difficulty = difficulty }, () => customTrail(self, name, id, difficulty)));
-            save = Hook<Save>(typeof(EditorDirector), nameof(EditorDirector.loadSaveGame), (self, file, name, header) =>
-            {
-                SavegameModSettings.BeginLoad(file, false);
-                Run(SeedRetirement(MissionNativeOuterEntry.SaveLoad, Seed(MissionStartKind.LoadedSave, GameModeKind.Unknown, file, name)), () => save(self, file, name, header));
-            });
+            save = Hook<Save>(typeof(EditorDirector), nameof(EditorDirector.loadSaveGame), LoadSaveGame);
             standalone = Hook<Standalone>(typeof(FRONT_StandaloneMission), nameof(FRONT_StandaloneMission.StartMap), info =>
                 Run(Seed(MissionStartKind.NewGame, GameModeKind.StandaloneMission), () => standalone(info)));
             skirmish = Hook<Skirmish>(typeof(FRONT_Multiplayer), "StartSkirmishGame", (self, info) =>
@@ -298,6 +294,7 @@ namespace APIShared
             multiplayerNew = Hook<MultiplayerNew>(typeof(Platform_Multiplayer), nameof(Platform_Multiplayer.StartGame), StartMultiplayerMap);
             multiplayerSave = Hook<MultiplayerSave>(typeof(Platform_Multiplayer), nameof(Platform_Multiplayer.StartSave), (self, setup, map) =>
             {
+                RefuseSaveBeforePreparation(MissionNativeOuterEntry.MultiplayerSave);
                 SavegameModSettings.BeginLoad(map?.filePath, true);
                 var operation = new Operation { RetirementEntry = MissionNativeOuterEntry.MultiplayerSave, Kind = MissionStartKind.LoadedSave, Intent = GameModeKind.Unknown, Multiplayer = true, File = map?.filePath };
                 Run(operation, () =>
@@ -510,6 +507,23 @@ namespace APIShared
 
         private static Operation SeedRetirement(MissionNativeOuterEntry entry, Operation op)
         { op.RetirementEntry = entry; return op; }
+
+        private void LoadSaveGame(EditorDirector self, string file, string name, FileHeader header)
+        {
+            RefuseSaveBeforePreparation(MissionNativeOuterEntry.SaveLoad);
+            SavegameModSettings.BeginLoad(file, false);
+            Run(SeedRetirement(MissionNativeOuterEntry.SaveLoad, Seed(MissionStartKind.LoadedSave, GameModeKind.Unknown, file, name)), () => save(self, file, name, header));
+        }
+
+        // BeginLoad publishes the archive record, its load choice and the Trail policy before
+        // Run, and a different pending path first releases the earlier prepared settings
+        // context. An outer refusal cannot undo either, so while a boundary is required
+        // save entries refuse here, before any preparation. Dormant: one demand read.
+        private void RefuseSaveBeforePreparation(MissionNativeOuterEntry entry)
+        {
+            if (nativeRetirement.Required)
+                nativeRetirement.RefuseBeforePreparation(entry, Thread.CurrentThread.ManagedThreadId == unityThread);
+        }
 
         // Only pre-start sidecars are released. This is not UI/world rollback.
         private static void AbandonBeforeManagedStart(Operation op)
