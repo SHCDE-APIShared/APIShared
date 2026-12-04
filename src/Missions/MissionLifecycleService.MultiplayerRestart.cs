@@ -169,7 +169,8 @@ namespace APIShared
                     throw new InvalidOperationException("The multiplayer map start was rejected; the lobby stays open.");
                 file = MapRecordLoadCoordinator.CurrentAdmission;
             }
-            var op = outer ?? new Operation { Kind = MissionStartKind.NewGame,
+            // A direct restart keeps the outer restart attempt (Unsupported for native retirement).
+            var op = outer ?? new Operation { RetirementEntry = MissionNativeOuterEntry.MultiplayerStart, Kind = MissionStartKind.NewGame,
                 Intent = coop > 0 ? GameModeKind.CoopTrail : GameModeKind.CustomGame, Multiplayer = true };
             op.File = op.MapAliasPath = map.filePath;
             op.MapAlias = alias;
