@@ -267,6 +267,7 @@ namespace APIShared
             };
         internal static SavegameModSettingsRecord PrepareHostSave(string path) => null;
         internal static void PublishPreparedHostValues() { }
+        internal static void RepublishRequiredPerPlayerReports(ulong preparedLobbyId) { }
         internal static void CancelLoadChoice() { }
         internal static void ClearRejectedNativeLoadRecord() { }
         internal static void AcceptPreparedClient(string path, SavegameModSettingsRecord record) { }

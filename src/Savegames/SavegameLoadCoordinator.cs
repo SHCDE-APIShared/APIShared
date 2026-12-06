@@ -142,7 +142,12 @@ namespace APIShared
                 PublishPreparingCore(humans, () => {
                     SavegameModSettings.PublishPreparedHostValues();
                     if (!IsCurrentProposal(proposal, generation)) return;
-                    if (!agreement.Ready) Send(proposal);
+                    if (!agreement.Ready)
+                    {
+                        SavegameModSettings.RepublishRequiredPerPlayerReports(proposal.Lobby);
+                        if (!IsCurrentProposal(proposal, generation)) return;
+                        Send(proposal);
+                    }
                     if (IsCurrentProposal(proposal, generation)) Tick();
                 }); // Solo host: resumes synchronously, without a frame or network echo.
             }
@@ -275,7 +280,11 @@ namespace APIShared
                 // state, so a previous single-player session or different local settings do not count.
                 localRecords = VersionedSaveDataRuntime.CaptureSimulationDigests(localSavePath);
                 deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.PreparationSeconds);
-                PublishPreparingCore(Humans(lobby), Tick);
+                var proposal = pending;
+                PublishPreparingCore(Humans(lobby), () => {
+                    SavegameModSettings.RepublishRequiredPerPlayerReports(proposal.Lobby);
+                    if (IsCurrentProposal(proposal, generation)) Tick();
+                });
             }
             else if (pending?.Token == packet.Token && packet.Operation == 2) ApplyHostRelease();
         }
