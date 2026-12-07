@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -57,6 +58,33 @@ namespace APISharedTests
                 fixture.Host.Observe(20);
                 fixture.AssertUnapproved();
                 fixture.Drain(); fixture.AssertApproved();
+            }
+        }
+
+        [TestMethod]
+        public void LostInitialMessagesRecoverOnAThrottledRefreshOfTheSameLobby()
+        {
+            using (var fixture = new Harness())
+            {
+                fixture.Host.Observe(20);
+                fixture.Client.Observe(20);
+                fixture.DiscardUndelivered();
+                int submitted = fixture.Sent.Count;
+                fixture.AssertUnapproved();
+                fixture.Client.Refresh();
+                Assert.AreEqual(submitted, fixture.Sent.Count, "Repeated refresh must respect the hello interval.");
+
+                fixture.Now += 2 * Stopwatch.Frequency;
+                fixture.Client.Refresh();
+                Assert.AreEqual(submitted + 1, fixture.Sent.Count);
+                Assert.AreEqual(0, fixture.Sent.Last().Packet.Operation);
+                fixture.Drain();
+                fixture.AssertApproved();
+
+                submitted = fixture.Sent.Count;
+                fixture.Now += 2 * Stopwatch.Frequency;
+                fixture.Client.Refresh();
+                Assert.AreEqual(submitted, fixture.Sent.Count, "Agreement must stop the retry.");
             }
         }
 
@@ -226,6 +254,7 @@ namespace APISharedTests
             internal readonly List<Envelope> Sent = new List<Envelope>();
             private readonly List<Envelope> pending = new List<Envelope>();
             internal readonly Node Host, Client;
+            internal long Now = 1;
             internal Node Current;
             internal readonly Action Refresh, Begin, Complete;
             internal readonly Action<LobbyStateSnapshot> Observe;
@@ -257,6 +286,7 @@ namespace APISharedTests
                     DeliverTo(pending[0].Recipient == Host.Id ? Host : Client);
                 }
             }
+            internal void DiscardUndelivered() => pending.Clear();
             internal NetworkSendResult Submit(WorkerProductionAgreementPacket packet, ulong peer)
             {
                 if (Current.FailNextSend)
@@ -287,6 +317,7 @@ namespace APISharedTests
         private static Platform_Multiplayer Platform() => active.Current.Platform;
         private static CSteamID Local() => new CSteamID(active.Current.Id);
         private static CSteamID Host(CSteamID unused) => new CSteamID(1001);
+        private static long Timestamp() => active.Now;
         private static void Refresh() => active.Refresh();
         private static void Begin() => active.Begin();
         private static void Complete() => active.Complete();
@@ -322,6 +353,7 @@ namespace APISharedTests
                     else if (called.DeclaringType.FullName == "Platform_Multiplayer" && called.Name == "get_Instance") boundary = nameof(Platform);
                     else if (called.DeclaringType.FullName == "Steamworks.SteamUser" && called.Name == "GetSteamID") boundary = nameof(Local);
                     else if (called.DeclaringType.FullName == "Steamworks.SteamMatchmaking" && called.Name == "GetLobbyOwner") boundary = nameof(Host);
+                    else if (called.DeclaringType.FullName == typeof(Stopwatch).FullName && called.Name == "GetTimestamp") boundary = nameof(Timestamp);
                     else if (called.DeclaringType.FullName.StartsWith("APIShared.Networking.StableMessageChannel`1", StringComparison.Ordinal) && called.Name == "SendToSteamPeer") boundary = nameof(Submit);
                     else if (called.DeclaringType.FullName == typeof(WorkerProductionModifiers).FullName && called.Name == "UpdatePeerReadiness") boundary = nameof(UpdatePeerReadiness);
                     else if (called.DeclaringType.FullName == "APIShared.Lobby.LobbyLaunchStatus" && called.Name == "RequestRefresh") boundary = nameof(RefreshStatus);
