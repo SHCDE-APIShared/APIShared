@@ -23,7 +23,7 @@ internal static class Program
         Boundary.MainThread = Boundary.Prepare = Boundary.SendOk = true; Boundary.SaveVeto = Boundary.SaveGuardWaiting = false; Boundary.Local = client ? 2002UL : 2001UL; Boundary.Host = 2001;
         Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Ready;
         Boundary.MapStarts = Boundary.SaveStarts = Boundary.Captures = Boundary.Popups = Boundary.StartWithdrawals = 0;Boundary.LookupHeader=null;
-        Boundary.SaveExchangeChecks = 0;
+        Boundary.SaveExchangeChecks = Boundary.SaveRouteRefreshes = 0;
         Boundary.Settings = "host-settings"; Boundary.Records = Boundary.SaveRecords = Array.Empty<SavegameRecordDigest>(); Boundary.DuringCapture = Boundary.DuringPrepare = null;
         Boundary.Logs.Clear(); Boundary.Sent.Clear(); Boundary.Broadcast.Clear(); Boundary.LocalChat.Clear();
         Boundary.WaitingBroadcast.Clear(); Boundary.WaitingLocal.Clear();
@@ -712,8 +712,8 @@ internal static class Program
 
         Reset(); Boundary.SaveGuardWaiting = true; Save(); SaveTick();
         saveRequest = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 0);
-        Check(Boundary.SaveExchangeChecks == 1 && Boundary.SaveStarts == 0,
-            "Host drives the simulation exchange before file acknowledgement without repeating it every frame");
+        Check(Boundary.SaveExchangeChecks == 1 && Boundary.SaveRouteRefreshes == 1 && Boundary.SaveStarts == 0,
+            "Host refreshes its packet route report and drives simulation exchange before the client acknowledgement, once per retry");
         saveReply = Reply(saveRequest);
         saveReply.Time = saveRequest.Time;
         Boundary.Receive(saveReply, 2002);
@@ -722,6 +722,20 @@ internal static class Program
         Boundary.SaveGuardWaiting = false; SaveTick(); SaveTick();
         Check(Boundary.SaveStarts == 1 && Boundary.Sent.OfType<SavegameLoadPacket>().Count(packet => packet.Operation == 2) == 1,
             "The waiting host releases that attempt once after the simulation acknowledgement arrives");
+
+        Reset(); Save();
+        typeof(SavegameLoadCoordinator).GetField("waitNoticeAt", BindingFlags.NonPublic | BindingFlags.Static)
+            .SetValue(null, DateTime.UtcNow.AddSeconds(-1));
+        SaveTick(); SaveTick();
+        Check(Boundary.WaitingBroadcast.SequenceEqual(new[] { "Waiting for confirmation from peer-2002." }),
+            "The save-wait notification resolves the positional placeholder and announces the peer only once");
+
+        Reset(); Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Waiting; Save();
+        Check(Boundary.SaveRouteRefreshes == 1 && Boundary.SaveExchangeChecks == 1 && Boundary.SaveStarts == 0,
+            "A route report waiting on Steam must allow the save's simulation exchange to proceed in parallel");
+        Reset(); Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Rejected; Save();
+        Check(Boundary.SaveStarts == 0 && Boundary.Sent.OfType<SavegameLoadPacket>().Any(packet => packet.Operation == 3),
+            "A genuine packet route mismatch rejects the save before any client acknowledgement");
 
         void BeginWaitingClient()
         {

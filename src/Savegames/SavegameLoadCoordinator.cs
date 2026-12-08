@@ -375,10 +375,15 @@ namespace APIShared
                         long now = System.Diagnostics.Stopwatch.GetTimestamp();
                         if (now < nextExchangeCheck) return;
                         nextExchangeCheck = now + System.Diagnostics.Stopwatch.Frequency;
+                        // Clients need our route report before they can acknowledge the save. A previous
+                        // SetLobbyMemberData only submitted the report locally, so refresh it on this retry.
+                        var routes = PacketRouteAgreement.CheckStart(lobby, refreshLocalReport: true);
+                        if (routes.State == Lobby.LobbyLaunchGuardState.Rejected)
+                            throw new InvalidOperationException(routes.Reason);
                         var exchange = Multiplayer.SimulationAgreement.AdvancePreparedSaveExchange(pending.Lobby);
                         if (exchange.State == Lobby.LobbyLaunchGuardState.Rejected)
                             throw new InvalidOperationException(exchange.Reason);
-                        waitingReason = exchange.Reason;
+                        waitingReason = routes.State == Lobby.LobbyLaunchGuardState.Waiting ? routes.Reason : exchange.Reason;
                         return;
                     }
                     if (!ModSettings.ModSettingsApplication.PrepareLaunch())
@@ -437,7 +442,8 @@ namespace APIShared
         {
             if (pending == null || !attemptHost || released || loading || DateTime.UtcNow < waitNoticeAt) return;
             string reason = waitingReason ?? (agreement.Ready ? UiText.Get("LobbyLaunch.MapConfigurationWaiting") :
-                UiText.Get("LobbyLaunch.MapAwaitingPeer", string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
+                UiText.Get("LobbyLaunch.MapAwaitingPeer").Replace("{0}",
+                    string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
             if (announcedWaiting == reason) return;
             announcedWaiting = reason;
             Lobby.LobbyLaunchStatus.ReportPreparationWaiting(log, reason,

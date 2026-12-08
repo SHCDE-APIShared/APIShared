@@ -3,13 +3,20 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.87.1",
+  "Version": "0.87.2",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.87.2",
+      "Changes": [
+        "Keep Custom Lord names and portraits when a loaded Coop Trail save is saved again, manually or automatically.",
+        "Retry the multiplayer packet route report while waiting for players to confirm a save load."
+      ]
+    },
     {
       "Version": "0.87.1",
       "Changes": [
