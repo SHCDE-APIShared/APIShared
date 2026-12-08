@@ -2671,6 +2671,7 @@ APIShared.Multiplayer.MultiplayerResyncEvents | public static bool TryRegister(s
 APIShared.Multiplayer.SimulationAgreement | public static class APIShared.Multiplayer.SimulationAgreement
 APIShared.Multiplayer.SimulationAgreement | public static void Register(string ownerGuid, string featureId, bool required, System.Func<bool> isReady, System.Action<bool> apply)
 APIShared.Multiplayer.SimulationAgreement | public static void ReportFault(string message)
+APIShared.Multiplayer.SimulationAgreement | public static void ReportFault(string ownerGuid, string featureId, string causeCode, string message, System.Exception error = null, long? tick = null)
 APIShared.NativeApiState | public enum APIShared.NativeApiState : int
 APIShared.NativeApiState | Pending = 0
 APIShared.NativeApiState | Ready = 1

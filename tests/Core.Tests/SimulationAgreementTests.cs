@@ -7,6 +7,22 @@ namespace APIShared.Tests;
 public sealed class SimulationAgreementTests
 {
     [TestMethod]
+    public void RuntimeFaultDetailsCarryOnlyBoundedIdentifiersForTheExactEpoch()
+    {
+        string owner = new string('a', 96);
+        string payload = SimulationAgreementPolicy.EncodeFaultDetails(long.MaxValue, owner, "feature-id", "cause_1");
+        Assert.AreEqual($"owner={owner} feature=feature-id reasonCode=cause_1",
+            SimulationAgreementPolicy.ReadFaultDetails(long.MaxValue, payload));
+        Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, payload));
+        Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, "1"));
+        Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, "d1|1|owner|feature|cause|extra"));
+        Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, "d1|01|owner|feature|cause"));
+        Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, "d1|1|owner|feature|cause\n"));
+        Assert.IsNull(SimulationAgreementPolicy.EncodeFaultDetails(1, "owner", "feature", "raw exception message"));
+        Assert.IsNull(SimulationAgreementPolicy.EncodeFaultDetails(1, "owner", "feature", owner + "a"));
+    }
+
+    [TestMethod]
     public void MissingRequiredReportWaitsButAnAlreadyKnownConflictRejects()
     {
         const string local = "required=r1";
