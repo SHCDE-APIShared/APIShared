@@ -17,6 +17,7 @@ contracts follow from it.
 - [UU-ImGUI shutdown](#uu-imgui-shutdown)
 - [Interpolation event reuse](#interpolation-event-reuse)
 - [Hunter event unit ids](#hunter-event-unit-ids)
+- [Projectile event IDs](#projectile-event-ids)
 - [Configuration](#configuration)
 - [Testing](#testing)
 
@@ -296,6 +297,25 @@ If the Extender reports the correct id itself, nothing changes. The correction i
 audited native image and needs the [Hunter native sites](HUNTING.md#implementation); without
 them the events keep the Extender's values and APIShared logs `SE_HUNTER_EVENT_IDS`. See the
 native contract in [UpdateToNewDLL](../UpdateToNewDLL.md#hunter-native-sites).
+
+## Projectile event IDs
+
+`UnitR3EventHooks.OnUnitTakeProjectileDamageEx` and `OnUnitKilledByProjectile`
+report the actual hit unit in `AttackedUnitId` and its projectile slot in
+`ProjectileId`. Existing subscribers receive the corrected values. The damage
+event keeps its attacker, phase and writable damage. The kill event keeps its
+Pre delivery point during death processing. The Extender still determines
+which damage and death paths publish events.
+
+The [implementation](../src/ScriptExtenderFixes/ProjectileEvents/ProjectileEventCorrection.cs)
+is compiled into the matching [dependency bootstrap](DEPENDENCY_BOOTSTRAP.md).
+It selects corrected callbacks before the Extender publishes its native hooks.
+Compatibility requires the audited native image and matching managed registration
+and callback IL. See [the native update contract](../UpdateToNewDLL.md#script-extender-projectile-event-identity).
+
+Use the same corrected runtime/bootstrap pair and supported game and Extender
+builds on every peer when gameplay depends on these IDs. Mixed setups can make
+different simulation decisions even when the displayed APIShared version matches.
 
 ## Configuration
 
