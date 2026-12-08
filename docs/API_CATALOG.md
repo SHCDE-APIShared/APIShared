@@ -20,6 +20,8 @@ receipts, outer batches and world generations. See [source, thread, lifetime and
 caller-boundary contracts](WORLD_MUTATIONS.md).
 For terminal building and opt-in unit removal, the completion can carry the
 exact cleared actor's copied identity. [Removal receipt contract](WORLD_MUTATIONS.md#invocation-and-outer-batch)
+`TerrainCellEditBroker` reports each cell the native tile-type and clear brushes actually
+wrote, with ordered before-write and after-observed-write observers. [Terrain cell edits](WORLD_MUTATIONS.md#observing-terrain-cell-edits)
 
 ## Native pooled storage
 
@@ -62,6 +64,11 @@ for exact provenance, generation, capacity, retry and consumer-cutover requireme
 `NativeStorageClient.TryExchangeBatch` atomically exchanges up to 64 physical
 rows and one player's gold, with bounded replay and joint pooled-capacity checks.
 See [atomic multi-store exchanges](NATIVE_STORAGE.md#atomic-multi-store-exchanges).
+
+`NativeStorageClient.TryRegisterStockpileGood` and `TryObserveStockpileSector`
+store custom goods in whole goods-yard sectors (`NativeStockpileGood`), sharing
+the ledger, owner sequences and save record (single player and editor only). See
+[stockpile sectors](NATIVE_STORAGE.md#stockpile-sectors).
 
 ## External production cargo
 
@@ -122,7 +129,8 @@ Local mapper-selection camera policies are available through
 `APIShared.Presentation.MapperSelectionCameraEvents`: ordered owner-bound Pre/Post
 callbacks can suppress only the automatic family-building camera call while the
 original mapper selection still runs once. See the
-[mapper camera contract](THIRD_PARTY_GUIDE.md#mapper-selection-camera).
+[mapper camera contract](THIRD_PARTY_GUIDE.md#mapper-selection-camera). `MapperStartEvents` shares that hook with
+ordered lifecycle observers of every mapper start ([order](THIRD_PARTY_GUIDE.md#mapper-start-lifecycle)).
 
 ## Native simulation ticks
 
@@ -480,6 +488,7 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 |---|---|---|---|
 | Client and readiness | [ModApiClient](../src/Core/ModApiClient.cs), [core contracts](../src/Core/Contracts.cs) | [ApiSharedRuntime](../src/Core/ApiSharedRuntime.cs) | [Plugin](../examples/ThirdPartyMod/ExamplePlugin.cs) |
 | External production cargo | [Cargo snapshots and methods](../src/Economy/Storage/NativeStorageCargo.Contracts.cs) | [Closed cargo engine](../src/Economy/Storage/NativeStorageCargoEngine.cs), [world state](../src/Economy/Storage/NativeStorageState.Cargo.cs), [prepared load](../src/Economy/Storage/NativeStoragePreparedLoad.cs) | [Cargo and custody](../examples/ThirdPartyMod/ExternalCargoExample.cs) |
+| Stockpile sectors | [Stockpile goods, sectors and looks](../src/Economy/Storage/NativeStorageStockpile.Contracts.cs) | [Runtime](../src/Economy/Storage/NativeStorageRuntime.Stockpile.cs), [claim state](../src/Economy/Storage/NativeStorageState.Stockpile.cs), [BD490 cohort](../src/Economy/Storage/NativeStockpileNativeRuntime.cs) | [Stockpile sectors](NATIVE_STORAGE.md#stockpile-sectors) |
 | Saved-good retirement | [Owner handle and immutable plan](../src/Economy/Storage/NativeStorageRetirement.Contracts.cs) | [Retirement owner](../src/Economy/Storage/NativeStorageRuntime.Retirement.cs), [state transform](../src/Economy/Storage/NativeStorageState.Retirement.cs) | [Alternative storage startup](../examples/ThirdPartyMod/NativeStorageExample.cs) |
 | Retired private state | [Prepared restore token](../src/Economy/Storage/NativeStorageRetirement.Contracts.cs) | [Generation-bound publication](../src/Economy/Storage/NativeStorageRuntime.PrivateRestore.cs) | [Protected archive workflow](NATIVE_STORAGE.md#restore-private-ownership-from-a-retired-checkpoint) |
 | Private Armory capacity | [Election and world tokens](../src/Economy/Storage/NativeStorageArmory.Contracts.cs), [rack claim](../src/Economy/Storage/NativeStoragePrivateArmoryOccupancy.cs) | [Native Storage owner](../src/Economy/Storage/NativeStorageRuntime.PrivateArmory.cs) | [Private stock workflow](NATIVE_STORAGE.md#share-capacity-for-private-armory-stock) |
@@ -517,7 +526,8 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Coarse reachability | [PathReachability](../src/Pathfinding/Reachability/PathReachability.cs) | Query through Script Extender path components, no hook ([section](#reachability-and-line-of-sight)) | [Guide](PATHFINDING_RULES.md#asking-whether-a-place-is-reachable) |
 | Path-component refresh | [PathComponentRefresh](../src/Pathfinding/Reachability/PathComponentRefresh.cs) | Synchronous native refresh in an active world under the engine monitor (0.61.0) | [Guide](THIRD_PARTY_GUIDE.md#refreshing-path-components) |
 | Tile-refresh notification | [TileRefreshBroker](../src/Pathfinding/Reachability/TileRefreshBroker.cs) | Ordered Post observations of Vanilla's tile-refresh helper through one process-owned hook | [Guide](PATHFINDING_RULES.md#observing-the-native-tile-refresh) |
-| Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms and final observers, with an audited boolean dispatcher scope | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
+| Terrain cell edits | [TerrainCellEditBroker](../src/World/TerrainCellEditBroker.cs) | Ordered before/after-observed-write observations of the cells the native tile-type and clear brushes write, through two process-owned stubs | [Guide](WORLD_MUTATIONS.md#observing-terrain-cell-edits) |
+| Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms and final observers, with audited boolean dispatcher and opt-in dispatcher-callee scopes | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
 | Line of sight | [Contracts](../src/Sight/LineOfSightContracts.cs), [LineOfSight](../src/Sight/LineOfSight.cs), [sight-blocking buildings](../src/Sight/SightBlockingBuildings.cs) | [Native calls](../src/Sight/LineOfSightNative.cs), [height dispatch owner](../src/Sight/SightBlockingBuildingsNative.cs) | [Guide](LINE_OF_SIGHT.md) |
 | Building panel sections | [Contracts](../src/Presentation/BuildingPanel/BuildingPanelContracts.cs), [registration](../src/Presentation/BuildingPanel/BuildingPanelSections.cs), [recruitment areas](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreaContracts.cs) | [Registry and detection](../src/Presentation/BuildingPanel/BuildingPanelSectionRegistry.cs), [replacement rules](../src/Presentation/BuildingPanel/BuildingPanelRecruitmentAreas.cs) | [Guide](BUILDING_PANELS.md) |
 | Building actions and panel presenters | [Contracts](../src/Buildings/Actions/BuildingActionContracts.cs), [BuildingActions](../src/Buildings/Actions/BuildingActions.cs), [presenters](../src/Presentation/BuildingPanel/BuildingPanelSections.cs) | [Action registry](../src/Buildings/Actions/BuildingActionRegistry.cs) | [Guide](BUILDING_PANELS.md#presenters-and-building-actions), since 0.73.0 |
