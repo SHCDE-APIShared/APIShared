@@ -1107,7 +1107,7 @@ world through the shared terminal boundary.
 
 Starting with APIShared 0.87.4, use the overload accepting owner GUID, feature ID and cause code to identify which
 check failed. The three identifiers use 1–96 ASCII letters, digits, dots,
-underscores or hyphens. Pass the original exception and an already observed map
+underscores or hyphens. Feature IDs can also contain slashes. Pass the original exception and an already observed map
 tick when available. The originating log records that detail and the receiver logs
 the identifiers under the same fault reference. Older peers still accept the
 ordinary stop message. The message-only overload continues to stop the agreed

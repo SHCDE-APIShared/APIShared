@@ -168,6 +168,7 @@ namespace APIShared.Multiplayer
         /// </summary>
         /// <remarks>
         /// Use 1–96 ASCII letters, digits, dots, underscores or hyphens per identifier.
+        /// The feature ID can also contain slashes. Unsupported mod or feature identifiers are reported as unknown.
         /// Only those identifiers are sent to peers. The message, exception and known map tick
         /// are local diagnostics. Missing or invalid identifiers do not prevent the stop.
         /// </remarks>
@@ -189,13 +190,28 @@ namespace APIShared.Multiplayer
                 $"tick={tick?.ToString(CultureInfo.InvariantCulture) ?? "unknown"} {identifiers} detail={reason}";
             bool queued = UnityMainThreadDispatch.TryEnqueue(() =>
             {
-                NativeApiLog.Error(log, error == null ? origin : origin + Environment.NewLine + error);
-                if (ReferenceEquals(active, Volatile.Read(ref world)))
-                    SendRuntimeFault(active, details, reference);
+                try { NativeApiLog.Error(log, origin + FormatFaultException(error)); }
+                finally
+                {
+                    if (ReferenceEquals(active, Volatile.Read(ref world)))
+                        SendRuntimeFault(active, details, reference);
+                }
             });
             if (ReferenceEquals(active, Volatile.Read(ref world)))
                 Economy.WorkerProductionWorldSafety.Fault(queued ? reason :
-                    origin + " dispatch=unavailable" + (error == null ? "" : Environment.NewLine + error));
+                    origin + " dispatch=unavailable" + FormatFaultException(error));
+        }
+
+        internal static string FormatFaultException(Exception error)
+        {
+            if (error == null) return string.Empty;
+            try { return Environment.NewLine + error.ToString(); }
+            catch
+            {
+                // A consumer controls ToString (including inner exceptions). Rendering
+                // the diagnostic must not keep this process or its peers running.
+                return Environment.NewLine + "exception=" + error.GetType().FullName + " (formatting failed)";
+            }
         }
 
         private static void SendRuntimeFault(Attempt active, string details, string reference)

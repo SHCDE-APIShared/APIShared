@@ -64,6 +64,19 @@ namespace APISharedTests
             Assert.AreNotEqual(first.Digest, wellOnly.Digest);
         }
 
+        private sealed class UnformattableFault : Exception
+        {
+            public override string ToString() => throw new InvalidOperationException("formatter failed");
+        }
+
+        [TestMethod]
+        public void RuntimeFaultKeepsDiagnosticWhenConsumerExceptionFormattingThrows()
+        {
+            Assert.AreEqual(string.Empty, SimulationAgreement.FormatFaultException(null));
+            StringAssert.Contains(SimulationAgreement.FormatFaultException(new InvalidOperationException("detail")), "detail");
+            StringAssert.Contains(SimulationAgreement.FormatFaultException(new UnformattableFault()), "UnformattableFault");
+        }
+
         [TestMethod]
         public void RuntimeFaultDetailsAreCorrelatedWithoutChangingLegacyStopAuthority()
         {

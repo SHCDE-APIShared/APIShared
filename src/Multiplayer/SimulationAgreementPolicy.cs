@@ -16,15 +16,20 @@ namespace APIShared.Multiplayer
         private const int MaximumIdentifierLength = 96;
         private const int MaximumFaultDetailsLength = 20 + 3 * MaximumIdentifierLength + 6;
 
-        internal static bool ValidId(string value) =>
-            !string.IsNullOrEmpty(value) && value.Length <= MaximumIdentifierLength &&
-            value.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
-                c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.');
+        internal static bool ValidId(string value) => ValidFaultId(value, allowPath: false);
 
-        internal static string EncodeFaultDetails(long epoch, string owner, string feature, string cause) =>
-            ValidId(owner) && ValidId(feature) && ValidId(cause)
-                ? FormattableString.Invariant($"{FaultDetailsVersion}|{epoch}|{owner}|{feature}|{cause}")
-                : null;
+        private static bool ValidFaultId(string value, bool allowPath) =>
+            !string.IsNullOrEmpty(value) && value.Length <= MaximumIdentifierLength && value[0] != '/' &&
+            value.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+                c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || allowPath && c == '/');
+
+        internal static string EncodeFaultDetails(long epoch, string owner, string feature, string cause)
+        {
+            if (!ValidId(cause)) return null;
+            string ownerId = ValidId(owner) ? owner : "unknown";
+            string featureId = ValidFaultId(feature, allowPath: true) ? feature : "unknown";
+            return FormattableString.Invariant($"{FaultDetailsVersion}|{epoch}|{ownerId}|{featureId}|{cause}");
+        }
 
         internal static string ReadFaultDetails(long epoch, string data)
         {
@@ -33,7 +38,7 @@ namespace APIShared.Multiplayer
                 return null;
             string[] parts = data.Split('|');
             return parts.Length == 5 && parts[1] == epoch.ToString(CultureInfo.InvariantCulture) &&
-                ValidId(parts[2]) && ValidId(parts[3]) && ValidId(parts[4])
+                ValidId(parts[2]) && ValidFaultId(parts[3], allowPath: true) && ValidId(parts[4])
                 ? $"owner={parts[2]} feature={parts[3]} reasonCode={parts[4]}"
                 : null;
         }

@@ -20,6 +20,12 @@ public sealed class SimulationAgreementTests
         Assert.IsNull(SimulationAgreementPolicy.ReadFaultDetails(1, "d1|1|owner|feature|cause\n"));
         Assert.IsNull(SimulationAgreementPolicy.EncodeFaultDetails(1, "owner", "feature", "raw exception message"));
         Assert.IsNull(SimulationAgreementPolicy.EncodeFaultDetails(1, "owner", "feature", owner + "a"));
+        payload = SimulationAgreementPolicy.EncodeFaultDetails(1, "BugfixesAndQoL_Serp", "auto-send/repair-rules", "participant-start");
+        Assert.AreEqual("owner=BugfixesAndQoL_Serp feature=auto-send/repair-rules reasonCode=participant-start",
+            SimulationAgreementPolicy.ReadFaultDetails(1, payload));
+        payload = SimulationAgreementPolicy.EncodeFaultDetails(1, "owner", "unsupported arbitrary text", "participant-start");
+        Assert.AreEqual("owner=owner feature=unknown reasonCode=participant-start",
+            SimulationAgreementPolicy.ReadFaultDetails(1, payload));
     }
 
     [TestMethod]
