@@ -14,9 +14,9 @@ namespace APIShared.Economy
         public NativeStockpileLook Look { get; set; } = NativeStockpileLook.EmptyPad;
     }
 
-    /// <summary>Fixed native art of a claimed goods-yard sector. The game draws it itself from
-    /// the sector record (also after loading, view rotation and without APIShared); it does
-    /// not change with the stored quantity.</summary>
+    /// <summary>Native appearance of a claimed goods-yard sector. The game draws the current
+    /// graphic from the sector marker. The selected look can show an empty pad, a fixed pile,
+    /// or a pile whose fill level follows the claimed quantity.</summary>
     public readonly struct NativeStockpileLook
     {
         internal readonly int Code;
@@ -33,10 +33,11 @@ namespace APIShared.Economy
         /// size. Unsupported goods or levels return <see cref="EmptyPad"/>.</summary>
         public static NativeStockpileLook VanillaPile(int nativeGood, int level) =>
             StockpileMarker.TryVanillaPileCode(nativeGood, level, out int code) ? new NativeStockpileLook(code) : EmptyPad;
-        /// <summary>A vanilla pile of a native good that follows the claimed quantity: the level is
-        /// quantity / stack size of the stockpile good, rounded up, mapped onto that good's native
-        /// levels (planks 2, hops 3, stone 4, iron 6, pitch 7, wheat 9, ale 14, flour 16). The marker
-        /// is rewritten whenever the level changes. Another good returns <see cref="EmptyPad"/>.</summary>
+        /// <summary>A vanilla pile of a native good that follows the claimed quantity. Multiply the
+        /// fraction of the stack occupied by the number of native levels, round up and cap at the
+        /// full level. Supported goods are planks 2, hops 3, stone 4, iron 6, pitch 7, wheat 9,
+        /// ale 14 and flour 16. The marker is updated whenever the level changes. Another good
+        /// returns <see cref="EmptyPad"/>.</summary>
         /// <param name="nativeGood">Native eGoods index.</param>
         public static NativeStockpileLook VanillaFill(int nativeGood) =>
             StockpileMarker.PileLevels(nativeGood) > 0 ? new NativeStockpileLook(StockpileMarker.FillLookBase + nativeGood) : EmptyPad;
