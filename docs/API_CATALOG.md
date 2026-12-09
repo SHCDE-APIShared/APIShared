@@ -296,6 +296,15 @@ may not yet be present in published downloads.
 
 Requires APIShared 0.7.0 or later; register through `ApiShared.ForMod(ownerGuid).Network`; no SerpsModsHost
 dependency is required. `RegisterChore<T>` retains synchronous simulation execution.
+APIShared 0.84.1 adds `RegisterStableMessage<T>`, `RegisterStableChore<T>`,
+and `RegisterStableAuthenticatedChore<T>`. Stable routes carry the plugin GUID,
+registration ID, transport and protocol version. Register the same routes on
+all peers before entering the lobby, including when a feature is disabled.
+See the [stable channel guide](THIRD_PARTY_GUIDE.md#stable-network-channels).
+
+Legacy channel contracts follow. Their assigned packet IDs still depend on
+registration order.
+
 `RegisterMessage<T>` snapshots payload and Steam identity before FIFO Unity dispatch.
 `RegisterAuthenticatedChore<T>` (0.23.0 or later) provides a native-verified issuer and
 Chore-only single-serialization submission; it grants no foreign-control permission.

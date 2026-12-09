@@ -730,6 +730,10 @@ if (import is ICoopAiStartPreviewCapability preview &&
 - Registrations are permanent; return null to contribute nothing. Plans exist only for
   the current attempt. The capability requires the mission lifecycle.
 
+When the game quits from the menu or through Unity's orderly quitting event, the
+active mission ends once with `MissionEndReason.ApplicationExit`. If it already
+ended for another reason, that reason remains final.
+
 ## Mission settings and presets
 
 Mission settings preparation, personal values, settings participant diagnostics, presets
@@ -1030,6 +1034,31 @@ your existing protocol lock. Consumers still own channel registration,
 world-token issuance, replay checks and execution receipts.
 
 ### Control-plane messages
+
+### Stable network channels
+
+Starting with APIShared 0.84.1, register a stable channel on Unity after the
+Extender initializes, before any multiplayer lobby. Register all required
+channels on every peer even when settings disable their feature.
+
+| Method | Use |
+| --- | --- |
+| `RegisterStableMessage<T>(id, version, receive, options)` | Steam control or presentation messages. The callback runs on Unity with the Steam sender. Revalidate sender authority and session before applying state. |
+| `RegisterStableChore<T>(id, version, execute, options)` | Tick-synchronous simulation actions delivered on all peers, including the sender. |
+| `RegisterStableAuthenticatedChore<T>(id, version, execute, options)` | Tick-synchronous simulation actions with native issuer evidence for ownership and permission checks. |
+
+Use an explicit MessagePack formatter and change the route's version when the
+wire format or its meaning changes. Use `MaximumBodyBytes` for Chores to account
+for framing. Stable sends require the initialized Unity thread. A successful
+send result confirms submission. Chore sends use the native queue.
+
+Migrating changes the wire route, so update all peers together. The lobby checks
+the stable routes and the remaining Extender packet assignments before a launch.
+When a mismatch is reported, compare the `PACKET_ROUTE_LOCAL` entries from both
+logs. `DrainParkedStableMessages()` is for the transition owner while the game is
+parked between multiplayer lobbies and the normal receive pump is inactive.
+
+### Legacy message channels
 
 `RegisterMessage<T>(id, receive, options)` is for control-plane data and presentation,
 never simulation mutation. The raw callback deep-copies only the payload and
