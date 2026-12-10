@@ -114,7 +114,7 @@ namespace APIShared.Networking
             return CheckStart(lobby);
         }
 
-        internal static LobbyLaunchGuardResult CheckStart(Platform_Multiplayer.MPLobby lobby)
+        internal static LobbyLaunchGuardResult CheckStart(Platform_Multiplayer.MPLobby lobby, bool refreshLocalReport = false)
         {
             if (lobby == null || captureStableKeys == null) return default;
             if (!TryReadHumans(lobby, out ulong[] humans))
@@ -123,7 +123,7 @@ namespace APIShared.Networking
             if (bindingFailure != null)
                 return LobbyLaunchGuardResult.Rejected(bindingFailure + " Multiplayer packet compatibility could not be checked.");
             EnsureSteamCallbacks();
-            if (!TryPublish(lobby, humans, out string epoch, out RouteSnapshot snapshot))
+            if (!TryPublish(lobby, humans, out string epoch, out RouteSnapshot snapshot, refreshLocalReport))
                 return LobbyLaunchGuardResult.Waiting("Waiting for the multiplayer packet route check.");
             if (snapshot.Backend != PacketRouteBackend.Ready)
             {
@@ -190,7 +190,8 @@ namespace APIShared.Networking
             (backend == PacketRouteBackend.CarrierUnavailable ? "APIShared packet transport" : "APIShared synchronized Chore transport") +
             " is unavailable for " + player + ". Check that player's BepInEx log.";
 
-        private static bool TryPublish(Platform_Multiplayer.MPLobby lobby, ulong[] humans, out string epoch, out RouteSnapshot snapshot)
+        private static bool TryPublish(Platform_Multiplayer.MPLobby lobby, ulong[] humans, out string epoch,
+            out RouteSnapshot snapshot, bool refreshLocalReport = false)
         {
             epoch = null;
             snapshot = default;
@@ -220,7 +221,7 @@ namespace APIShared.Networking
 
             snapshot = Capture();
             string report = PacketRouteAgreementPolicy.CreateReport(epoch, snapshot.StableDigest, snapshot.LegacyDigest, snapshot.Backend);
-            if (report != publishedReport)
+            if (refreshLocalReport || report != publishedReport)
             {
                 SteamMatchmaking.SetLobbyMemberData(lobby.id, ReportKey, report);
                 publishedReport = report;

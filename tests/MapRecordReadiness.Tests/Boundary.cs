@@ -14,6 +14,7 @@ internal static class Boundary
     internal static int MapStarts, SaveStarts, Captures, Popups, StartWithdrawals, SaveExchangeChecks;
     internal static bool MainThread = true, Prepare = true, SendOk = true, SaveVeto, SaveGuardWaiting;
     internal static APIShared.Lobby.LobbyLaunchGuardState MapRouteState;
+    internal static int SaveRouteRefreshes;
     internal static bool MapAliasHookAvailable = true;
     internal static ulong Local = 2001, Host = 2001;
     internal static string Settings = "host-settings", Path;
@@ -164,8 +165,11 @@ namespace APIShared.Networking
     }
     internal static class PacketRouteAgreement
     {
-        internal static Lobby.LobbyLaunchGuardResult CheckStart(Platform_Multiplayer.MPLobby lobby) =>
-            new Lobby.LobbyLaunchGuardResult(Boundary.MapRouteState, "fixture packet route agreement");
+        internal static Lobby.LobbyLaunchGuardResult CheckStart(Platform_Multiplayer.MPLobby lobby, bool refreshLocalReport = false)
+        {
+            if (refreshLocalReport) Boundary.SaveRouteRefreshes++;
+            return new Lobby.LobbyLaunchGuardResult(Boundary.MapRouteState, "fixture packet route agreement");
+        }
     }
 }
 namespace APIShared.Localization
@@ -173,7 +177,8 @@ namespace APIShared.Localization
     internal static class UiText
     {
         internal static string Get(string key, params object[] arguments) =>
-            arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
+            key == "LobbyLaunch.MapAwaitingPeer" && arguments.Length == 0 ? "Waiting for confirmation from {0}." :
+                arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
     }
 }
 namespace APIShared.Economy
