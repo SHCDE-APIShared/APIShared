@@ -600,7 +600,7 @@ namespace APIShared
             return string.Join(" ", peers.Select(peer =>
             {
                 if (!PeerObservations.TryGetValue(peer, out byte[] observed))
-                    return UiText.Get("LobbyLaunch.MapAwaitingPeer", LobbyReadinessSupport.PlayerName(peer));
+                    return UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", LobbyReadinessSupport.PlayerName(peer));
                 if (observed[0] == DiffObservation)
                     return UiText.Get("LobbyLaunch.MapPeerMismatch", LobbyReadinessSupport.PlayerName(peer), CategoryLabels(Differences(pending.Metadata, observed, 1)));
                 string phase = observed[0] == ConfigurationObservation ? "MapConfigurationWaiting" : "MapProductionWaiting";

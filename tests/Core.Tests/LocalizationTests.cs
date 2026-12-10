@@ -92,6 +92,13 @@ namespace APISharedTests
             {
                 var locale = TextCatalog.Parse(File.ReadAllText(path));
                 CollectionAssert.AreEquivalent(english.Keys.ToArray(), locale.Keys.ToArray(), path);
+                const string waitingKey = "LobbyLaunch.MapAwaitingPeer";
+                const string peers = "Peer {literal}, Grüße";
+                var waiting = locale[waitingKey];
+                Assert.IsTrue(waiting.Contains("{Peers}"), path);
+                Assert.IsFalse(waiting.Contains("{0}"), path);
+                Assert.AreEqual(waiting.Replace("{Peers}", peers),
+                    UiText.ForLocale(Path.GetFileNameWithoutExtension(path), waitingKey, "Peers", peers), path);
                 foreach (var entry in english) Assert.IsTrue(TextCatalog.SamePlaceholders(entry.Value, locale[entry.Key]), path + ": " + entry.Key);
             }
             Assert.AreEqual("Different mods", english["LobbyMismatch.Title"]);

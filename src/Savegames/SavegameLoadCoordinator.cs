@@ -442,8 +442,7 @@ namespace APIShared
         {
             if (pending == null || !attemptHost || released || loading || DateTime.UtcNow < waitNoticeAt) return;
             string reason = waitingReason ?? (agreement.Ready ? UiText.Get("LobbyLaunch.MapConfigurationWaiting") :
-                UiText.Get("LobbyLaunch.MapAwaitingPeer").Replace("{0}",
-                    string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
+                UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
             if (announcedWaiting == reason) return;
             announcedWaiting = reason;
             Lobby.LobbyLaunchStatus.ReportPreparationWaiting(log, reason,

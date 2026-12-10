@@ -5,6 +5,8 @@
     <Reference Include="MessagePack"><HintPath>$(ExtenderDir)/MessagePack.dll</HintPath></Reference>
     <Reference Include="MessagePack.Annotations"><HintPath>$(ExtenderDir)/MessagePack.Annotations.dll</HintPath></Reference>
     <Compile Include="../../src/Maps/MapLoadPolicy.cs" Link="Production/MapLoadPolicy.cs"/>
+    <Compile Include="../../src/Localization/TextCatalog.cs" Link="Production/TextCatalog.cs"/>
+    <Content Include="../../Locales/en-US.txt" Link="Locales/en-US.txt"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Compile Include="../../src/Savegames/MapRecordLoadCoordinator.cs" Link="Production/MapRecordLoadCoordinator.cs"/>
     <Compile Include="../../src/Savegames/MapRecordLoadCoordinator.LobbySnapshot.cs" Link="Production/MapRecordLoadCoordinator.LobbySnapshot.cs"/>
     <Compile Include="../../src/GameModes/CustomizedLaunchOrigins.cs" Link="Production/CustomizedLaunchOrigins.cs"/>

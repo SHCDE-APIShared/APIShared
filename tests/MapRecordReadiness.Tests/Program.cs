@@ -314,6 +314,19 @@ internal static class Program
             "an exception in the provider becomes a rejection");
     }
 
+    private static void TestSaveWaitingNotification()
+    {
+        Reset();
+        Save();
+        typeof(SavegameLoadCoordinator).GetField("waitNoticeAt", BindingFlags.Static | BindingFlags.NonPublic)
+            .SetValue(null, DateTime.UtcNow.AddSeconds(-1));
+        SaveTick();
+        SaveTick();
+        Check(Boundary.SaveStarts == 0 &&
+            Boundary.WaitingBroadcast.SequenceEqual(new[] { "Waiting for confirmation from peer-2002." }),
+            "The save wait reports its unconfirmed peer once without releasing the load.");
+    }
+
     public static void Main()
     {
         SavegameLoadCoordinator.Initialize(null); MapRecordLoadCoordinator.Initialize(null);
@@ -322,6 +335,7 @@ internal static class Program
             (path, supported) => Boundary.DecideMapLoad?.Invoke(path, supported) ?? MapLoadDecision.Allow(), out _),
             "test provider registers for the duration of this process");
         TestMapLoadPolicy();
+        TestSaveWaitingNotification();
         Reset(solo: true); Start();
         Check(Boundary.MapStarts == 1 && Boundary.Captures == 1 && Boundary.Sent.Count == 0, "solo MP captures own map but needs no network echo");
         Check(!MapRecordLoadCoordinator.ValidateNativeAdmission(Boundary.Path, true), "GO publication alone never grants a native ticket");

@@ -176,9 +176,13 @@ namespace APIShared.Localization
 {
     internal static class UiText
     {
+        private static readonly TextCatalog WaitingCatalog = new TextCatalog(
+            System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "Locales", "en-US.txt")), _ => null);
+
         internal static string Get(string key, params object[] arguments) =>
-            key == "LobbyLaunch.MapAwaitingPeer" && arguments.Length == 0 ? "Waiting for confirmation from {0}." :
-                arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
+            key == "LobbyLaunch.MapAwaitingPeer"
+                ? WaitingCatalog.Get("en-US", key, arguments)
+                : arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
     }
 }
 namespace APIShared.Economy
