@@ -32,7 +32,8 @@ namespace APIShared
                     throw new InvalidOperationException("Vanilla troop HUD fields have an unexpected layout.");
 
                 List<UnitHudUnitSnapshot> selected = buffers.Selected;
-                bool selectionComplete = TryCaptureSelectedUnits(selected, buffers.Seen);
+                bool selectionComplete = TryCaptureSelectedUnits(selected, buffers.Seen,
+                    out LocalSelectionSnapshot selection, out int unreadableIndex);
                 List<DisplayEntry> entries = BuildEntries(selected, vanillaCounts, selectionComplete, UnitHudSurface.TroopSelection, buffers);
                 int pages = Math.Max(1, (entries.Count + TroopSlotCount - 1) / TroopSlotCount);
                 int page = Math.Max(0, Math.Min(requestedPage, pages - 1));
@@ -80,7 +81,7 @@ namespace APIShared
                     visibleSlots.Clear();
                     visibleSlots.AddRange(snapshots);
                 }
-                RememberRenderedTroopSelection();
+                RememberRenderedTroopSelection(selection, unreadableIndex);
             }
             finally
             {
@@ -173,17 +174,15 @@ namespace APIShared
             else return;
             CategoryRegistration category = GetCategory(key);
             if (category == null) return;
-            List<UnitHudUnitSnapshot> matches = CaptureSelectedUnits().Where(x => ReferenceEquals(Classify(x, UnitHudSurface.TroopSelection), category)).ToList();
-            UnitHudCategorySnapshot snapshot = Snapshot(category, matches);
-            if (mouse == UnitHudMouseButton.Left)
-                SetSelection(matches.Select(x => x.GameId));
-            else if (mouse == UnitHudMouseButton.Right)
-            {
-                var ids = new HashSet<int>(matches.Select(x => x.GameId));
-                SetSelection(CaptureSelectedUnits().Where(x => !ids.Contains(x.GameId)).Select(x => x.GameId));
-            }
-            NotifyInteraction(new UnitHudInteractionContext(mouse, snapshot));
             args.Handled = true;
+            if (!TryCaptureSelectedUnits(out List<UnitHudUnitSnapshot> selected)) return;
+            List<UnitHudUnitSnapshot> matches = selected
+                .Where(x => ReferenceEquals(Classify(x, UnitHudSurface.TroopSelection), category)).ToList();
+            if (matches.Count == 0) return;
+            UnitHudCategorySnapshot snapshot = Snapshot(category, matches);
+            if (mouse != UnitHudMouseButton.Middle)
+                ApplyTroopGroupSelection(selected, matches, mouse == UnitHudMouseButton.Left);
+            NotifyInteraction(new UnitHudInteractionContext(mouse, snapshot));
         }
 
         // Runs after Vanilla's control-group populate every frame while the panel is open, over

@@ -13,6 +13,8 @@ internal static class Boundary
     internal static Delegate MapHook, SaveHook, RefreshHook;
     internal static int MapStarts, SaveStarts, Captures, Popups, StartWithdrawals, SaveExchangeChecks;
     internal static bool MainThread = true, Prepare = true, SendOk = true, SaveVeto, SaveGuardWaiting;
+    internal static APIShared.Lobby.LobbyLaunchGuardState MapRouteState;
+    internal static int SaveRouteRefreshes;
     internal static bool MapAliasHookAvailable = true;
     internal static ulong Local = 2001, Host = 2001;
     internal static string Settings = "host-settings", Path;
@@ -160,13 +162,23 @@ namespace APIShared.Networking
         internal MessageChannel<T> RegisterMessage<T>(string id, Action<NetworkMessage<T>> receive, MessageChannelOptions<T> options) where T : class
         { Boundary.Receivers.Add(typeof(T), (packet, sender) => receive(new NetworkMessage<T> { Packet = (T)packet, SenderSteamId = sender })); return new MessageChannel<T>(); }
     }
+    internal static class PacketRouteAgreement
+    {
+        internal static Lobby.LobbyLaunchGuardResult CheckStart(Platform_Multiplayer.MPLobby lobby, bool refreshLocalReport = false)
+        {
+            if (refreshLocalReport) Boundary.SaveRouteRefreshes++;
+            return new Lobby.LobbyLaunchGuardResult(Boundary.MapRouteState, "fixture packet route agreement");
+        }
+    }
+
 }
 namespace APIShared.Localization
 {
     internal static class UiText
     {
         internal static string Get(string key, params object[] arguments) =>
-            arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
+            key == "LobbyLaunch.MapAwaitingPeer" && arguments.Length == 0 ? "Waiting for confirmation from {0}." :
+                arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
     }
 }
 namespace APIShared.Economy
@@ -189,8 +201,9 @@ namespace APIShared.Lobby
     internal enum LobbyLaunchGuardState { Ready, Waiting, Rejected }
     internal readonly struct LobbyLaunchGuardResult
     {
-        internal LobbyLaunchGuardState State => Boundary.SaveGuardWaiting ? LobbyLaunchGuardState.Waiting : LobbyLaunchGuardState.Ready;
-        internal string Reason => Boundary.SaveGuardWaiting ? "fixture simulation acknowledgement pending" : null;
+        internal LobbyLaunchGuardResult(LobbyLaunchGuardState state, string reason) { State = state; Reason = reason; }
+        internal LobbyLaunchGuardState State { get; }
+        internal string Reason { get; }
     }
     internal readonly struct LobbyLaunchGuardDecision
     {
@@ -223,7 +236,12 @@ namespace APIShared.Multiplayer
     internal static class SimulationAgreement
     {
         internal static Lobby.LobbyLaunchGuardResult AdvancePreparedSaveExchange(ulong lobbyId)
-        { Boundary.SaveExchangeChecks++; return default; }
+        {
+            Boundary.SaveExchangeChecks++;
+            return Boundary.SaveGuardWaiting
+                ? new Lobby.LobbyLaunchGuardResult(Lobby.LobbyLaunchGuardState.Waiting, "fixture simulation acknowledgement pending")
+                : default;
+        }
     }
 }
 namespace APIShared.ModSettings { internal static class ModSettingsApplication { internal static bool PrepareLaunch() { Boundary.DuringPrepare?.Invoke(); return Boundary.Prepare; } } }

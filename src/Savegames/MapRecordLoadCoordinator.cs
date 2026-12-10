@@ -504,6 +504,14 @@ namespace APIShared
                     phase = "before GO";
                     CheckContext();
                     if (!FingerprintMatches(true)) throw new InvalidOperationException(FingerprintMismatch());
+                    var routeAgreement = PacketRouteAgreement.CheckStart(lobby);
+                    if (routeAgreement.State == APIShared.Lobby.LobbyLaunchGuardState.Rejected)
+                        throw new InvalidOperationException(routeAgreement.Reason);
+                    if (routeAgreement.State == APIShared.Lobby.LobbyLaunchGuardState.Waiting)
+                    {
+                        SetConfigurationWaiting(routeAgreement.Reason);
+                        return;
+                    }
                     CheckFile();
                     if (!Economy.WorkerProductionAgreement.TryPrepareSaveAdmission(localPath, out bool productionWaiting, out string productionReason))
                     {

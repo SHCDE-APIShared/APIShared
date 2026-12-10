@@ -116,9 +116,8 @@ namespace APIShared
         private Panel armyHost;
         private static readonly ConditionalWeakTable<Border, TintCache> TintCaches = new ConditionalWeakTable<Border, TintCache>();
         private int lastFrame = -1;
-        private int[] lastTroopSelectionIds = Array.Empty<int>();
-        private int[] lastTroopSelectionTypes = Array.Empty<int>();
         private bool hasRenderedTroopSelection;
+        private int unreadableTroopSelectionIndex = -1;
         private LocalSelectionSnapshot lastRenderedTroopSelection;
         private int lastSpriteColour;
         private bool lastSpriteArabic;
@@ -148,7 +147,6 @@ namespace APIShared
             groupRecordsAvailable = recordsAvailable;
         }
 
-        private static void SetSelection(IEnumerable<int> ids) => EngineInterface.TroopSelectionChanged(ids.Where(x => x > 0).Distinct().ToArray());
 
         private readonly Stack<ArmyWorkBuffers> armyBufferPool = new Stack<ArmyWorkBuffers>();
 
