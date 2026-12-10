@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -99,6 +100,7 @@ namespace APIShared.Economy
         private static string approvedDescriptorDigest="";
         private static string lastSendFailure;
         private static ulong host,localId;
+        private static long nextHelloAt;
         private static bool initialized,committed;
         private static int posted;
         internal static event Action Changed;
@@ -200,6 +202,7 @@ namespace APIShared.Economy
                 // are unchanged. The host's first challenge can precede our observation.
                 localDigest="";
                 lastSendFailure=null;
+                nextHelloAt=0;
             }
             Refresh();
         }
@@ -238,7 +241,17 @@ namespace APIShared.Economy
                 }
                 else
                 {
-                    if(changed){committed=false;Send(0,host,"");if(token.Length!=0)Send(2,host,token);}
+                    // A submitted hello or challenge can be lost when Steam switches lobbies.
+                    // Retry on a subsequent lobby/launch refresh until a challenge is accepted.
+                    long now=Stopwatch.GetTimestamp();
+                    bool retryHello=!transition && token.Length==0 && !committed && local.LocalFailure==null && now>=nextHelloAt;
+                    if(changed || retryHello)
+                    {
+                        committed=false;
+                        nextHelloAt=now+2*Stopwatch.Frequency;
+                        Send(0,host,"");
+                        if(token.Length!=0)Send(2,host,token);
+                    }
                     SetResult(local.LocalFailure??(committed?"":"Pending"));
                 }
             }

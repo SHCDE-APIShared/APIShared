@@ -253,6 +253,9 @@ Automatic save restoration prepares host settings before loading. Multiplayer sa
 are identified by their actual load entry, including a host playing alone. Existing
 Extender property sync and application-backend transports carry the values; APIShared
 checks current human peers' fingerprints before releasing the host load request.
+When a human peer prepares a multiplayer load, it also republishes its required
+per-player reports through the existing settings transport. This repeats the reports
+after joining and before native loading, while each consumer retains its own readiness rules.
 The save provenance comes from the authenticated host, so client save copies need
 not contain APIShared metadata. Personal properties and presets remain local.
 Coop content does not imply multiplayer: the mission entry determines transport,

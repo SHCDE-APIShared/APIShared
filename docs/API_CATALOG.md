@@ -458,7 +458,9 @@ See the [networking guide](THIRD_PARTY_GUIDE.md#multiplayer-actions-and-messages
 `APIShared.Multiplayer.SimulationAgreement` (0.58.2) agrees on whether all peers can
 use each registered simulation feature before the native map load. Required features
 block unequal readiness. Optional features use the Vanilla path for the whole match
-unless every peer is ready. See the [registration contract](THIRD_PARTY_GUIDE.md#agreeing-on-simulation-features).
+unless every peer is ready. Its runtime fault report can attach stable owner, feature
+and cause identifiers so peer logs can be matched to the originating report.
+See the [registration contract](THIRD_PARTY_GUIDE.md#agreeing-on-simulation-features).
 
 `MultiplayerResyncEvents` (0.62.0) exposes common repair start/completion boundaries.
 It supplies no state transport: consumers decide whether to restore or deterministically

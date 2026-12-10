@@ -129,7 +129,7 @@ namespace APISharedTests
         public void OnlyExecutedEntryPhaseStartsAndCompletesAndCompletionCanRearmConsumers()
         {
             var events = new List<string>();
-            var registry = new MultiplayerResyncRegistry(e => Assert.Fail(e.ToString()));
+            var registry = new MultiplayerResyncRegistry((owner, id, phase, repair, error) => Assert.Fail(error.ToString()));
             Assert.IsTrue(registry.TryRegister("z", "later", () => events.Add("z-start"), () => {
                 Assert.IsFalse(registry.IsInProgress); events.Add("z-end");
             }, out _, 1));
@@ -154,12 +154,19 @@ namespace APISharedTests
         public void CriticalFailureFencesUntilWorldRetirementAndNeverManufacturesAnAbortCompletion()
         {
             int faults = 0, completed = 0; bool fail = true;
-            var registry = new MultiplayerResyncRegistry(e => faults++);
+            (string Owner, string Id, string Phase, long Repair, Exception Error) observed = default;
+            var registry = new MultiplayerResyncRegistry((owner, id, phase, repair, error) =>
+            {
+                faults++;
+                observed = (owner, id, phase, repair, error);
+            });
             Assert.IsTrue(registry.TryRegister("a", "critical", () => { }, () => {
                 completed++; if (fail) throw new InvalidOperationException("critical completion");
             }, out _, 0));
             registry.BeginWorld(1); registry.Start(0); registry.Complete(0);
             Assert.IsTrue(registry.IsInProgress); Assert.AreEqual(1, faults);
+            Assert.AreEqual(("a", "critical", "completion", 1L), (observed.Owner, observed.Id, observed.Phase, observed.Repair));
+            Assert.AreEqual("critical completion", observed.Error?.Message);
             registry.Complete(0); registry.ValidateNativeState(0);
             Assert.AreEqual(1, completed); Assert.AreEqual(1, faults);
             registry.EndWorld(2); Assert.IsTrue(registry.IsInProgress, "An old mission cannot retire this world.");
@@ -172,7 +179,7 @@ namespace APISharedTests
         public void LocalNativeEscapeIsTerminalRatherThanAOneSidedResume()
         {
             int failures = 0, ends = 0;
-            var registry = new MultiplayerResyncRegistry(e => failures++);
+            var registry = new MultiplayerResyncRegistry((owner, id, phase, repair, error) => failures++);
             Assert.IsTrue(registry.TryRegister("owner", "id", () => { }, () => ends++, out _, 0));
             registry.BeginWorld(1); registry.Start(0);
             Assert.IsTrue(registry.ValidateNativeState(10));
@@ -186,8 +193,8 @@ namespace APISharedTests
         public void BothPeersForgetOnlyTheirLedgerAtTheCommonBoundaries()
         {
             int hostLedger = 4, clientLedger = 3, hostPending = 4, clientPending = 4;
-            var host = new MultiplayerResyncRegistry(e => Assert.Fail(e.Message));
-            var client = new MultiplayerResyncRegistry(e => Assert.Fail(e.Message));
+            var host = new MultiplayerResyncRegistry((owner, id, phase, repair, error) => Assert.Fail(error.Message));
+            var client = new MultiplayerResyncRegistry((owner, id, phase, repair, error) => Assert.Fail(error.Message));
             Assert.IsTrue(host.TryRegister("fix", "ledger", () => hostLedger = 0, () => hostLedger = 0, out _, 0));
             Assert.IsTrue(client.TryRegister("fix", "ledger", () => clientLedger = 0, () => clientLedger = 0, out _, 0));
             host.BeginWorld(1); client.BeginWorld(99); // Process-local mission IDs need not match.
@@ -202,7 +209,7 @@ namespace APISharedTests
         [TestMethod]
         public void InvalidRegistrationAndDormantRepairDoNotAllocateAHistory()
         {
-            var registry = new MultiplayerResyncRegistry(e => { });
+            var registry = new MultiplayerResyncRegistry((owner, id, phase, repair, error) => { });
             Assert.IsFalse(registry.TryRegister("", "id", () => { }, () => { }, out _, 0));
             Assert.IsFalse(registry.TryRegister("a", "id", null, () => { }, out _, 0));
             registry.Start(0); Assert.IsFalse(registry.IsInProgress);

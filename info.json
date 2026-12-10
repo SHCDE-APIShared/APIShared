@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.87.0",
+  "Version": "0.87.4",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,7 +11,29 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
-      "Version": "0.87.0",
+      "Version": "0.87.4",
+      "Changes": [
+        "Log which mod feature stopped a multiplayer game and link the reporting player's log to the logs on the other computers.",
+        "Let AI lords recruit the next available raid unit when there is no Tunneler's Guild, while preserving Fixes recruitment and tunnelers for moat work.",
+        "Show who is still needed or why preparation stopped when starting a multiplayer map or loading a save.",
+        "Add custom stockpile sector storage with fixed or quantity-based graphics for single-player and editor worlds. Saved claims require NativeStorage record version 4 and a version 4 reader."
+      ]
+    },
+    {
+      "Version": "0.87.3",
+      "Changes": [
+        "Correct the hit unit and projectile IDs reported by the Script Extender's projectile damage and kill events on supported builds."
+      ]
+    },
+    {
+      "Version": "0.87.2",
+      "Changes": [
+        "Keep Custom Lord names and portraits when a loaded Coop Trail save is saved again, manually or automatically.",
+        "Retry the multiplayer packet route report while waiting for players to confirm a save load."
+      ]
+    },
+    {
+      "Version": "0.87.1",
       "Changes": [
         "Keep the matching subtitles for Custom Lords embedded in Trails when different messages are queued with Script Extender 2.15.1 or later.",
         "Count custom foods toward Granary capacity when the game processes worker deliveries.",

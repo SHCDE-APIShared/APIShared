@@ -12,6 +12,37 @@ namespace APIShared.Multiplayer
         private const string VanillaAiBuildingAccessSuffix = ".vanilla";
         internal const string AiBuildingAccessMismatch = "Players reported different AI building access rules.";
 
+        private const string FaultDetailsVersion = "d1";
+        private const int MaximumIdentifierLength = 96;
+        private const int MaximumFaultDetailsLength = 20 + 3 * MaximumIdentifierLength + 6;
+
+        internal static bool ValidId(string value) => ValidFaultId(value, allowPath: false);
+
+        private static bool ValidFaultId(string value, bool allowPath) =>
+            !string.IsNullOrEmpty(value) && value.Length <= MaximumIdentifierLength && value[0] != '/' &&
+            value.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+                c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || allowPath && c == '/');
+
+        internal static string EncodeFaultDetails(long epoch, string owner, string feature, string cause)
+        {
+            if (!ValidId(cause)) return null;
+            string ownerId = ValidId(owner) ? owner : "unknown";
+            string featureId = ValidFaultId(feature, allowPath: true) ? feature : "unknown";
+            return FormattableString.Invariant($"{FaultDetailsVersion}|{epoch}|{ownerId}|{featureId}|{cause}");
+        }
+
+        internal static string ReadFaultDetails(long epoch, string data)
+        {
+            if (data == null || data.Length > MaximumFaultDetailsLength ||
+                !data.StartsWith(FaultDetailsVersion + "|", StringComparison.Ordinal))
+                return null;
+            string[] parts = data.Split('|');
+            return parts.Length == 5 && parts[1] == epoch.ToString(CultureInfo.InvariantCulture) &&
+                ValidId(parts[2]) && ValidFaultId(parts[3], allowPath: true) && ValidId(parts[4])
+                ? $"owner={parts[2]} feature={parts[3]} reasonCode={parts[4]}"
+                : null;
+        }
+
         internal static bool IsResyncDigest(string digest) => digest != null && digest.Length == 64 &&
             digest.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
 

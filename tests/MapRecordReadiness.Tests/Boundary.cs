@@ -172,15 +172,6 @@ namespace APIShared.Networking
         }
     }
 }
-namespace APIShared.Localization
-{
-    internal static class UiText
-    {
-        internal static string Get(string key, params object[] arguments) =>
-            key == "LobbyLaunch.MapAwaitingPeer" && arguments.Length == 0 ? "Waiting for confirmation from {0}." :
-                arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
-    }
-}
 namespace APIShared.Economy
 {
     // External production agreement only; the real save coordinator below remains under test.
@@ -272,6 +263,7 @@ namespace APIShared
             };
         internal static SavegameModSettingsRecord PrepareHostSave(string path) => null;
         internal static void PublishPreparedHostValues() { }
+        internal static void RepublishRequiredPerPlayerReports(ulong preparedLobbyId) { }
         internal static void CancelLoadChoice() { }
         internal static void ClearRejectedNativeLoadRecord() { }
         internal static void AcceptPreparedClient(string path, SavegameModSettingsRecord record) { }

@@ -61,12 +61,13 @@ namespace APIShared.Multiplayer
                 NativeRosterMatches = MultiplayerResyncDataNativeRuntime.NativeRosterMatches,
                 HasFreeQueueSlot = NativeChoreContext.HasFreeQueueSlot,
                 Timestamp = Stopwatch.GetTimestamp,
+                SampleFaultTick = SampleFaultTick,
                 Frequency = Stopwatch.Frequency,
                 NewNonce = NewNonce,
                 EnqueueUnity = UnityMainThreadDispatch.TryEnqueue,
                 Send = (recipient, packet) => channel.SendToSteamPeer(packet, recipient),
                 UnderEngineMonitor = RunUnderEngineMonitor,
-                ReportFault = reason => SimulationAgreement.ReportFault("Multiplayer resync data: " + reason),
+                ReportFault = ReportFault,
                 Completed = Completed
             });
             channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterStableMessage<MultiplayerResyncDataPacket>(
@@ -149,6 +150,7 @@ namespace APIShared.Multiplayer
         }
 
         private static void ApplyAgreement(bool enabled) => session?.Reset();
+        internal static long? ActiveRepair => session?.ActiveRepair;
         internal static void OnNativeStart() => session?.OnNativeStart();
         internal static void OnEngineRun() => session?.OnEngineRun();
         internal static bool AllowHostCompletion(long manager) => session?.AllowHostCompletion(manager) ?? !HasActiveAttempt;
@@ -158,6 +160,19 @@ namespace APIShared.Multiplayer
         internal static void OnNativeCompleted() => session?.OnNativeCompleted();
         internal static byte[][] CaptureRecords(IReadOnlyList<Record> providers, byte[][] records, bool earlyOnly) =>
             MultiplayerResyncDataSession.CaptureRecords(providers, records, earlyOnly);
+        private static void ReportFault(MultiplayerResyncDataSession.Fault fault)
+        {
+            var owner = fault.ProviderFailure ? fault.Record.Owner : APISharedPlugin.PluginGuid;
+            var feature = fault.ProviderFailure ? fault.Record.Id : "multiplayer-resync-data";
+            SimulationAgreement.ReportFault(owner, feature, fault.Code, fault.Diagnostic, fault.Exception, fault.Tick);
+        }
+        internal static long? SampleFaultTick(long? expectedSession = null)
+        {
+            if (!MultiplayerResyncDataNativeRuntime.HoldsEngineMonitor) return null;
+            var context = MissionLifecycleService.ActiveContext;
+            if (context == null || expectedSession.HasValue && expectedSession.Value != context.SessionId) return null;
+            return Simulation.SimulationClock.TryGetCurrentTick(context, out int tick) ? (long?)tick : null;
+        }
         private static void RunUnderEngineMonitor(Action action)
         {
             lock (Economy.WorkerProductionWorldSafety.EngineGate) action();
