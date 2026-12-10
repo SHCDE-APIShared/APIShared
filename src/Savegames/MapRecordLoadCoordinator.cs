@@ -193,7 +193,7 @@ namespace APIShared
             var header = MapFileManager.Instance.GetHeaderFromFileNameMP(lobby.mapFileName, Checksum(lobby));
             if (header == null || !SameMap(header.fileName, lobby.mapFileName) ||
                 unchecked((int)header.crc) != Checksum(lobby) || string.IsNullOrEmpty(header.filePath))
-                throw new InvalidDataException(UiText.Get("LobbyLaunch.MapFileUnavailable", lobby.mapFileName));
+                throw new InvalidDataException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", lobby.mapFileName));
             return header;
         }
         // Local Play/solo Coop load the receiver's selected header directly; their
@@ -249,7 +249,7 @@ namespace APIShared
             if (preparedSnapshot == null || lastSnapshot == null) return UiText.Get("LobbyLaunch.MapFingerprintMismatch");
             var changes = preparedSnapshot.DescribeChanges(lastSnapshot);
             return changes.Count == 0 ? UiText.Get("LobbyLaunch.MapFingerprintMismatch") :
-                UiText.Get("LobbyLaunch.MapChanged", CategoryLabels(changes));
+                UiText.Get("LobbyLaunch.MapChanged", "Categories", CategoryLabels(changes));
         }
 
         private static void Request(Platform_Multiplayer self)
@@ -285,7 +285,7 @@ namespace APIShared
                 if (hostId != local || !humans.Contains(local)) throw new InvalidOperationException("The local host is not the current lobby owner and member.");
                 localPath = PrepareLocalPath(lobby);
                 if (!File.Exists(localPath))
-                    throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", lobby.mapFileName));
+                    throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", lobby.mapFileName));
                 localRecords = Capture(localPath, out localHash);
                 Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
                 preparedSnapshot = lastSnapshot = new LobbySnapshot(lobby);
@@ -372,7 +372,7 @@ namespace APIShared
             if (packet.Operation == 3 && packet.Metadata == null && host == hostId && IsCurrentEnvelope(packet, lobby))
             {
                 if (lobby.isHost && message.SenderSteamId != host)
-                    Abort(UiText.Get("LobbyLaunch.MapPeerCancelled", LobbyReadinessSupport.PlayerName(message.SenderSteamId), packet.Reason), notify: true, phase: "peer rejection");
+                    Abort(UiText.Get("LobbyLaunch.MapPeerCancelled", "Peer", LobbyReadinessSupport.PlayerName(message.SenderSteamId), "Reason", packet.Reason), notify: true, phase: "peer rejection");
                 else if (!lobby.isHost && message.SenderSteamId == host)
                     Abort("Host cancelled map preparation: " + packet.Reason, notify: false, phase: "host cancellation");
                 return;
@@ -469,7 +469,7 @@ namespace APIShared
             if (localPath != null) return;
             localPath = PrepareLocalPath(lobby);
             if (!File.Exists(localPath))
-                throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", pending.SaveName));
+                throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", pending.SaveName));
             localRecords = Capture(localPath, out localHash);
             Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
             string mismatch = SavegameRecordComparison.Describe(pending.Records, localRecords, LobbyReadinessSupport.PlayerName(SteamUser.GetSteamID().m_SteamID));
@@ -591,7 +591,7 @@ namespace APIShared
             if (!attemptHost)
             {
                 if (!fingerprintMatched && lastSnapshot != null)
-                    return UiText.Get("LobbyLaunch.MapLocalMismatch", CategoryLabels(Differences(pending.Metadata, lastSnapshot.Digests)));
+                    return UiText.Get("LobbyLaunch.MapLocalMismatch", "Categories", CategoryLabels(Differences(pending.Metadata, lastSnapshot.Digests)));
                 return UiText.Get("LobbyLaunch.MapAwaitingHost");
             }
 
@@ -602,9 +602,9 @@ namespace APIShared
                 if (!PeerObservations.TryGetValue(peer, out byte[] observed))
                     return UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", LobbyReadinessSupport.PlayerName(peer));
                 if (observed[0] == DiffObservation)
-                    return UiText.Get("LobbyLaunch.MapPeerMismatch", LobbyReadinessSupport.PlayerName(peer), CategoryLabels(Differences(pending.Metadata, observed, 1)));
+                    return UiText.Get("LobbyLaunch.MapPeerMismatch", "Peer", LobbyReadinessSupport.PlayerName(peer), "Categories", CategoryLabels(Differences(pending.Metadata, observed, 1)));
                 string phase = observed[0] == ConfigurationObservation ? "MapConfigurationWaiting" : "MapProductionWaiting";
-                return UiText.Get("LobbyLaunch.MapPeerPreparation", LobbyReadinessSupport.PlayerName(peer), UiText.Get("LobbyLaunch." + phase));
+                return UiText.Get("LobbyLaunch.MapPeerPreparation", "Peer", LobbyReadinessSupport.PlayerName(peer), "Stage", UiText.Get("LobbyLaunch." + phase));
             }));
         }
 
@@ -680,7 +680,7 @@ namespace APIShared
             Abort("Map selection cancelled.", notify: true, showError: false); return true;
         }
         private static string TimeoutReason() => released ? "Confirmed multiplayer map did not start within 30 seconds." :
-            UiText.Get("LobbyLaunch.MapTimedOut", WaitingReason());
+            UiText.Get("LobbyLaunch.MapTimedOut", "Reason", WaitingReason());
 
         internal static void Abort(string reason)
         {

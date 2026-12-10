@@ -172,19 +172,6 @@ namespace APIShared.Networking
         }
     }
 }
-namespace APIShared.Localization
-{
-    internal static class UiText
-    {
-        private static readonly TextCatalog WaitingCatalog = new TextCatalog(
-            System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "Locales", "en-US.txt")), _ => null);
-
-        internal static string Get(string key, params object[] arguments) =>
-            key == "LobbyLaunch.MapAwaitingPeer"
-                ? WaitingCatalog.Get("en-US", key, arguments)
-                : arguments.Length == 0 ? key : key + " " + string.Join(", ", arguments);
-    }
-}
 namespace APIShared.Economy
 {
     // External production agreement only; the real save coordinator below remains under test.

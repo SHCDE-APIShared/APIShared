@@ -1,5 +1,6 @@
 using APIShared;
 using APIShared.Maps;
+using APIShared.Localization;
 using APIShared.Savegames;
 using MessagePack;
 using System;
@@ -329,6 +330,7 @@ internal static class Program
 
     public static void Main()
     {
+        UiText.Configure(() => "en-US");
         SavegameLoadCoordinator.Initialize(null); MapRecordLoadCoordinator.Initialize(null);
         MapLoadPolicy.Initialize("test native image", new BepInEx.Logging.ManualLogSource());
         Check(MapLoadPolicy.TryRegister("fixture.map-policy",
@@ -403,18 +405,18 @@ internal static class Program
         Check(Boundary.MapStarts == 0, "host rehashes its own complete file immediately before GO");
         Reset(); Boundary.DuringCapture = () => File.AppendAllText(Boundary.Path, "changed while reading"); Start();
         Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains("changed while")), "hash brackets archive record reads");
+        Reset(); Start(); request = RequestPacket;
+        typeof(MapRecordLoadCoordinator).GetField("deadline", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, DateTime.UtcNow.AddSeconds(-1)); Tick();
+        Check(Boundary.MapStarts == 0 && Boundary.Broadcast.Single().Contains("Map preparation timed out. Waiting for confirmation from peer-2002.") &&
+            Boundary.Logs.Any(text => text.Contains("phase=timeout") && text.Contains("last observed:") && text.Contains(request.Token)),
+            "timeout must name the missing participant; chat was " + string.Join(" | ", Boundary.Broadcast));
         Reset(); Start(); request = RequestPacket; Mp.activeLobby.settings = "different native settings"; Receive(Reply(request));
-        Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains("MapCategory.Vanilla")), "changed native setup invalidates waiting preparation");
+        Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains(UiText.English("LobbyLaunch.MapCategory.Vanilla"))), "changed native setup invalidates waiting preparation");
         Reset(); Start(); Boundary.Host = 2002; Tick();
         Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains("owner")), "changed transport lobby owner invalidates preparation");
         Reset(); Start(); Mp.activeLobby.members[1].dummyToBeKicked = true; Tick();
         Check(Boundary.MapStarts == 0 && Boundary.Popups > 0, "pending-kick roster is never accepted");
 
-        Reset(); Start(); request = RequestPacket;
-        typeof(MapRecordLoadCoordinator).GetField("deadline", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, DateTime.UtcNow.AddSeconds(-1)); Tick();
-        Check(Boundary.MapStarts == 0 && Boundary.Broadcast.Single().Contains("peer-2002") &&
-            Boundary.Logs.Any(text => text.Contains("phase=timeout") && text.Contains("last observed:") && text.Contains(request.Token)),
-            "timeout names missing current participants and records the last comparison");
         Reset(); Start(); request = RequestPacket; Boundary.SendOk = false; Receive(Reply(request));
         Check(Boundary.MapStarts == 0, "release send failure never publishes GO");
 
@@ -493,7 +495,7 @@ internal static class Program
         Receive(staleObservation);
         Check(Boundary.WaitingBroadcast.Count == 1, "foreign and stale status cannot change chat");
         Receive(observation); Receive(observation);
-        Check(Boundary.WaitingBroadcast.Count == 2 && Boundary.WaitingBroadcast.Last().Contains("MapCategory.Mods") &&
+        Check(Boundary.WaitingBroadcast.Count == 2 && Boundary.WaitingBroadcast.Last().Contains(UiText.English("LobbyLaunch.MapCategory.Mods")) &&
             Boundary.Logs.Any(x => x.Contains("fixture.mod") && x.Contains("HostSetting") && x.Contains(RequestPacket.Token)) &&
             Boundary.MapStarts == 0, "authenticated mod mismatch updates chat and logs host property hashes but cannot admit a start");
         Receive(Reply(RequestPacket));
@@ -528,17 +530,17 @@ internal static class Program
         typeof(MapRecordLoadCoordinator).GetField("waitNoticeAt", BindingFlags.Static | BindingFlags.NonPublic)
             .SetValue(null, DateTime.UtcNow.AddSeconds(-1));
         Tick();
-        Check(Boundary.WaitingLocal.Single().Contains("MapCategory.Mods"), "client explains the wait locally if the status send fails");
+        Check(Boundary.WaitingLocal.Single().Contains(UiText.English("LobbyLaunch.MapCategory.Mods")), "client explains the wait locally if the status send fails");
 
         Reset(); Start(); request = RequestPacket;
         Mp.activeLobby.members.Add(new Platform_Multiplayer.MPLobbyMember { id = new Steamworks.CSteamID(3), SkirmishMember = true });
         Receive(Reply(request));
-        Check(Boundary.MapStarts == 0 && Boundary.Broadcast.Single().Contains("MapCategory.Ai") &&
+        Check(Boundary.MapStarts == 0 && Boundary.Broadcast.Single().Contains(UiText.English("LobbyLaunch.MapCategory.Ai")) &&
             Boundary.Logs.Any(text => text.Contains(request.Token) && text.Contains("ai=0") && text.Contains("ai=1")),
             "actual AI changes block GO and log both states under the shared attempt id");
 
         Reset(); Start(); request = RequestPacket; Boundary.Settings = "changed"; Receive(Reply(request));
-        Check(Boundary.Broadcast.Single().Contains("MapCategory.Mods") &&
+        Check(Boundary.Broadcast.Single().Contains(UiText.English("LobbyLaunch.MapCategory.Mods")) &&
             Boundary.Logs.Any(text => text.Contains("fixture.mod.HostSetting: ") && text.Contains(" -> ") && text.Contains(request.Token)),
             "mod drift identifies the owner and property in the correlated error");
         Boundary.Settings = "host-settings"; Start(); request = RequestPacket; Boundary.Settings = "changed"; Receive(Reply(request));
@@ -550,7 +552,8 @@ internal static class Program
         Receive(clientCancel, 2001);
         Check(Boundary.Broadcast.Count == 0, "a host packet echo cannot masquerade as a client rejection");
         Receive(clientCancel); Receive(clientCancel);
-        Check(Boundary.Broadcast.Single().Contains("peer-2002") && Boundary.Logs.Any(text => text.Contains(request.Token)),
+        Check(Boundary.Broadcast.Single().Contains("peer-2002 could not prepare the map: client rejected a record.") &&
+            Boundary.Logs.Any(text => text.Contains(request.Token)),
             "host reports the rejecting client once in lobby chat");
         request.Token = Guid.NewGuid().ToString("N");
         Reset(client: true); Receive(request, 2001);
@@ -575,10 +578,10 @@ internal static class Program
             "client rejects a v2 host and returns a scoped v2 cancellation");
 
         Reset(solo: true); Start(); Boundary.DuringPrepare = () => Boundary.Settings = "changed at final preparation";
-        Check(!ValidateMapStart() && Boundary.Broadcast.Single().Contains("MapCategory.Mods"),
+        Check(!ValidateMapStart() && Boundary.Broadcast.Single().Contains(UiText.English("LobbyLaunch.MapCategory.Mods")),
             "final admission checks the fingerprint after applying configuration");
         Reset(solo: true); Start(); Boundary.Prepare = false;
-        Check(!ValidateMapStart() && Boundary.Broadcast.Single().Contains("MapConfigurationWaiting"),
+        Check(!ValidateMapStart() && Boundary.Broadcast.Single().Contains(UiText.English("LobbyLaunch.MapConfigurationWaiting")),
             "pending configuration gets its own start-blocking reason");
 
         Reset(); Boundary.SaveRecords = new[] { Present(1) }; Save();
