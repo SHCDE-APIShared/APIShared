@@ -102,7 +102,9 @@ is permanent even if later shared-source startup fails; that process remains
 blocked until restart/reconfiguration. Enrollments and
 callbacks live for the process, with no unregister, `Dispose` or asynchronous
 cancellation. An enrolled save needs the qualified native writer and owned logical
-save context; enrollment alone cannot manufacture that context.
+save context; enrollment alone cannot manufacture that context. Enrollment is therefore
+refused when neither the normal/editor framework context nor the optional Script
+Extender provider is available.
 Every archived participant also needs a complete readable origin whose positive
 mission association matches the current native world. Zero or mismatched source
 session IDs refuse saving, including state-only cohorts.
@@ -703,8 +705,11 @@ under [Public limits](#public-limits).
 `VersionedSaveDataRegistration.RequireAtomicWrite` is additive and defaults to false.
 Register opted-in records after native initialization and inspect
 `VersionedSaveData.IsAtomicWriteAvailable`. It reports whether the protected writer
-and at least one archive context route are available. Registration also checks that
-there is a route for the declared scope and reports why it cannot register. The
+and the normal/editor save context are available, either through the framework producer
+or a bound optional Script Extender provider. Synchronized or Trail support alone does not
+qualify, because every scope also writes manual, quick and local autosaves. Registration
+reports why it cannot register; the feature then stays dormant and saves proceed without
+its records. The
 startup log identifies unavailable routes separately. A bound optional Script Extender
 provider is checked again on the actual call.
 

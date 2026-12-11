@@ -56,7 +56,8 @@ namespace APIShared.Savegames
         /// <summary>Isolated exceptions from capture, load, legacy reader and migration callbacks.</summary>
         public static long CallbackFailures => VersionedSaveDataRuntime.CallbackFailures;
         /// <summary>Whether the process-owned protected writer and checked atomic transaction are ready.
-        /// At least one archive-context route must also be available. Registration checks its own scope.
+        /// The normal/editor framework context or the optional Script Extender provider must also be
+        /// available; synchronized or Trail support alone does not qualify.
         /// An individual invocation can still fail to supply a context.</summary>
         public static bool IsAtomicWriteAvailable => Economy.WorkerProductionCriticalSaveRuntime.IsAvailable &&
             Economy.WorkerProductionCriticalSaveRuntime.ContextSupport.Supports(VersionedSaveScope.SaveGamesAndMaps);
@@ -76,7 +77,7 @@ namespace APIShared.Savegames
         /// native permission or a save guarantee. A later binding failure or invalid context window
         /// can still refuse the save. The existing writer retains all checks and fails before writing
         /// when required context is missing. This query does not change registration, record scope or
-        /// the independent-route meaning of <see cref="IsAtomicWriteAvailable"/>.</para>
+        /// the normal-route-based meaning of <see cref="IsAtomicWriteAvailable"/>.</para>
         /// </remarks>
         /// <param name="route">The intended route. Unknown or unnamed values report unavailable.</param>
         /// <param name="reason">Empty for a bound framework route; otherwise the missing binding or

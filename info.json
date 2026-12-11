@@ -16,7 +16,8 @@
         "Log which mod feature stopped a multiplayer game and link the reporting player's log to the logs on the other computers.",
         "Let AI lords recruit the next available raid unit when there is no Tunneler's Guild, while preserving Fixes recruitment and tunnelers for moat work.",
         "Show who is still needed or why preparation stopped when starting a multiplayer map or loading a save.",
-        "Add custom stockpile sector storage with fixed or quantity-based graphics for single-player and editor worlds. Saved claims require NativeStorage record version 4 and a version 4 reader."
+        "Add custom stockpile sector storage with fixed or quantity-based graphics for single-player and editor worlds. Saved claims require NativeStorage record version 4 and a version 4 reader.",
+        "Keep manual, quick and editor saves working if the normal save context is unavailable; save records that require it stay off and log an error instead of refusing every save."
       ]
     },
     {
