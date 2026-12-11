@@ -2572,6 +2572,8 @@ an active Steam multiplayer lobby outside a mission; failures are isolated and
 logged. The host combines loading reasons into one chat line after 1.5 seconds.
 Changes to the reasons during an ongoing wait stay in the log. An actionable block
 can produce one additional summary, such as when a consumer's timeout expires.
+A rejected start (or Coop ready) whose reason is not yet part of the shown summary
+is answered with one new summary.
 The shared line is at most 280 characters. Coop opens the normal system chat for the
 summary and skips the follow-up "ready" line. `IsAnnouncement` recognizes the shared
 system marker. Status text conveys no gameplay authority.

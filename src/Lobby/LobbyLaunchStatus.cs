@@ -225,6 +225,8 @@ namespace APIShared.Lobby
                 {
                     if (operation == LobbyLaunchOperation.Start || FRONT_Multiplayer.coopGame)
                     {
+                        // Only the host publishes the compact summary; client reasons reach it through the relay.
+                        if (isHost) Broadcast.ReopenForAttempt(Scope(lobbyId, isHost), item.Text);
                         RecordNotice(lobbyId, isHost, "attempt/" + owner, item);
                         return;
                     }

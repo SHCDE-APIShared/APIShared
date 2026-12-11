@@ -794,8 +794,10 @@ The bootstrap observes the selected `000shcdese` plugin before its Awake. The
 managed correction changes the two callback registrations in
 `BulkUnitDetours` before the Extender commits its own native transaction. It
 matches the registration names, patterns and original callback stack reads.
-The installed 2.15.0 assembly and the local 2.15.2 source have these faulty reads.
-Original callbacks remain eligible when the correction cannot establish the
+Observed 2026-12-11 in the Extender fork: tags v2.14.2 through v2.15.2 have the
+same faulty reads and registrations, and RedBird 1.5/1.6 capture RSP identically.
+There is no runtime Extender version gate; these contract checks accept or refuse
+a build. Original callbacks remain eligible when the correction cannot establish the
 managed or native contract, including builds that already use corrected reads.
 No native hook or new event publisher is installed by APIShared.
 
