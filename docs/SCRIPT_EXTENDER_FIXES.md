@@ -153,11 +153,13 @@ identifies the side missing a mod, and always points to the client's
 `BepInEx\LogOutput.log`. Additional differences are announced in the dialog and
 the complete detected list (names, GUIDs and both version states) is logged once per
 rejected attempt, independently of development diagnostics. Diagnostic comparison
-uses SE's lobby metadata and asset-over-plugin precedence, case-insensitive GUIDs,
-ordinal version matching and client-only exemptions; it never makes the join decision.
-Missing/invalid metadata or capture failures are explicitly reported instead of claiming
-a complete comparison. The original SE reason remains in the log and is shown when
-no complete explanatory comparison is available. The localized title "Different mods"
+uses SE's lobby metadata, field length limits, asset-over-plugin precedence,
+case-insensitive GUIDs, ordinal version matching and client-only exemptions.
+SE owns the join decision. When SE rejects a join based on the aggregate hash,
+the dialog shows the original reason and the log records zero per-mod differences.
+The comparison also reports missing or invalid metadata and capture failures.
+The original SE reason remains in the log and is shown when a complete comparison
+is unavailable. The localized title "Different mods"
 describes mod-list differences without claiming an incompatibility diagnosis. Text uses
 the [APIShared catalogs](THIRD_PARTY_GUIDE.md#apishared-interface-language). Consumer lobby-chat warnings are not affected.
 
@@ -171,10 +173,13 @@ multiplayer even when its manifest declares a client-side mod.
 
 After BepInEx has finished loading plugins, APIShared checks the loaded DLL
 paths for matching nested manifests that the Extender did not register. It
-logs each affected mod and its full directory under `NESTED_MOD_INSTALLATION`
-and shows one warning in the main menu. Close the game, move the entire affected
-mod directory directly under `BepInEx/plugins`, then restart. The diagnostic only
-reads the local installation and does not change loading or multiplayer decisions.
+logs each affected mod and its full directory under `NESTED_MOD_INSTALLATION`.
+The main menu shows one warning per launch, after any open confirmation dialog
+closes. The popup names the first affected folder and directs players to the log
+for additional matches. Close the game, move each affected mod directory directly
+under `BepInEx/plugins`, then restart. Registration of nested mods by the pack's
+own host satisfies this check. The diagnostic reads the local installation and
+leaves loading and multiplayer decisions to the Script Extender.
 
 ## Lobby start packets
 

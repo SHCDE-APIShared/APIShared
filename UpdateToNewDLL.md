@@ -3096,6 +3096,12 @@ publication. Legacy Post currently reconstructs its event arguments from the
 initial wrapper unit/XY and may replace the result: neither is authoritative.
 Capture effective arguments/native result at the existing Original call instead.
 
+For formation terminal checks, `Verify-Interop.ps1` also verifies the installed
+SDK's `GameUnit.r_TargetTilePositionX2` and `r_TargetTilePositionY2` as `UInt16`
+at typed offsets `0xE8` and `0xEA`. These fields hold the requested destination
+after tile validation, even if route creation fails. The target fields at
+`0xC4` and `0xC6` hold the current route leg.
+
 Keep the independent UnitMove owner publication and public lifecycle readiness
 separate from optional AI feature readiness. Preserve AI Before/After receipts,
 world/identity guards and group-dispatch behavior. Outer frame identity must bind

@@ -3,13 +3,22 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.87.4",
+  "Version": "0.87.5",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.87.5",
+      "Changes": [
+        "Show one main-menu warning when the Script Extender misses a nested mod installation. The warning explains how to fix the folder layout, and the log lists every affected mod.",
+        "Match the Script Extender's mod comparison in the lobby rejection dialog. When only the aggregate hash differs, show the original reason without naming individual mods as blockers.",
+        "Prepare RedBird's Windows imports at startup to reduce the risk of a hang when a mod installs its first hook with thread suspension.",
+        "Verify the final unit move target fields in the installed Script Extender SDK for Pathfinding's formation checks."
+      ]
+    },
     {
       "Version": "0.87.4",
       "Changes": [
