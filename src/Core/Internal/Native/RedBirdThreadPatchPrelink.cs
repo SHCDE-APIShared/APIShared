@@ -18,16 +18,16 @@ namespace APIShared
     // - Marshal.Prelink per method (PrelinkAll visits only public methods; these imports are internal):
     //   proven to remove the hang on CoreCLR and .NET Framework.
     // - One harmless call of each import used while peers are suspended (null thread handle, null address
-    //   of size 0, zeroed context with ContextFlags 0): Mono compiles the managed-to-native wrapper on the
-    //   first call, and its Prelink only resolves the export. The effect under the game's Unity Mono is
-    //   not yet verified in game.
+    //   of size 0, null pointer arguments): Mono compiles the managed-to-native wrapper on the first call,
+    //   and its Prelink only resolves the export. Pointer arguments are null because Mono's reflection
+    //   rejects System.Reflection.Pointer boxes. The effect under the game's Unity Mono is not yet
+    //   verified in game.
     // The AppDomain slot is shared with the mods' own workspace copy of this helper, so the
     // work and its log line happen once per process.
     internal static class RedBirdThreadPatchPrelink
     {
         private const string ImportType = "RedBird.Core.Memory.ThreadPatchScope+WindowsThreadMethods";
         internal const string ProcessSlot = "Serp.RedBirdThreadPatchPrelink.v1";
-        private const int X64ContextBytes = 1232; // CONTEXT size RedBird passes; 16-byte aligned below.
         private const uint PageReadOnly = 0x02;
         private static readonly object Gate = new object();
 
@@ -54,7 +54,7 @@ namespace APIShared
             }
         }
 
-        private static unsafe bool Bind(out string problem, out int methods)
+        private static bool Bind(out string problem, out int methods)
         {
             methods = 0;
             var failures = new List<string>();
@@ -74,26 +74,17 @@ namespace APIShared
             }
 
             // Calls ThreadPatchScope.ApplyCritical makes while peers are suspended. Each one fails without
-            // effect: null thread handle (never valid; the current-thread pseudo handle is -2), null address
-            // with size 0, and a zeroed context whose ContextFlags 0 selects no register set.
-            IntPtr buffer = Marshal.AllocHGlobal(X64ContextBytes + 16 + 16);
-            try
-            {
-                byte* raw = (byte*)buffer;
-                for (int index = 0; index < X64ContextBytes + 32; index++) raw[index] = 0;
-                void* context = (void*)(((long)raw + 15) & ~15L);
-                uint* word = (uint*)((byte*)context + X64ContextBytes);
-                Warm(imports, "SuspendThread", failures, IntPtr.Zero);
-                Warm(imports, "ResumeThread", failures, IntPtr.Zero);
-                // Pointer arguments are passed as null: Mono's reflection rejects System.Reflection.Pointer
-                // boxes (in-game 12.12.2026). Every call fails on its null handle/address before any write.
-                Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, null);
-                Warm(imports, "GetThreadContext", failures, IntPtr.Zero, null);
-                Warm(imports, "SetThreadContext", failures, IntPtr.Zero, null);
-                Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, null);
-                Warm(imports, "GetLastError", failures);
-            }
-            finally { Marshal.FreeHGlobal(buffer); }
+            // effect on its null thread handle (never valid; the current-thread pseudo handle is -2) or its
+            // null address of size 0, before anything is read or written through a pointer argument.
+            // Pointer arguments are passed as null, not as buffers: Mono's reflection rejects
+            // System.Reflection.Pointer boxes (in-game 12.12.2026).
+            Warm(imports, "SuspendThread", failures, IntPtr.Zero);
+            Warm(imports, "ResumeThread", failures, IntPtr.Zero);
+            Warm(imports, "GetExitCodeThread", failures, IntPtr.Zero, null);
+            Warm(imports, "GetThreadContext", failures, IntPtr.Zero, null);
+            Warm(imports, "SetThreadContext", failures, IntPtr.Zero, null);
+            Warm(imports, "VirtualProtect", failures, IntPtr.Zero, UIntPtr.Zero, PageReadOnly, null);
+            Warm(imports, "GetLastError", failures);
             problem = string.Join("; ", failures.ToArray());
             return failures.Count == 0;
         }
