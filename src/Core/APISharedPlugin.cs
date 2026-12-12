@@ -27,6 +27,8 @@ namespace APIShared
         private void Awake()
         {
             Internal.DebugLogHelper.InitializeDiagnostics(Config, Logger);
+            // Before any mod can install a suspending RedBird detour (deadlock safety net; never throws).
+            RedBirdThreadPatchPrelink.EnsureBound(RuntimeLogger);
             ModSettings.ModSettingsApplication.InitializeJournalStorage(RuntimeLogger);
             var migrationLog = RuntimeLogger;
             ModSettings.ModSettingsMigration.ReportProblem = text => NativeApiLog.Error(migrationLog, text);
