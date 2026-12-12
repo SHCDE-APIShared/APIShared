@@ -84,13 +84,11 @@ namespace APIShared.ScriptExtenderFixes
             host = element;
             host.Loaded += OnLoaded;
             host.Unloaded += OnUnloaded;
-            host.IsVisibleChanged += OnVisibilityChanged;
             QueuePresentation();
         }
 
         private void OnLoaded(object sender, RoutedEventArgs args) => QueuePresentation();
         private void OnUnloaded(object sender, RoutedEventArgs args) => Detach();
-        private void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) => QueuePresentation();
         private void OnMainChanged(object sender, PropertyChangedEventArgs args)
         {
             switch (args.PropertyName)
@@ -126,14 +124,23 @@ namespace APIShared.ScriptExtenderFixes
                 if (main != null) main.PropertyChanged += OnMainChanged;
             }
             if (main == null || !MainViewModel.viewModelLoaded || main.FrontEndMenu == null) return;
-            bool menuReady = host.IsVisible && main.Show_Frontend_MainMenu && !main.Show_IntroSequence;
+            // The zero-size binding host is only a lifecycle signal. The view model owns menu visibility.
+            bool menuReady = main.Show_Frontend_MainMenu && !main.Show_IntroSequence;
             bool dialogOpen = main.Show_HUD_Confirmation || main.Show_HUD_ConfirmationMP ||
                 main.Show_HUD_ConfirmationSM || main.Show_HUD_ConfirmationSands;
             if (!startup.TryPresent(menuReady, dialogOpen)) return;
 
             string body = message;
             Finish();
-            try { HUD_ConfirmationPopup.ShowConfirmationOKMessage(UiText.Get("NestedModWarning.Title"), () => { }, body); }
+            try
+            {
+                HUD_ConfirmationPopup.ShowConfirmationOKMessage(UiText.Get("NestedModWarning.Title"), () => { }, body);
+                // The standard 270-pixel panel clips the wrapped path and repair instructions.
+                current.ConfirmationPanelHeight = "480";
+                current.ConfirmationPanelHeightView = "585";
+                HUD_ConfirmationPopup.ConfirmationHeight = 480;
+                current.FrontEndMenu.UpdateFrontMenuPopupScale();
+            }
             catch (Exception error) { NativeApiLog.Warning(log, "Nested mod warning popup failed: " + error.Message); }
         }
 
@@ -151,7 +158,6 @@ namespace APIShared.ScriptExtenderFixes
             if (host == null) return;
             host.Loaded -= OnLoaded;
             host.Unloaded -= OnUnloaded;
-            host.IsVisibleChanged -= OnVisibilityChanged;
             host = null;
         }
     }
