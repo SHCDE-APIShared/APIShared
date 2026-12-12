@@ -336,7 +336,7 @@ Opt-in [Script Extender replacements](../src/ScriptExtenderReplacements/DOCUMENT
 provide the corrected `APIShared.ScriptExtenderReplacements.GamePathingManagerAPI`
 table methods. These require explicit caller migration and do not hook SE methods.
 
-APIShared also provides internal, binary-validated [Script Extender bugfixes](SCRIPT_EXTENDER_FIXES.md).
+APIShared also provides internal [Script Extender fixes and installation diagnostics](SCRIPT_EXTENDER_FIXES.md).
 They require no capability acquisition or consumer registration and are implemented
 separately in `src/ScriptExtenderFixes`. Unsupported dependency implementations are
 skipped without disabling the public services below. The popularity display correction

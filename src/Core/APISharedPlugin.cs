@@ -48,6 +48,7 @@ namespace APIShared
             try { Presentation.UiWorkRuntime.Initialize(RuntimeLogger); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Shared Unity work initialization failed: " + error); }
             ScriptExtenderFixes.LobbyMismatchRuntime.Initialize(RuntimeLogger);
+            ScriptExtenderFixes.NestedModWarning.Initialize(RuntimeLogger);
             Presentation.BuildingTooltipPresentation.Initialize(RuntimeLogger);
             // Logging only: unit-settled SE subscriptions start with the first consumer registration.
             Units.UnitSettledEvents.Initialize(RuntimeLogger);

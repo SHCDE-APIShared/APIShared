@@ -12,6 +12,7 @@ contracts follow from it.
 - [Lord media and custom AI slots](#lord-media-and-custom-ai-slots)
 - [Lord script diagnostics](#lord-script-diagnostics)
 - [Lobby mismatch dialog](#lobby-mismatch-dialog)
+- [Nested mod installation warning](#nested-mod-installation-warning)
 - [Lobby start packets](#lobby-start-packets)
 - [Popularity display](#popularity-display)
 - [UU-ImGUI shutdown](#uu-imgui-shutdown)
@@ -159,6 +160,21 @@ a complete comparison. The original SE reason remains in the log and is shown wh
 no complete explanatory comparison is available. The localized title "Different mods"
 describes mod-list differences without claiming an incompatibility diagnosis. Text uses
 the [APIShared catalogs](THIRD_PARTY_GUIDE.md#apishared-interface-language). Consumer lobby-chat warnings are not affected.
+
+## Nested mod installation warning
+
+BepInEx can load a plugin DLL from a nested directory such as
+`BepInEx/plugins/plugins/ExampleMod`. The Script Extender discovers loose mod
+manifests in the immediate children of `BepInEx/plugins`. A loaded plugin whose
+manifest was not registered can therefore be treated as gameplay-affecting in
+multiplayer even when its manifest declares a client-side mod.
+
+After BepInEx has finished loading plugins, APIShared checks the loaded DLL
+paths for matching nested manifests that the Extender did not register. It
+logs each affected mod and its full directory under `NESTED_MOD_INSTALLATION`
+and shows one warning in the main menu. Close the game, move the entire affected
+mod directory directly under `BepInEx/plugins`, then restart. The diagnostic only
+reads the local installation and does not change loading or multiplayer decisions.
 
 ## Lobby start packets
 
