@@ -72,6 +72,27 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void SavedKeyDoesNotResolveToAnotherModsBareIdWhenOwnerIsMissing()
+        {
+            string savedKey = UnitCatalog.KeyOf("alpha", "mamluk");
+            var registry = new UnitIdentityRegistry(_ => default, () => null, () => false, 1);
+            Assert.IsTrue(registry.Register("beta", savedKey, 83, out var other, out _));
+
+            var remaining = new[] { new UnitCatalogEntry(other.Owner, other.Id, other.NativeType) };
+            Assert.IsTrue(UnitCatalog.Resolve(remaining, savedKey, out var alias, out _));
+            Assert.AreEqual("beta", alias.OwnerGuid);
+            Assert.IsFalse(UnitCatalog.ResolveKey(remaining, savedKey, out var missing));
+            Assert.IsNull(missing.Key);
+
+            Assert.IsTrue(registry.Register("alpha", "mamluk", 23, out var original, out _));
+            var restored = new[] { remaining[0], new UnitCatalogEntry(original.Owner, original.Id, original.NativeType) };
+            Assert.IsTrue(UnitCatalog.ResolveKey(restored, savedKey, out var found));
+            Assert.AreEqual("alpha", found.OwnerGuid);
+            Assert.IsFalse(UnitCatalog.ResolveKey(restored, "Alpha:mamluk", out _));
+            Assert.IsFalse(UnitCatalog.ResolveKey(restored, savedKey + " ", out _));
+        }
+
+        [TestMethod]
         public void KeyOfRefusesIdsTheRegistryRefuses()
         {
             Assert.ThrowsExactly<ArgumentException>(() => UnitCatalog.KeyOf(" ", "mamluk"));

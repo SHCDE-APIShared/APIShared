@@ -14,7 +14,8 @@
       "Version": "0.94.0",
       "Changes": [
         "Share troop variants through the unit catalog, with their own movement rules, attack range, damage and voices.",
-        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs."
+        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs.",
+        "Reduce RAM usage for folder-loaded lord graphics by keeping atlas and team-colour mask pixels on the GPU."
       ]
     },
     {

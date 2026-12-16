@@ -116,15 +116,16 @@ code change per troop. Nothing in it mutates.
   Usual IDs keep their plain form, `mod.guid:mamluk`; IDs containing `:` or spaces
   still get a key of their own.
 - `UnitCatalog.TryFind(ownerGuid, variantId, out entry)` is the exact lookup for code.
-- `UnitCatalog.TryResolve(name, out entry, out reason)` is for text written by people.
-  The exact canonical key always resolves. A bare variant ID (trimmed,
-  case-insensitive) resolves only while exactly one mod registered it. When two mods
-  use the same ID, it is refused with a reason that lists every full key. Persist the
-  full key, so installing or removing a mod cannot rebind a saved setting.
+- `UnitCatalog.TryResolve(name, out entry, out reason)` is for interactive input.
+  It accepts canonical keys and unique bare variant IDs (trimmed, case-insensitive).
+  Save the selected entry's `Key`.
+- `UnitCatalog.TryResolveKey(key, out entry)` reads a saved canonical key using an
+  exact ordinal comparison. If the registration is absent, it returns false even
+  when another mod has a bare variant ID equal to that key.
 - `UnitCatalog.TryGet` and `TryGetLive` read any owner's mark through the same path
   as `UnitIdentityClient`, with the same world, GlobalId and monitor checks.
 
-Mods register during startup and may be absent. Keep unresolved names, resolve again
+Mods register during startup and may be absent. Keep unresolved keys, resolve again
 when `UnitCatalog.Count` changes, and log each refusal once. See the
 [compiled example](../examples/ThirdPartyMod/UnitCatalogExample.cs).
 

@@ -84,7 +84,8 @@ namespace APIShared.Presentation
             bool loaded = false;
             try
             {
-                loaded = ImageConversion.LoadImage(texture, bytes);
+                // APIShared renders these textures without reading their pixels on the CPU.
+                loaded = ImageConversion.LoadImage(texture, bytes, markNonReadable: true);
                 return loaded ? texture : null;
             }
             finally
