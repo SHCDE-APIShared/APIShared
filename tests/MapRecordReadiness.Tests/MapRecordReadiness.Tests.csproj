@@ -16,6 +16,7 @@
     <Compile Include="../../src/Lobby/LobbySelectedMapHeader.cs" Link="Production/LobbySelectedMapHeader.cs"/>
     <Compile Include="../../src/Savegames/SavegameLoadCoordinator.cs" Link="Production/SavegameLoadCoordinator.cs"/>
     <Compile Include="../../src/Savegames/SavegameLoadCoordinator.HostRecord.cs" Link="Production/SavegameLoadCoordinator.HostRecord.cs"/>
+    <Compile Include="../../src/Networking/PacketRouteAgreement.cs" Link="Production/PacketRouteAgreement.cs"/>
     <Compile Include="../../src/Savegames/MultiplayerSavePreparation.cs" Link="Production/MultiplayerSavePreparation.cs"/>
     <Compile Include="../../src/Savegames/LobbyReadinessSupport.cs" Link="Production/LobbyReadinessSupport.cs"/>
     <Compile Include="../../src/Savegames/BoundedTokenSet.cs" Link="Production/BoundedTokenSet.cs"/>

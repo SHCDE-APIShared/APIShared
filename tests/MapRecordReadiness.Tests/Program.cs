@@ -1,6 +1,9 @@
 using APIShared;
 using APIShared.Maps;
 using APIShared.Localization;
+using APIShared.Lobby;
+using APIShared.Networking;
+using Steamworks;
 using APIShared.Savegames;
 using MessagePack;
 using System;
@@ -22,9 +25,10 @@ internal static class Program
         APIShared.Economy.WorkerProductionAgreement.Waiting=APIShared.Economy.WorkerProductionAgreement.Blocked=false;
         APIShared.Economy.WorkerProductionAgreement.Checks=0;
         Boundary.MainThread = Boundary.Prepare = Boundary.SendOk = true; Boundary.SaveVeto = Boundary.SaveGuardWaiting = false; Boundary.Local = client ? 2002UL : 2001UL; Boundary.Host = 2001;
-        Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Ready;
+        Boundary.CheckPreparedPacketRoutes = false;
+        SteamMatchmaking.Reset();
         Boundary.MapStarts = Boundary.SaveStarts = Boundary.Captures = Boundary.Popups = Boundary.StartWithdrawals = 0;Boundary.LookupHeader=null;
-        Boundary.SaveExchangeChecks = Boundary.SaveRouteRefreshes = 0;
+        Boundary.SaveExchangeChecks = 0;
         Boundary.Settings = "host-settings"; Boundary.Records = Boundary.SaveRecords = Array.Empty<SavegameRecordDigest>(); Boundary.DuringCapture = Boundary.DuringPrepare = null;
         Boundary.UnknownSaveRecords = Array.Empty<string>(); Boundary.HostSaveRecord = Boundary.AutoTradeSaveRecord = null;
         Boundary.Logs.Clear(); Boundary.Sent.Clear(); Boundary.Broadcast.Clear(); Boundary.LocalChat.Clear();
@@ -482,9 +486,119 @@ internal static class Program
             "The save wait reports its unconfirmed peer once without releasing the load.");
     }
 
+    private static string DifferentRouteDigest(string report, bool stableDigest)
+    {
+        var fields = report.Split(':');
+        var different = PacketRouteAgreementPolicy.Digest(new[] { "different routes" });
+        return PacketRouteAgreementPolicy.CreateReport(fields[1],
+            stableDigest ? different : fields[2], stableDigest ? fields[3] : different, PacketRouteBackend.Ready);
+    }
+
+    private static void ConfigureRouteMismatch(bool stableDigest)
+    {
+        SteamMatchmaking.PeerReport = report => DifferentRouteDigest(report, stableDigest);
+        if (!stableDigest) return;
+
+        SteamMatchmaking.PeerRequiredReport = report =>
+        {
+            string epoch = report.Split(':')[0];
+            string different = PacketRouteAgreementPolicy.Digest(new[] { "different routes" });
+            return PacketRouteAgreementPolicy.CreateRequiredReport(epoch, different, different);
+        };
+    }
+
+    private static LobbyLaunchGuardState CheckPeerRoutes(ulong peer, bool publish)
+    {
+        ulong previous = Boundary.Local;
+        Boundary.Local = peer;
+        try
+        {
+            return PacketRouteAgreement.CheckStart(Mp.activeLobby, refreshLocalReport: publish).State;
+        }
+        finally { Boundary.Local = previous; }
+    }
+
+    private static void TestSavePacketRouteRetry(bool stale)
+    {
+        const ulong peer = 2002;
+        Reset();
+        Boundary.CheckPreparedPacketRoutes = true;
+        SteamMatchmaking.PeerReport = _ => "";
+        var lobby = Mp.activeLobby;
+
+        Check(PacketRouteAgreement.CheckStart(lobby).State == LobbyLaunchGuardState.Waiting,
+            "The original host publication must wait for the missing peer report.");
+        var firstWrite = SteamMatchmaking.RouteWrites.Single();
+        var challenge = SteamMatchmaking.GetLobbyData(lobby.id, "apishared_route_round");
+        string peerReadback = "";
+        if (stale)
+        {
+            var fields = firstWrite.Report.Split(':');
+            string oldEpoch = (fields[1][0] == '0' ? "1" : "0") + fields[1].Substring(1);
+            peerReadback = PacketRouteAgreementPolicy.CreateReport(oldEpoch, fields[2], fields[3], PacketRouteBackend.Ready);
+        }
+
+        // Each peer has an independent readback. The real route code runs for both identities.
+        // Force the peer's initial publication because this harness shares a process-local send cache.
+        SteamMatchmaking.SetRouteReadback(peer, lobby.id, Boundary.Host, peerReadback);
+        Check(CheckPeerRoutes(peer, publish: true) == LobbyLaunchGuardState.Waiting &&
+            PacketRouteAgreement.CheckStart(lobby).State == LobbyLaunchGuardState.Ready &&
+            SteamMatchmaking.RouteWrites.Count == 2 && SteamMatchmaking.RouteWrites[1].Sender == peer,
+            "The peer must wait for the host while the host already sees the matching peer report.");
+
+        Save();
+        var request = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 0);
+        var hostWrites = SteamMatchmaking.RouteWrites.Where(write => write.Sender == Boundary.Host).ToArray();
+        Check(hostWrites.Length == 2 && hostWrites[1] == firstWrite &&
+            firstWrite.Lobby == lobby.id.m_SteamID && firstWrite.Sender == Boundary.Host &&
+            SteamMatchmaking.GetLobbyData(lobby.id, "apishared_route_round") == challenge,
+            "The real save coordinator must send the same host report again under the same challenge.");
+        Check(Boundary.SaveExchangeChecks == 1 && Boundary.SaveStarts == 0 &&
+            !Boundary.Sent.OfType<SavegameLoadPacket>().Any(packet => packet.Operation >= 2),
+            "A Steam write alone cannot release or abort the pending save.");
+        Check(CheckPeerRoutes(peer, publish: false) == LobbyLaunchGuardState.Waiting,
+            "A retry call alone has not delivered the report to the peer's readback.");
+
+        SteamMatchmaking.SetRouteReadback(peer, lobby.id, Boundary.Host, hostWrites[1].Report);
+        Check(CheckPeerRoutes(peer, publish: false) == LobbyLaunchGuardState.Ready,
+            "The compatible current host report must satisfy the real route guard on the peer.");
+        Check(Boundary.SaveStarts == 0, "A matching report alone cannot release the pending save.");
+        var acknowledgement = Reply(request);
+        acknowledgement.Time = request.Time;
+        Boundary.Receive(acknowledgement, peer);
+        Boundary.Receive(acknowledgement, peer);
+        SaveTick();
+        SaveTick();
+        var release = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 2);
+        Check(Boundary.SaveStarts == 1 && release.Token == request.Token &&
+            !Boundary.Sent.OfType<SavegameLoadPacket>().Any(packet => packet.Operation == 3),
+            "Only the acknowledged original save attempt may be released, once.");
+        Console.WriteLine($"PASS peer-side {(stale ? "previous epoch" : "empty report")}: byte-identical host republish, peer ready and one release.");
+    }
+
+    private static void TestSavePacketRouteMismatch(bool stableDigest)
+    {
+        Reset();
+        Boundary.CheckPreparedPacketRoutes = true;
+        ConfigureRouteMismatch(stableDigest);
+        Save();
+        var prepared = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 0);
+        var cancelled = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 3);
+        var late = Reply(prepared);
+        late.Time = prepared.Time;
+        Boundary.Receive(late, 2002);
+        SaveTick();
+        Check(Boundary.SaveStarts == 0 && cancelled.Token == prepared.Token &&
+            !Boundary.Sent.OfType<SavegameLoadPacket>().Any(packet => packet.Operation == 2) &&
+            Boundary.Logs.Any(text => text.Contains(stableDigest ? "APIShared packet channels differ" : "Script Extender packet IDs differ")),
+            "A current report with incompatible digests aborts its save even if an acknowledgement arrives later.");
+        Console.WriteLine($"PASS current {(stableDigest ? "stable" : "legacy")} digest mismatch: zero releases.");
+    }
+
     public static void Main()
     {
         UiText.Configure(() => "en-US");
+        PacketRouteAgreement.Initialize(new BepInEx.Logging.ManualLogSource(), () => new PacketRouteKeys());
         SavegameLoadCoordinator.Initialize(null); MapRecordLoadCoordinator.Initialize(null);
         MapLoadPolicy.Initialize("test native image", new BepInEx.Logging.ManualLogSource());
         Check(MapLoadPolicy.TryRegister("fixture.map-policy",
@@ -492,6 +606,10 @@ internal static class Program
             "test provider registers for the duration of this process");
         TestMapLoadPolicy();
         TestSaveWaitingNotification();
+        TestSavePacketRouteRetry(stale: false);
+        TestSavePacketRouteRetry(stale: true);
+        TestSavePacketRouteMismatch(stableDigest: true);
+        TestSavePacketRouteMismatch(stableDigest: false);
         Reset(solo: true); Start();
         Check(Boundary.MapStarts == 1 && Boundary.Captures == 1 && Boundary.Sent.Count == 0, "solo MP captures own map but needs no network echo");
         Check(!MapRecordLoadCoordinator.ValidateNativeAdmission(Boundary.Path, true), "GO publication alone never grants a native ticket");
@@ -536,17 +654,17 @@ internal static class Program
         Check(!ValidateMapStart(), "AIV selection changing after release revokes start");
 
         Reset(); Start(); request = RequestPacket;
-        Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Waiting;
+        SteamMatchmaking.PeerReport = _ => "";
         Receive(Reply(request));
         Check(Boundary.MapStarts == 0, "map acknowledgements cannot release GO while packet routes are pending");
-        Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Ready;
+        SteamMatchmaking.PeerReport = report => report;
         Tick(); Tick();
         Check(Boundary.MapStarts == 1, "confirmed packet routes release the already prepared map exactly once");
 
         Reset(); Start(); request = RequestPacket;
-        Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Rejected;
+        ConfigureRouteMismatch(stableDigest: true);
         Receive(Reply(request));
-        Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains("fixture packet route agreement")),
+        Check(Boundary.MapStarts == 0 && Boundary.Logs.Any(text => text.Contains("APIShared packet channels differ")),
             "a packet route mismatch blocks GO and reports the reason");
 
         Reset(); Start(); request = RequestPacket;
@@ -886,7 +1004,7 @@ internal static class Program
 
         Reset(); Boundary.SaveGuardWaiting = true; Save(); SaveTick();
         saveRequest = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 0);
-        Check(Boundary.SaveExchangeChecks == 1 && Boundary.SaveRouteRefreshes == 1 && Boundary.SaveStarts == 0,
+        Check(Boundary.SaveExchangeChecks == 1 && SteamMatchmaking.RouteWrites.Count == 1 && Boundary.SaveStarts == 0,
             "Host refreshes its packet route report and drives simulation exchange before the client acknowledgement, once per retry");
         saveReply = Reply(saveRequest);
         saveReply.Time = saveRequest.Time;
@@ -904,10 +1022,10 @@ internal static class Program
         Check(Boundary.WaitingBroadcast.SequenceEqual(new[] { "Waiting for confirmation from peer-2002." }),
             "The save-wait notification resolves the positional placeholder and announces the peer only once");
 
-        Reset(); Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Waiting; Save();
-        Check(Boundary.SaveRouteRefreshes == 1 && Boundary.SaveExchangeChecks == 1 && Boundary.SaveStarts == 0,
+        Reset(); SteamMatchmaking.PeerReport = _ => ""; Save();
+        Check(SteamMatchmaking.RouteWrites.Count == 1 && Boundary.SaveExchangeChecks == 1 && Boundary.SaveStarts == 0,
             "A route report waiting on Steam must allow the save's simulation exchange to proceed in parallel");
-        Reset(); Boundary.MapRouteState = APIShared.Lobby.LobbyLaunchGuardState.Rejected; Save();
+        Reset(); ConfigureRouteMismatch(stableDigest: true); Save();
         Check(Boundary.SaveStarts == 0 && Boundary.Sent.OfType<SavegameLoadPacket>().Any(packet => packet.Operation == 3),
             "A genuine packet route mismatch rejects the save before any client acknowledgement");
 
