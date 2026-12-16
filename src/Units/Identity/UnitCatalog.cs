@@ -22,8 +22,7 @@ namespace APIShared.Units
     /// <summary>Read-only, cross-owner view of the shared troop variant registry, for mods that configure other mods' troops
     /// (balance tables, AI files, user interfaces) without a code change per troop.</summary>
     /// <remarks>Registration, marking and unmarking stay owner-bound (<see cref="UnitIdentityClient"/>). Nothing here mutates.
-    /// Names in configuration files resolve by <see cref="TryResolve"/>: the full key always works; the bare VariantId works only
-    /// while exactly one owner registered it, so a second mod adding the same name never silently takes over a setting.</remarks>
+    /// Use <see cref="TryResolveKey"/> for persisted keys and <see cref="TryResolve"/> for user-entered names.</remarks>
     public static class UnitCatalog
     {
         /// <summary>Separator between owner GUID and variant ID in a key.</summary>
@@ -80,12 +79,28 @@ namespace APIShared.Units
         /// <summary>Number of registrations so far; a cheap change marker for caches.</summary>
         public static int Count => UnitIdentityRuntime.Instance.Catalog.Length;
 
-        /// <summary>Resolves a name from a configuration file: the canonical key (<see cref="KeyOf"/>, exact and ordinal), else a
-        /// bare VariantId (trimmed, case-insensitive) registered by exactly one owner.</summary>
-        /// <remarks>False with a reason naming every candidate key when the bare name is ambiguous, or when nothing matches
-        /// (for example the mod is not installed). Bare names are a convenience for people typing a file: persist the full key,
-        /// so installing or removing another mod cannot rebind a saved setting. Callers should keep unresolved entries, log the
-        /// reason once and resolve again when <see cref="Count"/> changes.</remarks>
+        /// <summary>Resolves a canonical key from <see cref="KeyOf"/> using an exact ordinal comparison.</summary>
+        /// <remarks>Use for persisted keys. Returns false with a default entry when the registration is absent or the key
+        /// does not match exactly. There is no whitespace normalization or fallback to a bare variant ID.</remarks>
+        public static bool TryResolveKey(string key, out UnitCatalogEntry entry) =>
+            ResolveKey(UnitIdentityRuntime.Instance.Catalog, key, out entry);
+
+        internal static bool ResolveKey(UnitCatalogEntry[] all, string key, out UnitCatalogEntry entry)
+        {
+            foreach (var candidate in all)
+            {
+                if (!string.Equals(candidate.Key, key, StringComparison.Ordinal)) continue;
+                entry = candidate;
+                return true;
+            }
+
+            entry = default;
+            return false;
+        }
+
+        /// <summary>Resolves a user-entered name as a canonical key or a unique bare VariantId (trimmed, case-insensitive).</summary>
+        /// <remarks>False with a reason when the bare name is ambiguous or when nothing matches. For saved settings,
+        /// persist the selected entry's key and use <see cref="TryResolveKey"/> to read it back.</remarks>
         public static bool TryResolve(string name, out UnitCatalogEntry entry, out string reason)
         {
             return Resolve(UnitIdentityRuntime.Instance.Catalog, name, out entry, out reason);
@@ -96,11 +111,9 @@ namespace APIShared.Units
             entry = default;
             if (string.IsNullOrWhiteSpace(name)) { reason = "Empty unit name."; return false; }
             // The exact canonical key comes before any alias processing; a key never needs trimming.
-            foreach (var e in all)
-                if (string.Equals(e.Key, name, StringComparison.Ordinal)) { entry = e; reason = string.Empty; return true; }
+            if (ResolveKey(all, name, out entry)) { reason = string.Empty; return true; }
             name = name.Trim();
-            foreach (var e in all)
-                if (string.Equals(e.Key, name, StringComparison.Ordinal)) { entry = e; reason = string.Empty; return true; }
+            if (ResolveKey(all, name, out entry)) { reason = string.Empty; return true; }
             List<string> hits = null;
             foreach (var e in all)
                 if (string.Equals(e.VariantId, name, StringComparison.OrdinalIgnoreCase))

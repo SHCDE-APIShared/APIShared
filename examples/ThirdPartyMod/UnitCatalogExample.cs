@@ -4,9 +4,9 @@ using APIShared.Units;
 
 namespace ThirdPartyMod
 {
-    // A balance file names other mods' troops ("xcara.sultansbarracks:mamluk", or a bare "mamluk" while only one mod has it).
-    // Mods register their variants during startup, after this mod may already have read its file, and a mod may be absent.
-    // So: keep every configured name, resolve again whenever UnitCatalog.Count changes, and log each refusal once.
+    // A balance file stores canonical keys such as "xcara.sultansbarracks:mamluk".
+    // For interactive entry, resolve a typed name with TryResolve and save the selected entry's Key.
+    // Keep saved keys for absent mods and retry when UnitCatalog.Count changes.
     internal sealed class UnitCatalogExample
     {
         private readonly Dictionary<string, int> configured = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -17,8 +17,8 @@ namespace ThirdPartyMod
 
         internal UnitCatalogExample(Action<string> log) { this.log = log; }
 
-        // From the mod's own file. Unresolved names stay here and may resolve on a later call.
-        internal void Configure(string name, int value) => configured[name] = value;
+        // From the mod's own file. Unresolved keys stay here and may resolve on a later call.
+        internal void Configure(string key, int value) => configured[key] = value;
 
         // Call from a read site (e.g. a damage event) with the unit's exact identity.
         internal bool TryGetValue(int unitId, uint globalId, out int value)
@@ -35,8 +35,10 @@ namespace ThirdPartyMod
             byKey.Clear();
             foreach (var item in configured)
             {
-                if (UnitCatalog.TryResolve(item.Key, out UnitCatalogEntry entry, out string reason)) byKey[entry.Key] = item.Value;
-                else if (resolvedAt > 0 && reported.Add(item.Key + "|" + reason)) log(reason); // nothing registered yet: stay quiet
+                if (UnitCatalog.TryResolveKey(item.Key, out _))
+                    byKey[item.Key] = item.Value;
+                else if (resolvedAt > 0 && reported.Add(item.Key))
+                    log("No registered unit variant matches the key '" + item.Key + "'.");
             }
         }
     }
