@@ -345,11 +345,13 @@ namespace APIShared.Lobby
             if (showLocal) Boundary.LocalChat.Add(text);
         }
         internal static void ReportPreparationWarning(BepInEx.Logging.ManualLogSource fallback, string text, string detail,
-            ulong lobbyId, bool broadcast)
+            ulong lobbyId, bool broadcast, bool writeLog = true)
         {
-            Boundary.Logs.Add(detail + ": " + text);
+            if (writeLog) Boundary.Logs.Add(detail + ": " + text);
             if (broadcast) Boundary.Broadcast.Add(text);
         }
+        internal static void WriteAttemptError(BepInEx.Logging.ManualLogSource target, string text, string detail)
+            => Boundary.Logs.Add(text + "; " + detail);
     }
     internal static class LobbyLaunchGuards
     {
@@ -377,6 +379,8 @@ namespace APIShared.Multiplayer
 {
     internal static class SimulationAgreement
     {
+        internal static bool AutomaticRepairAgreed;
+        internal static bool IsAutomaticRepairAgreed(ulong lobbyId) => AutomaticRepairAgreed;
         internal static Lobby.LobbyLaunchGuardResult AdvancePreparedSaveExchange(ulong lobbyId)
         {
             Boundary.SaveExchangeChecks++;
@@ -391,6 +395,9 @@ namespace APIShared.Savegames
 {
     internal static class VersionedSaveDataRuntime
     {
+        internal static SavegameMismatchPolicy GetSaveMismatchPolicy(string owner, string identifier) =>
+            identifier == "fixture-construction" ? SavegameMismatchPolicy.RequireMatch :
+            identifier == "fixture-automatic" ? SavegameMismatchPolicy.AutomaticRepair : SavegameMismatchPolicy.Advisory;
         internal static IReadOnlyList<SavegameRecordDigest> CaptureMapSimulationDigests(string path)
         { Boundary.Captures++; Boundary.DuringCapture?.Invoke(); return Boundary.Records; }
         internal static IReadOnlyList<SavegameRecordDigest> CaptureSimulationDigests(string path) => Boundary.SaveRecords;

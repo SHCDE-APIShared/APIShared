@@ -15,6 +15,9 @@ Your mod owns the meaning of its data, its lifetime and its validation.
 | A cache derived entirely from the repaired world | `TryRegisterRebuild` with start and completion callbacks | No record or comparison |
 
 A record without automatic detection still participates when a repair runs.
+A registration with automatic checkpoints can use `TryAssociateSaveRecord` for a same-owner
+save record whose loaded simulation state it compares and restores. Save preparation can then
+explain that repair is expected when the peers agreed on an intact automatic repair service.
 A checkpoint alone provides diagnostics. Rebuild callbacks alone cannot
 transfer private history. Keep local UI preferences out of simulation records.
 For a pending UI action, remember `MultiplayerResync.Revision` when opening the

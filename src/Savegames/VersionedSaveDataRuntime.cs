@@ -1,3 +1,4 @@
+using APIShared.Buildings;
 using BepInEx.Logging;
 using R3;
 using SHCDESE.API;
@@ -8,6 +9,7 @@ using SHCDESE.IO;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace APIShared.Savegames
 {
@@ -35,8 +37,9 @@ namespace APIShared.Savegames
         /// order and is unspecified; captures must not depend on each other.</para>
         /// <para>Multiplayer: every peer reads its own save copy. Before a multiplayer save is loaded, the
         /// save readiness agreement compares the stored bytes of records declared
-        /// <see cref="VersionedSaveDataRegistration.SimulationRelevant"/> in every peer's copy and blocks
-        /// the load on a difference; other records are not compared. Nothing is synchronized.</para>
+        /// <see cref="VersionedSaveDataRegistration.SimulationRelevant"/> in every peer's copy. Known unsafe
+        /// differences block loading. Verified host overlays and expected automatic repairs are reported
+        /// through the advisory path. Other records are not compared.</para>
         /// <para>Failures: every callback exception is isolated, logged and counted in
         /// <see cref="CallbackFailures"/>; nothing is thrown into the game or the Extender. A throwing
         /// load callback for a restored record makes later saves of that mission keep the loaded bytes.</para>
@@ -225,12 +228,21 @@ namespace APIShared.Savegames
         // with no declared record nothing is read. Entry names follow ModSaveDataAPI.cs:67, :272-275.
         // A save without an archive has every record absent; a damaged archive makes every record
         // unreadable. The lobby distinguishes advisory digests from its explicit host-record policy.
+        internal static SavegameMismatchPolicy GetSaveMismatchPolicy(string owner, string identifier)
+        {
+            VersionedSaveDataHandle handle;
+            lock (Sync) handle = registry?.FindSimulationRecord(owner, identifier);
+            if (handle?.RequiresMatchingMultiplayerSave == true) return SavegameMismatchPolicy.RequireMatch;
+            return handle?.HasAutomaticMultiplayerRepair == true
+                ? SavegameMismatchPolicy.AutomaticRepair : SavegameMismatchPolicy.Advisory;
+        }
+
         internal static IReadOnlyList<SavegameRecordDigest> CaptureSimulationDigests(string savePath)
         {
             VersionedSaveDataRegistry current;
             lock (Sync) current = registry;
             List<KeyValuePair<string, string>> declared = current?.SimulationRecords;
-            return CaptureDigests(savePath, declared);
+            return CaptureDigests(savePath, declared, comparePayments: true);
         }
         internal static IReadOnlyList<SavegameRecordDigest> CaptureMapSimulationDigests(string mapPath)
         {
@@ -238,22 +250,69 @@ namespace APIShared.Savegames
             lock (Sync) current = registry;
             return CaptureDigests(mapPath, current?.MapSimulationRecords);
         }
-        private static IReadOnlyList<SavegameRecordDigest> CaptureDigests(string savePath, List<KeyValuePair<string, string>> declared)
+        private static IReadOnlyList<SavegameRecordDigest> CaptureDigests(string savePath, List<KeyValuePair<string, string>> declared,
+            bool comparePayments = false)
         {
             if (declared == null || declared.Count == 0) return Array.Empty<SavegameRecordDigest>();
-            if (!MapArchive.TryLoad(savePath, out MapArchive archive))
+            var identityTables = new Lazy<ConstructionSaveIdentities>(() => ConstructionSaveIdentities.TryOpen(savePath));
+            (byte[] Effective, byte[] BeforeLoad) NormalizePayments(KeyValuePair<string, string> record, byte[] stored) =>
+                comparePayments && GetSaveMismatchPolicy(record.Key, record.Value) == SavegameMismatchPolicy.RequireMatch
+                    ? ComparablePayments(stored, () => identityTables.Value) : default;
+            try
             {
-                bool noArchive = ZipUtil.FindEocdHeaderIndex(savePath) < 0 && ZipUtil.FindFirstZipHeaderIndex(savePath) < 0;
-                return SavegameRecordDigest.Capture(declared,
-                    _ => noArchive ? (byte[])null : throw new InvalidDataException("The save's mod data archive is damaged."), ComparableRecord);
+                if (!MapArchive.TryLoad(savePath, out MapArchive archive))
+                {
+                    bool noArchive = ZipUtil.FindEocdHeaderIndex(savePath) < 0 && ZipUtil.FindFirstZipHeaderIndex(savePath) < 0;
+                    return SavegameRecordDigest.Capture(declared,
+                        _ => noArchive ? (byte[])null : throw new InvalidDataException("The save's mod data archive is damaged."),
+                        ComparableRecord, NormalizePayments);
+                }
+                using (archive)
+                    return SavegameRecordDigest.Capture(declared,
+                        id => id == SavegameLoadCoordinator.AiHostRecordIdentifier
+                            ? ReadBoundedArchiveRecord(archive, id, VersionedSaveRecordCodec.MaximumRecordBytes)
+                            : id == SavegameLoadCoordinator.AutoTradeHostRecordIdentifier
+                            ? ReadBoundedArchiveRecord(archive, id, SavegameLoadCoordinator.MaximumAutoTradeHostBytes)
+                            : archive.TryReadBinaryFile("_SE_ModData_" + id + ".msgpack", true),
+                        ComparableRecord, NormalizePayments);
             }
-            using (archive)
-                return SavegameRecordDigest.Capture(declared,
-                    id => id == SavegameLoadCoordinator.AiHostRecordIdentifier
-                        ? ReadBoundedArchiveRecord(archive, id, VersionedSaveRecordCodec.MaximumRecordBytes)
-                        : id == SavegameLoadCoordinator.AutoTradeHostRecordIdentifier
-                        ? ReadBoundedArchiveRecord(archive, id, SavegameLoadCoordinator.MaximumAutoTradeHostBytes)
-                        : archive.TryReadBinaryFile("_SE_ModData_" + id + ".msgpack", true), ComparableRecord);
+            finally
+            {
+                if (identityTables.IsValueCreated) identityTables.Value?.Dispose();
+            }
+        }
+
+        internal static (byte[] Effective, byte[] BeforeLoad) ComparablePayments(byte[] stored,
+            Func<ConstructionSaveIdentities> identities)
+        {
+            if (stored == null) return (Array.Empty<byte>(), null);
+            var decoded = VersionedSaveRecordCodec.Decode(stored, 1);
+            if (decoded.Status != VersionedSaveRecordCodec.DecodeStatus.Valid || decoded.RecordVersion != 1) return default;
+            var ledger = new HumanConstructionLedger();
+            try
+            {
+                ledger.Restore(decoded.Entries.Items.Where(entry => entry.Key.StartsWith("payments/", StringComparison.Ordinal))
+                    .Select(entry => entry.Value));
+            }
+            catch (Exception error) when (error is IOException || error is InvalidDataException ||
+                error is InvalidOperationException || error is ArgumentException)
+            { return default; }
+            if (ledger.Count == 0) return (Array.Empty<byte>(), null);
+
+            byte[] saved = EncodePayments(ledger);
+            int count = ledger.Count;
+            var native = identities();
+            if (native != null) ledger.PruneStale(native.IsStale);
+            return ledger.Count == count ? (saved, null) : (EncodePayments(ledger), saved);
+        }
+
+        private static byte[] EncodePayments(HumanConstructionLedger ledger)
+        {
+            using (var stream = new MemoryStream())
+            {
+                foreach (byte[] chunk in ledger.Encode()) stream.Write(chunk, 0, chunk.Length);
+                return stream.ToArray();
+            }
         }
 
         private static byte[] ComparableRecord(KeyValuePair<string, string> record, byte[] stored)

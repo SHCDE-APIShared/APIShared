@@ -88,6 +88,7 @@ internal static unsafe partial class Program
     // same carrier; everything else keeps the Vanilla and tunneler paths. Every recruit that goes ahead records its source.
     private static void RaidVariantAdmissionTests(int rva)
     {
+        Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 1);
         const int frame = 0x40, siege = 2;
         const int moatDigger = AiRaidAdmissionNative.VariantMoatDiggerSlot, siegeSingle = AiRaidAdmissionNative.VariantSiegeSlot;
         const int wall = AiRaidAdmissionNative.VariantWallSlot;
@@ -155,6 +156,14 @@ internal static unsafe partial class Program
             registers[0] = (uint)s.Rax;
             if (s.Branch == 1) registers[3] = (uint)s.Type;
             CheckRaidRegisters(registers, s.Name);
+            if (s.Name == "variant defence entry")
+            {
+                Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 0);
+                registers[0] = 0;
+                Check(ExecuteRaidFixture(RaidWrapper(M + (uint)rva, registers, frame, (uint)s.Subrole)) == 4,
+                    "the dormant variant branch ignores a populated variant row");
+                Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 1);
+            }
             // The recruit that goes ahead (branches 1 and 2) leaves its source for the recruit hook; no other path does.
             for (int player = 1; player <= 8; player++)
             {
@@ -169,12 +178,14 @@ internal static unsafe partial class Program
         }
         for (int i = 0; i < AiRaidAdmissionNative.StateBytes - AiRaidAdmissionNative.VariantTableOffset; i += 4)
             Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantTableOffset + i, 0);
+        Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 0);
     }
 
     // Bodyguards (0x40230) and economy protection (0x40430): the relocated building read, the variant admission from the
     // player's single-field slot when the read is 0, and the source record for the recruit hook.
     private static void RaidGuardAdmissionTests(byte[] file)
     {
+        Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 1);
         foreach (var site in new[]
         {
             (Name: "bodyguard", Rva: AiRaidAdmissionNative.BodyguardBuildingRva, Kind: AiRaidAdmissionNative.ContextBodyguard,
@@ -251,6 +262,7 @@ internal static unsafe partial class Program
         }
         for (int i = 0; i < AiRaidAdmissionNative.StateBytes - AiRaidAdmissionNative.VariantTableOffset; i += 4)
             Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantTableOffset + i, 0);
+        Marshal.WriteInt32(state, AiRaidAdmissionNative.VariantDemandOffset, 0);
     }
 
     private static void RaidClassificationTests(byte[] file)

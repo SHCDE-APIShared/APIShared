@@ -381,6 +381,7 @@ namespace APIShared.Savegames
         /// state. The comparison detects differences and repairs nothing. At most
         /// <see cref="VersionedSaveData.MaximumSimulationRecords"/> registrations may declare it.</summary>
         public bool SimulationRelevant { get; set; }
+        internal bool RequireMatchingMultiplayerSave { get; set; }
         /// <summary>Opt-in required fresh record, default false. Register after native initialization;
         /// registration is refused unless the protected atomic writer is available. Capture runs once
         /// under the actual engine monitor before native file creation. Archive serialization reuses
@@ -413,6 +414,8 @@ namespace APIShared.Savegames
     {
         private int lastWrite;
         private int keepsLoaded;
+        internal bool RequiresMatchingMultiplayerSave { get; set; }
+        internal bool HasAutomaticMultiplayerRepair { get; set; }
 
         internal VersionedSaveDataHandle(string ownerGuid, string saveDataIdentifier)
         {

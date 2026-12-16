@@ -126,7 +126,7 @@ namespace APIShared.Units
         // ---- loading ----
         private static void FromJsonPrefix(ref string json, Type type)
         {
-            if (type == null || type.Name != "LordRoot" || json == null || json.IndexOf('"') < 0) return;
+            if (type != typeof(CustomisationFileManager.LordRoot) || json == null || json.IndexOf('"') < 0) return;
             try
             {
                 json = Translate(json, null, out int changed);

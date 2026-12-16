@@ -18,7 +18,10 @@ is an existing native type in 0–65535; it does not allocate a new native slot.
 Duplicate owner/variant registrations are rejected. Definitions and callbacks
 live for the process. Acquiring the client installs nothing; the first valid
 registration starts the existing lifecycle, archive and native-tick observers.
-The service adds no native hook and scans only marked slots.
+The identity service scans only marked slots. The first troop variant enables the optional
+lord-file recruitment integration during startup. The first configured speed, range, pathfinding
+or European recruitment destination uses its own native hook group. Register those capabilities
+on Unity before the first mission. Later updates may use groups that were already installed.
 
 ## Exact identity and ownership
 

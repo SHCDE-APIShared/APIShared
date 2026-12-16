@@ -29,12 +29,18 @@ namespace APIShared.Buildings.Variants
         }
 
         [ThreadStatic] private static Collector current;
-        private static bool spawnObserved, worldObserved;
+        private static bool spawnObserved, worldObserved, lordPlannerAttempted;
 
         // Called by every registration and again after APIShared's own startup; installs what has become possible.
         internal static void EnsureRuntime()
         {
             if (!initialized || Volatile.Read(ref variantCount) == 0) return;
+            if (!lordPlannerAttempted)
+            {
+                lordPlannerAttempted = true;
+                try { BuildingVariantLordFiles.Initialize(Log); }
+                catch (Exception error) { Report("lord file planner could not be initialized", error); }
+            }
             if (!spawnObserved)
             {
                 spawnObserved = true;
@@ -257,6 +263,7 @@ namespace APIShared.Buildings.Variants
 
         private static void OpenTranslation()
         {
+            if (Volatile.Read(ref variantCount) == 0) return;
             var callbacks = new List<BuildingVariantPlanner>();
             lock (Gate) foreach (PlannerRegistration registration in planners) callbacks.Add(registration.Planner);
             CloseTranslation();

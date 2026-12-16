@@ -5,7 +5,19 @@ namespace APIShared.Multiplayer
     /// <summary>A process registration. Check CanSimulate only for real multiplayer work in external hooks.</summary>
     public sealed class ResyncRegistration
     {
-        internal ResyncRegistration() { }
+        internal ResyncRegistration(string ownerGuid, bool automatic)
+        { OwnerGuid = ownerGuid; Automatic = automatic; }
+        internal string OwnerGuid { get; }
+        internal bool Automatic { get; }
+        /// <summary>Links a same-owner save record whose loaded simulation state this automatic repair
+        /// compares and restores. Call during startup before preparing multiplayer saves.</summary>
+        public bool TryAssociateSaveRecord(Savegames.VersionedSaveDataHandle save)
+        {
+            if (save == null || !Automatic || save.OwnerGuid != OwnerGuid || save.RequiresMatchingMultiplayerSave)
+                return false;
+            save.HasAutomaticMultiplayerRepair = true;
+            return true;
+        }
         /// <summary>False before admission, during repair, after a terminal fault and after retirement.</summary>
         public bool CanSimulate => SimulationAgreement.IsResyncCohortAdmitted &&
             !MultiplayerResyncEvents.IsInProgress && !Economy.WorkerProductionWorldSafety.IsFaulted;
@@ -77,7 +89,7 @@ namespace APIShared.Multiplayer
             };
             if (!MultiplayerResyncEvents.Registry.TryBundle(ownerGuid, recordId, Guard(started), Guard(completed),
                 out reason, order, freeze == null ? null : Guard(freeze), Admit)) return false;
-            registration = new ResyncRegistration();
+            registration = new ResyncRegistration(ownerGuid, automatic);
             return true;
         }
 

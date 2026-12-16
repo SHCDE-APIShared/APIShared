@@ -23,14 +23,16 @@ namespace APIShared.Buildings
         }
         internal void Retire(ConstructionObjectIdentity identity) => records.Remove(identity);
         internal void Clear() => records.Clear();
-        internal void Prune(Func<ConstructionObjectIdentity, int?> currentOwner)
+        internal void Prune(Func<ConstructionObjectIdentity, int?> currentOwner) =>
+            PruneStale((identity, payer) => currentOwner(identity) != payer);
+
+        internal void PruneStale(Func<ConstructionObjectIdentity, int, bool> isStale)
         {
             var identities = new List<ConstructionObjectIdentity>(records.Keys);
             foreach (var identity in identities)
             {
                 if (!records.TryGetValue(identity, out Receipt receipt)) continue;
-                int? owner = currentOwner(identity);
-                if (!owner.HasValue || owner.Value != receipt.Payer) records.Remove(identity);
+                if (isStale(identity, receipt.Payer)) records.Remove(identity);
             }
         }
         internal bool TryConsume(ConstructionObjectIdentity identity, int actor, int currentOwner, bool isHuman,

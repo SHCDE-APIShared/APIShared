@@ -60,6 +60,7 @@ namespace APIShared.Savegames
     }
     internal sealed class VersionedSaveDataRegistration
     {
+        internal bool RequireMatchingMultiplayerSave { get; set; }
         internal readonly Func<VersionedSaveWriter, bool> Capture;
         internal readonly Action<VersionedSaveLoad> Loaded;
         internal bool SimulationRelevant;

@@ -392,8 +392,20 @@ save. Loading that save then replaces earlier state: the load reports each recor
 **On an advisory difference.** The host warns the lobby and continues preparation. The warning names the
 player, the mod (owner GUID) and the record, and whether the record differs, is missing on one
 side, is unreadable, or is declared by only one side (different mod versions). At most three
-differences are listed. Unrecognized mod record names produce a local warning, and their data
+differences are listed. The host writes one Error entry per differing declared record and peer,
+with local-only fingerprints and the expected correction. Construction payments are compared as
+receipts. Equivalent encodings are accepted. On supported native saves, readiness verifies which
+receipts the startup cleanup will discard, warns about that correction, and compares the remaining
+receipts. A difference that could change a refund blocks the start. An unreadable or unsupported
+native identity table cannot establish that a receipt is stale.
+Unrecognized mod record names produce a local warning, and their data
 continues through the ordinary local load path.
+
+**Automatic repair after launch.** A mod can call `ResyncRegistration.TryAssociateSaveRecord`
+during startup when its automatic checkpoints compare the simulation state restored from a
+same-owner save registration and its repair replaces that state. If the peers agreed on an intact
+automatic resync service, readiness warns that an automatic correction is expected after launch.
+The repair still uses two complete divergent samples and a safe native decision point.
 
 **Authoritative records.** APIShared can align its AI military and AutoTrade records when
 their gameplay contents differ. The authenticated host supplies bounded record chunks under

@@ -3,13 +3,21 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.94.1",
+  "Version": "0.94.2",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.94.2",
+      "Changes": [
+        "Allow multiplayer saves with equivalent construction payment records or stale receipts the game discards during loading. Keep the start blocked when live receipts would produce different refunds.",
+        "Report every affected player when comparing multiplayer saves. Let saves start with a warning when a verified load correction or an agreed automatic resync can resolve their differences.",
+        "Leave native unit variant hooks inactive until a mod registers the variants and properties that need them."
+      ]
+    },
     {
       "Version": "0.94.1",
       "Changes": [

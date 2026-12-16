@@ -15,7 +15,7 @@ namespace APIShared
         /// <summary>Protocol 5 identifies each authenticated record chunk and confirms the selected records together.
         /// Value 4 remains distinct for the map-readiness packet.</summary>
         internal const int DigestVersion = 2, PreviousVersion = 3, CurrentVersion = 5;
-        internal const int MaximumReasonLength = 1024;
+        internal const int MaximumReasonLength = SavegameRecordDigest.MaximumHintLength;
 
         internal int Version = CurrentVersion;
         internal int Operation;
