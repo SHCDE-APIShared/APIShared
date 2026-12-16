@@ -507,7 +507,8 @@ use each registered simulation feature before the native map load. Required feat
 block unequal readiness or missing registrations. Optional features use the Vanilla
 path unless every peer registers them and is ready. Its runtime fault report can
 attach stable owner, feature and cause identifiers to correlate peer logs.
-See the [registration contract](THIRD_PARTY_GUIDE.md#agreeing-on-simulation-features).
+From 0.94.1, `RegisterWithNativeAdmission` also validates the chosen optional
+mode before any feature activates. See the [registration contract](THIRD_PARTY_GUIDE.md#agreeing-on-simulation-features).
 
 `MultiplayerResyncEvents` (0.62.0) exposes common repair start/completion boundaries.
 It supplies no state transport: consumers decide whether to restore or deterministically
