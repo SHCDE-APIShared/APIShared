@@ -206,6 +206,14 @@ accepting the preview. Neither query reserves a participant slot.
 This optional adapter is independently demand-gated. If its native entry
 cannot be acquired, ordinary ground publications still work.
 
+## Effective rules for marked units
+
+Read `UnitPathTraits` under the simulation monitor for a validated live identity. Its
+native unit type remains the carrier. The profile, connection permissions, mode,
+surface class and movement delay follow the active variant. Use the same values
+for previews, route admission and any cache key shared by multiple units. The
+explicit route type is available from `GetEffectivePathfindingType`.
+
 ## Native commands and route output
 
 Register on Unity during the native LibraryLoaded startup window. A registration

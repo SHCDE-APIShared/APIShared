@@ -19,7 +19,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.93.0";
+        public const string PluginVersion = "0.94.0";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -187,6 +187,8 @@ namespace APIShared
                     Units.AiMilitary.AiMilitaryService.Instance.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("melee attack point observation", () =>
                     Units.AiMilitary.Native.MeleeAttackPointNative.Configure(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant values", () => Units.UnitVariantValuesRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant speed", () => Units.UnitVariantSpeedNative.Install(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production state", () => Economy.WorkerProductionStateRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native API publication", () => runtime.Initialize(
                     context.ModuleHandle.ToInt64(),
@@ -205,6 +207,12 @@ namespace APIShared
                 new NativeInitializationStep("native foreign-patch recheck", () => NativeForeignPatchGuard.SubscribeRecheck(RuntimeLogger)),
                 new NativeInitializationStep("native notification identity", () => Presentation.NotificationNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native simulation ticks", () => Simulation.SimulationTickEvents.Initialize(context, RuntimeLogger)),
+                // Needs mission lifecycle and simulation ticks for its per-slot table.
+                new NativeInitializationStep("unit variant lord files", () => Units.UnitVariantLordFiles.Initialize(context, hash, RuntimeLogger)), // after the simulation tick source (AI recruitment scan)
+                new NativeInitializationStep("unit variant attack range", () => Units.UnitVariantRangeNative.Install(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant pathfinding", () => Units.UnitVariantPathNative.Install(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant AI recruitment", () => Units.UnitVariantRecruitNative.Install(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant European parade target", () => Units.UnitVariantRecruitSpawnNative.Install(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native storage context", () => Economy.NativeStorageNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 // Validation only; the three ration spans are written on the first food registration.
                 new NativeInitializationStep("registered ration foods", () =>
@@ -258,6 +266,8 @@ namespace APIShared
                     Buildings.Variants.BuildingVariants.Initialize();
                     Buildings.Variants.BuildingVariants.EnsureRuntime();
                 }),
+                // Needs the building variant registry; one planner for building variants named in AI lord files.
+                new NativeInitializationStep("building variants in lord files", () => Buildings.Variants.BuildingVariantLordFiles.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("effective unit-move observations", () => Units.UnitMoveRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("shared unit relocation metadata", () => Units.UnitRelocationRuntime.Initialize(context, hash, RuntimeLogger)),
                 // One summary of registrations and refusals after this frame's startup handlers.
