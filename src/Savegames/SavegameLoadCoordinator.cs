@@ -301,7 +301,7 @@ namespace APIShared
             else if (pending?.Token == packet.Token && packet.Operation == 2) ApplyHostRelease();
         }
 
-        private static bool CompareSaveRecords(SavegameLoadPacket packet, ulong sender, bool automatic)
+        private static string CompareSaveRecords(SavegameLoadPacket packet, ulong sender, bool automatic, out string warning)
         {
             var peerName = LobbyReadinessSupport.PlayerName(sender);
             var confirmed = ConfirmHostRecordAcknowledgement(packet);
@@ -327,6 +327,8 @@ namespace APIShared
                         (peer != null && peer.State != SavegameRecordState.Absent);
                     string correction;
                     if (hostReplacement) correction = "Verified host data will be applied during loading.";
+                    else if (host?.IsCorrectedEquivalentTo(peer) == true)
+                        correction = "Stale payment receipts will be discarded during loading.";
                     else if (requiresMatch && hasStoredState)
                     {
                         blocked ??= difference;
@@ -342,16 +344,9 @@ namespace APIShared
                     Lobby.LobbyLaunchStatus.WriteAttemptError(log, detail,
                         SavegameRecordComparison.DescribePair(host, peer) + "; " + correction);
                 }, compareOwners: true);
-            if (blocked != null)
-            {
-                Abort(blocked + ". Use each player's save from the same save event.", phase: "peer-comparison");
-                return false;
-            }
-            if (mismatch != null)
-                Lobby.LobbyLaunchStatus.ReportPreparationWarning(log, mismatch + " " +
-                    string.Join(" ", corrections.OrderBy(value => value, StringComparer.Ordinal)),
-                    string.Empty, pending.Lobby, broadcast: true, writeLog: false);
-            return true;
+            warning = mismatch == null ? null : mismatch + " " +
+                string.Join(" ", corrections.OrderBy(value => value, StringComparer.Ordinal));
+            return blocked;
         }
 
         // Vanilla starts clients through the "start" lobby value, which is not ordered with this
@@ -465,9 +460,23 @@ namespace APIShared
                     // The save ACK can arrive before the last capability ACK. Only the final agreement
                     // can establish whether the automatic correction is available for this load.
                     bool automatic = Multiplayer.SimulationAgreement.IsAutomaticRepairAgreed(pending.Lobby);
+                    string blocked = null;
+                    var warnings = new List<string>();
                     foreach (var peer in peerSaveRecords)
-                        if (!CompareSaveRecords(peer.Value, peer.Key, automatic)) return;
+                    {
+                        string rejection = CompareSaveRecords(peer.Value, peer.Key, automatic, out string warning);
+                        blocked ??= rejection;
+                        if (warning != null) warnings.Add(warning);
+                    }
                     peerSaveRecords.Clear();
+                    if (blocked != null)
+                    {
+                        Abort(blocked + ". Use each player's save from the same save event.", phase: "peer-comparison");
+                        return;
+                    }
+                    foreach (string warning in warnings)
+                        Lobby.LobbyLaunchStatus.ReportPreparationWarning(log, warning, string.Empty, pending.Lobby,
+                            broadcast: true, writeLog: false);
                     released = true;
                     deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartWindowSeconds);
                     if (!PublishPhase(MultiplayerSavePreparationPhase.Released)) return;

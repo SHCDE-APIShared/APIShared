@@ -393,8 +393,11 @@ save. Loading that save then replaces earlier state: the load reports each recor
 player, the mod (owner GUID) and the record, and whether the record differs, is missing on one
 side, is unreadable, or is declared by only one side (different mod versions). At most three
 differences are listed. The host writes one Error entry per differing declared record and peer,
-with local-only fingerprints and the expected correction. A construction-payment difference can
-change the first refund after loading, so that record must match before the game starts.
+with local-only fingerprints and the expected correction. Construction payments are compared as
+receipts. Equivalent encodings are accepted. On supported native saves, readiness verifies which
+receipts the startup cleanup will discard, warns about that correction, and compares the remaining
+receipts. A difference that could change a refund blocks the start. An unreadable or unsupported
+native identity table cannot establish that a receipt is stale.
 Unrecognized mod record names produce a local warning, and their data
 continues through the ordinary local load path.
 

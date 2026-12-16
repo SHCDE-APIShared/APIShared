@@ -12,13 +12,13 @@ namespace APIShared.Savegames
     /// <summary>SHA-256 of one declared record as stored in one player's copy of a save.</summary>
     internal sealed class SavegameRecordDigest
     {
-        internal const int HashBytes = 32;
+        internal const int HashBytes = 32, MaximumHintLength = 1024;
         private const string ComparisonPrefix = "record-comparison-v1:";
         private static readonly byte[] NoHash = new byte[0];
 
-        internal SavegameRecordDigest(string owner, string identifier, SavegameRecordState state, byte[] hash, string comparableHash = null)
+        internal SavegameRecordDigest(string owner, string identifier, SavegameRecordState state, byte[] hash, string comparableHash = null, string beforeLoadHash = null)
         {
-            Owner = owner; Identifier = identifier; State = state; Hash = hash ?? NoHash; ComparableHash = comparableHash;
+            Owner = owner; Identifier = identifier; State = state; Hash = hash ?? NoHash; ComparableHash = comparableHash; BeforeLoadHash = beforeLoadHash;
         }
 
         internal string Owner { get; }
@@ -27,16 +27,27 @@ namespace APIShared.Savegames
         /// <summary>32 bytes when Present, otherwise empty.</summary>
         internal byte[] Hash { get; }
         internal string ComparableHash { get; }
+        private string BeforeLoadHash { get; }
+
+        internal bool IsCorrectedEquivalentTo(SavegameRecordDigest other) =>
+            other != null && State != SavegameRecordState.Unreadable && other.State != SavegameRecordState.Unreadable &&
+            Owner == other.Owner && ComparableHash != null && ComparableHash == other.ComparableHash &&
+            (BeforeLoadHash ?? ComparableHash) != (other.BeforeLoadHash ?? other.ComparableHash) &&
+            !SameRawData(other);
+
+        private bool SameRawData(SavegameRecordDigest other) =>
+            State == other.State && Hash.SequenceEqual(other.Hash);
 
         internal bool SameStoredData(SavegameRecordDigest other) =>
             State != SavegameRecordState.Unreadable && other.State != SavegameRecordState.Unreadable &&
-            (State == other.State && Hash.SequenceEqual(other.Hash) ||
+            (SameRawData(other) ||
                 Owner == other.Owner && ComparableHash != null && ComparableHash == other.ComparableHash);
 
         // read returns the stored entry bytes or null when the save has none; an exception marks the
         // record unreadable without stopping the other records.
         internal static List<SavegameRecordDigest> Capture(IEnumerable<KeyValuePair<string, string>> declared,
-            Func<string, byte[]> read, Func<KeyValuePair<string, string>, byte[], byte[]> normalize = null)
+            Func<string, byte[]> read, Func<KeyValuePair<string, string>, byte[], byte[]> normalize = null,
+            Func<KeyValuePair<string, string>, byte[], (byte[] Effective, byte[] BeforeLoad)> normalizeForLoad = null)
         {
             var result = new List<SavegameRecordDigest>();
             using (var sha = SHA256.Create())
@@ -45,11 +56,13 @@ namespace APIShared.Savegames
                     byte[] stored;
                     try { stored = read(record.Value); }
                     catch { result.Add(new SavegameRecordDigest(record.Key, record.Value, SavegameRecordState.Unreadable, null)); continue; }
-                    byte[] comparable = normalize?.Invoke(record, stored);
+                    var load = normalizeForLoad?.Invoke(record, stored) ?? default;
+                    byte[] comparable = load.Effective ?? normalize?.Invoke(record, stored);
                     result.Add(new SavegameRecordDigest(record.Key, record.Value,
                         stored == null ? SavegameRecordState.Absent : SavegameRecordState.Present,
                         stored == null ? null : sha.ComputeHash(stored),
-                        comparable == null ? null : Sha256Hex.Format(sha.ComputeHash(comparable))));
+                        comparable == null ? null : Sha256Hex.Format(sha.ComputeHash(comparable)),
+                        load.BeforeLoad == null ? null : Sha256Hex.Format(sha.ComputeHash(load.BeforeLoad))));
                 }
             return result;
         }
@@ -59,9 +72,20 @@ namespace APIShared.Savegames
         internal static string ComparisonHint(IReadOnlyList<SavegameRecordDigest> records)
         {
             if (records == null) return null;
-            string values = string.Join(";", records.Where(record => record.ComparableHash != null)
-                .Select(record => record.Identifier + "=" + record.ComparableHash));
-            return values.Length == 0 ? null : ComparisonPrefix + values;
+            var hint = new StringBuilder(ComparisonPrefix);
+            foreach (var record in records.Where(item => item.ComparableHash != null)
+                .OrderByDescending(item => item.BeforeLoadHash != null))
+            {
+                string value = record.Identifier + "=" + record.ComparableHash;
+                // The suffix is not a valid Windows archive identifier. Protocol-2 readers
+                // which only know the effective hash safely ignore this additional entry.
+                if (record.BeforeLoadHash != null) value += ";" + record.Identifier + "|=" + record.BeforeLoadHash;
+                int separator = hint.Length == ComparisonPrefix.Length ? 0 : 1;
+                if (hint.Length + separator + value.Length > MaximumHintLength) continue;
+                if (separator != 0) hint.Append(';');
+                hint.Append(value);
+            }
+            return hint.Length == ComparisonPrefix.Length ? null : hint.ToString();
         }
 
         internal static IReadOnlyList<SavegameRecordDigest> WithComparisonHint(
@@ -81,7 +105,8 @@ namespace APIShared.Savegames
                 hashes.Add(id, hash);
             }
             return records.Select(record => record?.Identifier != null && hashes.TryGetValue(record.Identifier, out string hash)
-                ? new SavegameRecordDigest(record.Owner, record.Identifier, record.State, record.Hash, hash) : record).ToArray();
+                ? new SavegameRecordDigest(record.Owner, record.Identifier, record.State, record.Hash, hash,
+                    hashes.TryGetValue(record.Identifier + "|", out string beforeLoad) ? beforeLoad : null) : record).ToArray();
         }
     }
 
@@ -130,7 +155,7 @@ namespace APIShared.Savegames
                     p == null ? record + " is declared by the host but not by " + peerName :
                     h == null ? record + " is declared by " + peerName + " but not by the host" :
                     compareOwners && h.Owner != p.Owner ? record + " has a different owner on " + peerName :
-                    h.SameStoredData(p) ? null :
+                    h.SameStoredData(p) && !(compareOwners && h.IsCorrectedEquivalentTo(p)) ? null :
                     h.State == SavegameRecordState.Unreadable ? record + " cannot be read from the host's save" :
                     p.State == SavegameRecordState.Unreadable ? record + " cannot be read from " + peerName + "'s save" :
                     h.State == SavegameRecordState.Absent ? record + " is missing from the host's save but present in " + peerName + "'s" :

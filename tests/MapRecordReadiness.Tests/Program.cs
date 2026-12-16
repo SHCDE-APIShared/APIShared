@@ -93,6 +93,52 @@ internal static class Program
         }
     }
 
+    private static void TestCorrectedSaveAndAllPeerErrors()
+    {
+        SavegameRecordDigest Payment(byte value, string effective = null, string saved = null) =>
+            new SavegameRecordDigest("fixture.mod", "fixture-construction", SavegameRecordState.Present,
+                Enumerable.Repeat(value, 32).ToArray(), effective, saved);
+        void Confirm(SavegameLoadPacket proposal, ulong sender, SavegameRecordDigest record)
+        {
+            var reply = Reply(proposal);
+            reply.Time = proposal.Time;
+            reply.Records = new[] { record };
+            reply.Reason = SavegameRecordDigest.ComparisonHint(reply.Records);
+            Boundary.Receive(reply, sender);
+        }
+        Reset();
+        string effectiveHash = Sha256Hex.Of(new byte[] { 1 });
+        Boundary.SaveRecords = new[] { Payment(1, effectiveHash) };
+        Save();
+        var proposal = Boundary.Sent.OfType<SavegameLoadPacket>().First(packet => packet.Operation == 0);
+        Confirm(proposal, 2002, Payment(2, effectiveHash, Sha256Hex.Of(new byte[] { 2 })));
+        Check(Boundary.SaveStarts == 1 && Boundary.Broadcast.Count == 1 &&
+            Boundary.Logs.Count(line => line.Contains("SAVE_RECORD_MISMATCH") && line.Contains("Stale payment")) == 1,
+            "verified startup pruning warns and permits exactly one release");
+
+        Reset();
+        Boundary.SaveRecords = new[] { Payment(1, effectiveHash) };
+        Save();
+        proposal = Boundary.Sent.OfType<SavegameLoadPacket>().First(packet => packet.Operation == 0);
+        Confirm(proposal, 2002, Payment(2, effectiveHash));
+        Check(Boundary.SaveStarts == 1 && Boundary.Broadcast.Count == 0 &&
+            Boundary.Logs.All(line => !line.Contains("SAVE_RECORD_MISMATCH")),
+            "a different encoding of the same ledger needs no correction notice");
+
+        Reset();
+        Mp.activeLobby.members.Add(new Platform_Multiplayer.MPLobbyMember { id = new CSteamID(2003) });
+        Boundary.SaveRecords = new[] { Payment(1) };
+        Save();
+        proposal = Boundary.Sent.OfType<SavegameLoadPacket>().First(packet => packet.Operation == 0);
+        Confirm(proposal, 2002, Payment(2));
+        Confirm(proposal, 2003, Payment(3));
+        var mismatches = Boundary.Logs.Where(line => line.Contains("SAVE_RECORD_MISMATCH")).ToArray();
+        Check(Boundary.SaveStarts == 0 && Boundary.Broadcast.Count == 1 && mismatches.Length == 2 &&
+            mismatches.Any(line => line.Contains("peerSteamId=2002")) &&
+            mismatches.Any(line => line.Contains("peerSteamId=2003")),
+            "all acknowledged peers have one mismatch error before a single blocked start");
+    }
+
     private static void TestAiHostRecordOverlay()
     {
         byte[] source = Enumerable.Range(0, 50007).Select(i => (byte)(i % 251)).ToArray();
@@ -1158,6 +1204,7 @@ internal static class Program
         TestManualRepeatedLoadsWithoutConsumer();
         TestMapLobbyPacketAuthority();
         TestSaveMismatchPolicies();
+        TestCorrectedSaveAndAllPeerErrors();
         TestAiHostRecordOverlay();
         TestAutoTradeHostRecordSelection();
         MapRecordLoadCoordinator.FinishLoad(); SavegameLoadCoordinator.FinishLoad();
