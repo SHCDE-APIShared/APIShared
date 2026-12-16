@@ -1125,6 +1125,14 @@ the identifiers under the same fault reference. Older peers still accept the
 ordinary stop message. The message-only overload continues to stop the agreed
 world and record its local reason.
 
+Use `SimulationAgreement.RegisterWithNativeAdmission` from 0.94.1 when an optional
+feature must verify that its fallback is safe. The startup registration takes a
+side-effect-free readiness check, a validator for the agreed mode, an apply callback
+and a separate retirement callback. The validator runs before any feature applies,
+including when this feature was omitted from the agreement. Return a diagnostic to
+reject the attempt or null to admit it. A native rejection follows the existing
+multiplayer preparation recovery path. Retirement cleans up published state.
+
 ## Multiplayer repair boundaries
 
 ### Registering a complete repair participant

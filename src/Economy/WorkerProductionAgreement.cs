@@ -153,11 +153,6 @@ namespace APIShared.Economy
         }
         private static string Guard(LobbyLaunchGuardContext context)
         {
-            if(context.RequiresPeerAgreement)
-            {
-                string storedOutputReason = WorkerProductionRuntime.StoredOutputMultiplayerDiagnostic;
-                if(storedOutputReason != null)return storedOutputReason;
-            }
             if(context.Command!="HostLoadGame")
             {
                 try
@@ -170,6 +165,11 @@ namespace APIShared.Economy
                     NativeApiLog.Error(log,"Selected map production requirements: "+error);
                     return Reject("InvalidData",!context.RequiresPeerAgreement);
                 }
+            }
+            if (context.RequiresPeerAgreement)
+            {
+                string storedOutputReason = WorkerProductionRuntime.StoredOutputMultiplayerDiagnostic;
+                if (storedOutputReason != null) return storedOutputReason;
             }
             Refresh();
             if(local==null)return Reject("Unavailable",!context.RequiresPeerAgreement);

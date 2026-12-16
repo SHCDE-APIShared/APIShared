@@ -27,6 +27,8 @@ namespace APIShared.Multiplayer
             internal Func<bool> Ready;
             internal Func<bool> ReadyOnRestart;
             internal Action<bool> Apply;
+            internal Func<bool, string> ValidateAdmission;
+            internal Action Retire;
         }
 
         internal sealed class Receipt
@@ -98,7 +100,7 @@ namespace APIShared.Multiplayer
         private static Feature resyncCohort;
         private static Func<string> freezeResyncManifest;
         private static string resyncDigest;
-        private const string NativeAdmissionFaultReason = "A multiplayer peer could not admit the agreed AI building access rules.";
+        private const string NativeAdmissionFaultReason = "A multiplayer peer could not safely admit the agreed simulation rules. See that peer's log for the failed feature.";
 
         /// <summary>
         /// Registers a process-lifetime feature on the Unity thread during plug-in startup.
@@ -110,10 +112,23 @@ namespace APIShared.Multiplayer
         public static void Register(string ownerGuid, string featureId, bool required, Func<bool> isReady, Action<bool> apply)
             => Register(ownerGuid, featureId, required, isReady, apply, null);
 
+        /// <summary>Registers an optional feature whose enabled and fallback modes require native admission checks.</summary>
+        /// <remarks>Register on Unity during startup. Readiness reports technical availability for both new starts
+        /// and restarts. The validator runs before any feature is applied, even when this feature was not selected.
+        /// Return null or empty for a safe mode, or a diagnostic to reject the multiplayer attempt. The apply
+        /// and retire callbacks are separate so retirement never tries to apply the multiplayer fallback.</remarks>
+        public static void RegisterWithNativeAdmission(string ownerGuid, string featureId, Func<bool> isReady,
+            Func<bool, string> validateAdmission, Action<bool> apply, Action retire)
+        {
+            if (validateAdmission == null) throw new ArgumentNullException(nameof(validateAdmission));
+            if (retire == null) throw new ArgumentNullException(nameof(retire));
+            Register(ownerGuid, featureId, false, isReady, apply, null, validateAdmission, retire);
+        }
+
         // A restart reuses the accepted rules of the retired world. Opted-in features
         // revalidate technical readiness independently of requests for the next lobby.
         internal static void Register(string ownerGuid, string featureId, bool required, Func<bool> isReady,
-            Action<bool> apply, Func<bool> readyOnRestart)
+            Action<bool> apply, Func<bool> readyOnRestart, Func<bool, string> validateAdmission = null, Action retire = null)
         {
             if (!UnityMainThreadDispatch.IsMainThread)
                 throw new InvalidOperationException("Simulation agreement registration requires the Unity thread.");
@@ -126,7 +141,7 @@ namespace APIShared.Multiplayer
                 SimulationAgreementPolicy.IsAiBuildingAccess(key))
                 throw new InvalidOperationException("Simulation feature registration refused: " + key);
             Features.Add(new Feature { Key = key, Required = required, Ready = isReady,
-                ReadyOnRestart = readyOnRestart, Apply = apply });
+                ReadyOnRestart = readyOnRestart, Apply = apply, ValidateAdmission = validateAdmission, Retire = retire });
             Features.Sort((left, right) => string.CompareOrdinal(left.Key, right.Key));
         }
 
@@ -513,7 +528,7 @@ namespace APIShared.Multiplayer
                 {
                     if (Interlocked.Exchange(ref active.Faulted, 1) == 0)
                     {
-                        bool recoveryQueued = nativeAdmissionFault && MissionLifecycleService.QueueAiBuildingAccessLaunchRecovery(
+                        bool recoveryQueued = nativeAdmissionFault && MissionLifecycleService.QueueNativeAdmissionLaunchRecovery(
                             active.Session, active.PreparationToken, NativeAdmissionFaultReason);
                         string diagnostic = nativeAdmissionFault ? NativeAdmissionFaultReason : PeerStopDiagnostic(active, sender);
                         if (!nativeAdmissionFault)
@@ -675,9 +690,9 @@ namespace APIShared.Multiplayer
             };
         }
 
-        internal static string Admit(MissionContext context, Attempt attempt, out bool aiBuildingAccessRejected)
+        internal static string Admit(MissionContext context, Attempt attempt, out bool notifyPeerRejection)
         {
-            aiBuildingAccessRejected = false;
+            notifyPeerRejection = false;
             if (!HasAgreementParticipants && attempt?.Decision == null) return null;
             if (!context.Mode.IsRealMultiplayer) { Retire(); return null; }
             Receipt decision = attempt?.Decision;
@@ -696,7 +711,8 @@ namespace APIShared.Multiplayer
                 if (!SimulationAgreementPolicy.Accepts(manifest, decision.Enabled))
                 {
                     bool matchingRules = SimulationAgreementPolicy.MatchesAiBuildingAccessDecision(manifest, decision.Enabled);
-                    aiBuildingAccessRejected = !matchingRules || enabled.Contains(accessKey) && !AiBuildingAccessExemptions.IsAvailable;
+                    notifyPeerRejection = !matchingRules || enabled.Contains(accessKey) && !AiBuildingAccessExemptions.IsAvailable ||
+                        Features.Any(feature => feature.ValidateAdmission != null && enabled.Contains(feature.Key) && !feature.Ready());
                     return matchingRules
                         ? "Local simulation capability readiness changed after the multiplayer agreement."
                         : SimulationAgreementPolicy.AiBuildingAccessMismatch;
@@ -704,12 +720,24 @@ namespace APIShared.Multiplayer
                 if (enabled.Any(key => key.Length != 0 && !SimulationAgreementPolicy.IsVanillaAiBuildingAccessDecision(key)) &&
                     !Economy.WorkerProductionWorldSafety.IsAvailable)
                     return "The multiplayer simulation safety boundary is unavailable.";
+                foreach (var feature in Features)
+                {
+                    var validate = feature.ValidateAdmission;
+                    if (validate == null) continue;
+                    string rejection;
+                    try { rejection = validate(enabled.Contains(feature.Key)); }
+                    catch (Exception error) { rejection = error.Message; }
+                    if (string.IsNullOrEmpty(rejection)) continue;
+                    notifyPeerRejection = true;
+                    return $"{feature.Key}: {rejection}";
+                }
                 foreach (var feature in Features) feature.Apply(enabled.Contains(feature.Key));
                 attempt.ResyncCohortEnabled = resyncCohort != null && enabled.Contains(resyncCohort.Key);
                 attempt.AiBuildingAccessEnabled = enabled.Contains(accessKey);
             }
             catch (Exception error)
             {
+                notifyPeerRejection = Features.Any(feature => feature.ValidateAdmission != null);
                 Retire();
                 return "Multiplayer simulation capability activation failed: " + error.Message;
             }
@@ -793,7 +821,11 @@ namespace APIShared.Multiplayer
             if (sessionId != 0 && sessionId != Volatile.Read(ref world)?.Session) return;
             Volatile.Write(ref world, null);
             foreach (var feature in Features)
-                try { feature.Apply(false); }
+                try
+                {
+                    if (feature.Retire != null) feature.Retire();
+                    else feature.Apply(false);
+                }
                 catch (Exception error) { NativeApiLog.Error(log, "Could not retire simulation capability " + feature.Key + ": " + error); }
         }
     }

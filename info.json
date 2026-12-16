@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.94.0",
+  "Version": "0.94.1",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,11 +11,19 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
+      "Version": "0.94.1",
+      "Changes": [
+        "Let mods verify the chosen simulation rule and its fallback before a multiplayer world starts. Report unsafe starts to the other peers."
+      ]
+    },
+    {
       "Version": "0.94.0",
       "Changes": [
         "Share troop variants through the unit catalog, with their own movement rules, attack range, damage and voices.",
         "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs.",
-        "Reduce RAM usage for folder-loaded lord graphics by keeping atlas and team-colour mask pixels on the GPU."
+        "Reduce RAM usage for folder-loaded lord graphics by keeping atlas and team-colour mask pixels on the GPU.",
+        "Enable private workshop output in multiplayer with ordinary Armory storage. Scope delivery permission to the current worker and workshop, and restore workshop orders, carried goods and the storage ledger together during resync and save loading.",
+        "Verified on two PCs that an already-paid batch delivers exactly one item after a resync and after saving and reloading. The remaining iron stayed in stock for 100 ticks after delivery in both tests."
       ]
     },
     {

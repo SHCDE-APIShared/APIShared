@@ -136,28 +136,30 @@ the yield or route, only the new stored-output Tanner capability is unavailable.
 Legacy Tanner recipes remain
 available under their existing compatibility rules.
 
-Stored-output workshops currently support confirmed offline and editor worlds.
-Real multiplayer remains gated until workshop and private-storage custody can be
-qualified together. The Chore 56 and 57 extensions already repair worker and
-workshop rows. The ordinary NativeStorage provider already prepares its pooled
-allocations and ledger, including transaction receipts. A stored-output world
-needs a shared release check across both before the first production tick.
+Stored-output workshops support confirmed offline and editor worlds and
+multiplayer worlds with ordinary Armory storage, synchronized saves and the
+same admitted resync cohort on all peers. The Chore 56 and 57 extensions
+repair worker and workshop rows. The NativeStorage provider prepares its
+pooled allocations and ledger, including transaction receipts. A stored-output world
+uses one prepared storage and workshop candidate before the first production
+tick. In this repair format, the host sends the workshop and worker rows with
+the storage allocations and ledger. Preparation compares the selected output
+against the candidate ledger's active Armory catalogue and checks the native
+custody against the host's witness. The same commit publishes the prepared
+wire rows, managed batches and storage state under the engine monitor.
 
-That check must bind each active output to its admitted recipe, worker, workshop,
-and any selected destination by native slot and Global ID. It must distinguish a
-paid manufacturing batch from a buffered local product and the worker's carried
-quantity. One workshop can retain buffered output while its worker delivers a
-different piece of that output. The repair must preserve both claims and the
-matching private ledger sequence without replaying delivery or charging the
-ingredient again. Prepare all work before release, and publish the prepared
-replacement without entering a delivery callback. Independent external-production
-cargo receipts have their own storage contract.
+The custody check distinguishes a paid manufacturing batch, a buffered local
+product and issued cargo. One workshop can retain buffered output while its
+worker delivers another piece. These have separate batches. The commit restores
+the ledger sequence and the production state without entering the delivery or
+ingredient charge paths. A missing or recycled destination remains a native
+search case. External production cargo and stockpile claims retain their
+separate storage contracts.
 
-Qualification needs a real two-peer repair with an already paid batch, buffered
-output and a carrier in transit, followed by exactly one accepted delivery. It
-also needs cases for a full or recycled destination and a missing or inconsistent
-worker/workshop companion. Match the first resumed tick's carrier quantity,
-allocated stock and ledger receipt on both peers.
+The multiplayer arrival callback gets permission for its exact worker, workshop
+and bound mission under the engine monitor. The delivery engine rechecks that
+permission before publishing a receipt and consuming one cargo item. Public
+wallet and storage calls continue to use their existing mutation scopes.
 
 ### Stored-output persistence
 
@@ -172,6 +174,12 @@ workshop state and both pooled-storage entries are frozen under the same engine
 monitor. The save succeeds only after the matching archive records and native I/O
 are verified; failed or stale captures preserve the previous destination file.
 Reentrant custom mutations are refused while that checkpoint is frozen.
+For multiplayer saves the lobby agrees on the workshop record and the storage
+ledger/allocation fingerprint. Each peer loads its own archive. Before
+activating production, APIShared checks the prepared storage against the
+selected checkpoint and the new native world, then publishes workshop rows and
+storage under the same engine monitor. A different checkpoint or an unsupported
+protected storage format stops admission before the first production tick.
 
 ### Adopt an already-paid legacy manufacturing charge
 

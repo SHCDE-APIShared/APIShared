@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Threading;
 using APIShared.Savegames;
+using APIShared.Multiplayer;
+using APIShared.ScriptExtenderFixes;
 using SHCDESE.API.Components.Archive;
 
 namespace APIShared.Economy
@@ -148,10 +150,16 @@ namespace APIShared.Economy
             if (engine == null || !Monitor.IsEntered(engine) || !ready)
                 throw new InvalidOperationException("Custom production saving needs the active protected storage owner.");
             if (productionSave != null) throw new InvalidOperationException("A production storage checkpoint is already frozen.");
-            if (!Context(true, out object world, out string reason)) throw new InvalidDataException(reason);
-            if (MissionLifecycleService.NativeClock?.Context.Mode.IsRealMultiplayer != false)
-                throw new InvalidOperationException("Custom production saving is not qualified for real multiplayer repair.");
-            if (!EnsureWorld(out world, out reason) || !Reconcile(out reason)) throw new InvalidDataException(reason);
+            bool multiplayer = MissionLifecycleService.NativeClock?.Context.Mode.IsRealMultiplayer == true;
+            if (!Context(!multiplayer, out object world, out string reason)) throw new InvalidDataException(reason);
+            if (multiplayer && (protectedCapture || !SupportsMultiplayerWorkshop || !WeaponProductionRuntime.HasStoredOutputDemand ||
+                !SimulationAgreement.IsResyncCohortAdmitted || !WorkerProductionWorldSafety.IsAdmitted ||
+                WorkerProductionWorldSafety.IsFaulted || SaveContextRuntime.CurrentPreCaptureRoute != PreCaptureSaveRoute.Synchronized ||
+                MultiplayerResyncEvents.IsInProgress || MultiplayerResyncNativeRuntime.NativeRepairState != 0 ||
+                !ReferenceEquals(world, boundWorld) || !IsMultiplayerWorkshopState(state)))
+                throw new InvalidOperationException("Multiplayer workshop saving requires the admitted synchronized writer and bound ordinary storage.");
+            if (!EnsureWorld(out world, out reason) || !Reconcile(!multiplayer, out reason)) throw new InvalidDataException(reason);
+            if (multiplayer) WeaponProductionRuntime.ValidateFrozenMultiplayerWorkshop(state);
             var frozen = new NativeStorageProductionSave(state, world, protectedCapture, criticalPreparedSource?.Registry);
             if (!ReferenceEquals(world, MissionLifecycleService.NativeWorld) || blocked)
                 throw new InvalidDataException("The native world changed during storage save preparation.");

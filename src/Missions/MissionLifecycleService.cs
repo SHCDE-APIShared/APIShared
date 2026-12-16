@@ -101,7 +101,7 @@ namespace APIShared
             internal AiBuildingAccessSelection LocalAiBuildingAccess;
             internal bool LocalAiBuildingAccessCaptured;
             internal bool InAiBuildingAccessLoad;
-            internal string PreparationToken, AiBuildingAccessRejection;
+            internal string PreparationToken, NativeAdmissionRejection;
             internal GameModeSnapshot? RestartMode;
             internal EngineInterface.LoadMapReturnData? Data;
             internal string MapAlias, MapAliasPath;
@@ -525,12 +525,12 @@ namespace APIShared
                 }
                 finally
                 {
-                    if (op.AiBuildingAccessRejection != null && state.IsPending(op.Id))
+                    if (op.NativeAdmissionRejection != null && state.IsPending(op.Id))
                         Safe(() =>
                         {
                             Multiplayer.SimulationAgreement.SendNativeAdmissionFault(op.SimulationAttempt);
-                            QueueAiBuildingAccessLaunchRecovery(op.Id,
-                                op.SimulationAttempt?.PreparationToken ?? op.PreparationToken, op.AiBuildingAccessRejection,
+                            QueueNativeAdmissionLaunchRecovery(op.Id,
+                                op.SimulationAttempt?.PreparationToken ?? op.PreparationToken, op.NativeAdmissionRejection,
                                 allowOutboundDelivery: true);
                         });
                     executing = null;
@@ -551,14 +551,14 @@ namespace APIShared
                         if (state.Finish(op.Id, context, normal, op.NativeSucceeded && !op.NativeFailed,
                             op.ManagedSucceeded, op.Multiplayer && context.IsHost == false)) waiting = op;
                     });
-                    if (op.AiBuildingAccessRejection != null && op.PreparationToken != null)
+                    if (op.NativeAdmissionRejection != null && op.PreparationToken != null)
                     {
                         // Only the old preparation can be cancelled. Ending the mission may
                         // synchronously start a replacement preparation on an observer.
                         if (op.Kind == MissionStartKind.LoadedSave)
-                            Safe(() => SavegameLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.AiBuildingAccessRejection));
+                            Safe(() => SavegameLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.NativeAdmissionRejection));
                         else if (op.Kind == MissionStartKind.NewGame)
-                            Safe(() => MapRecordLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.AiBuildingAccessRejection));
+                            Safe(() => MapRecordLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.NativeAdmissionRejection));
                     }
                     else
                     {
@@ -591,7 +591,7 @@ namespace APIShared
                 ? token : null;
         }
 
-        internal static bool QueueAiBuildingAccessLaunchRecovery(long session, string preparationToken, string reason,
+        internal static bool QueueNativeAdmissionLaunchRecovery(long session, string preparationToken, string reason,
             bool allowOutboundDelivery = false)
         {
             var service = published;
@@ -775,14 +775,14 @@ namespace APIShared
                 throw new NativeAdmissionAbort(productionRejection);
             }
             var context = op == null ? null : Capture(op);
-            bool aiBuildingAccessRejected = false;
+            bool notifyPeerRejection = false;
             string simulationRejection = op == null ? null : Multiplayer.SimulationAgreement.Admit(
-                context, op.SimulationAttempt, out aiBuildingAccessRejected);
+                context, op.SimulationAttempt, out notifyPeerRejection);
             if (!string.IsNullOrEmpty(simulationRejection))
             {
                 op.NativeFailed = true;
                 if (op.DirectMultiplayerRestart) op.RestartFailure = simulationRejection;
-                if (aiBuildingAccessRejected) op.AiBuildingAccessRejection = simulationRejection;
+                if (notifyPeerRejection) op.NativeAdmissionRejection = simulationRejection;
                 Safe(() => state.CompleteNativeLoad(op.Id, false));
                 Report(new InvalidOperationException(simulationRejection));
                 throw new NativeAdmissionAbort(simulationRejection);
@@ -888,7 +888,7 @@ namespace APIShared
         private void RejectAiBuildingAccess(Operation op, string reason)
         {
             op.NativeFailed = true;
-            op.AiBuildingAccessRejection = reason;
+            op.NativeAdmissionRejection = reason;
             if (op.DirectMultiplayerRestart) op.RestartFailure = reason;
             Report(new InvalidOperationException(reason));
             throw new NativeAdmissionAbort(reason);
