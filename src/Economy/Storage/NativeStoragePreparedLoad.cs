@@ -19,6 +19,10 @@ namespace APIShared.Economy
         // NoRecord/OutOfScope or an explicit blank world: this world has no saved claims, so
         // stockpile activation releases every orphan marker it finds.
         internal bool Absent { get; private set; }
+        internal string WorkshopFingerprint { get; private set; }
+
+        internal static bool IsWorkshopEnvelope(int version, int minimumReader) =>
+            version == minimumReader && (version == 1 || version == NativeStorageState.StockpileRecordVersion);
 
         // Decoder-only callers acquire no world ownership. The runtime supplies the current
         // executing attempt explicitly; a ready/global context cannot lend its ID to an archive.
@@ -29,7 +33,7 @@ namespace APIShared.Economy
             long? executingSession)
         {
             MissionSessionId = load?.MissionSessionId ?? 0;
-            State = null; Blocked = false; MayContainCargo = true; Reason = string.Empty; Absent = false;
+            State = null; Blocked = false; MayContainCargo = true; Reason = string.Empty; Absent = false; WorkshopFingerprint = null;
             try
             {
                 if (load == null || definitions == null) throw new InvalidDataException("Storage preparation has no load or registered catalogue.");
@@ -42,7 +46,7 @@ namespace APIShared.Economy
                     var empty = new NativeStorageState();
                     foreach (var entry in definitions)
                         if (!empty.TryRegisterDefinition(entry, out string error)) throw new InvalidDataException(error);
-                    MayContainCargo = false; Absent = true; State = empty; return;
+                    MayContainCargo = false; Absent = true; WorkshopFingerprint = string.Empty; State = empty; return;
                 }
                 // A readable schema-1 stores header proves this pair has no cargo tail even if
                 // its body is malformed. Unknown/TooNew/corrupt envelopes hide their entries and
@@ -60,6 +64,10 @@ namespace APIShared.Economy
                 if (candidate.RestoredStockpileSection && (load.RecordVersion < NativeStorageState.StockpileRecordVersion ||
                     load.MinimumReaderVersion < NativeStorageState.StockpileRecordVersion))
                     throw new InvalidDataException("Stockpile data requires record version 4 and minimum reader 4.");
+                // An unused stockpile catalogue still uses 4/4. It does not imply
+                // private claims or cargo, which the joint world check rejects.
+                if (IsWorkshopEnvelope(load.RecordVersion, load.MinimumReaderVersion))
+                    WorkshopFingerprint = Sha256Hex.Format(NativeStorageCheckpointFingerprint.Compute(ledger, stores));
                 State = candidate;
             }
             catch (Exception error)

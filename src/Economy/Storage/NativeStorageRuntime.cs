@@ -285,6 +285,8 @@ namespace APIShared.Economy
                 return Block(reason = "The original storage cohort record must remain passive.");
             if (blocked) { reason = failure ?? "The native-storage record is blocked."; return false; }
             if (ReferenceEquals(world, boundWorld) && state != null) return true;
+            if (clock.Context.Mode.IsRealMultiplayer && WeaponProductionRuntime.RequiresMultiplayerWorkshopRestore)
+            { reason = "The loaded workshop and storage are awaiting joint publication."; return false; }
             if (current == null || staged == null || stagedSession == 0 || stagedSession != current.Mission ||
                 stagedSession != (MissionLifecycleService.ActiveContext?.SessionId ?? 0))
             { reason = "The matching storage archive is not prepared yet."; return false; }

@@ -84,20 +84,25 @@ namespace APIShared.Economy
             return false;
         }
 
-        private bool Context(out object world, out string reason)
+        private bool Context(NativeStorageRuntime.WorkshopDeliveryAuthority authority, NativeStorageDeliveryActor actor,
+            out object world, out string reason)
         {
             world = null;
             object monitor = backend.EngineMonitor;
-            if (!backend.IsReady || monitor == null || !Monitor.IsEntered(monitor) || !backend.HasAuthorityContext)
+            if (!backend.IsReady || monitor == null || !Monitor.IsEntered(monitor))
             { reason = "Delivery requires a ready engine-protected authoritative world."; return false; }
             world = backend.World;
+            bool authorized = authority.IsBound ? authority.IsCurrent(monitor, world, actor) : backend.HasAuthorityContext;
+            if (!authorized)
+            { reason = "Delivery requires a ready engine-protected authoritative world."; return false; }
             reason = world == null ? "Delivery has no confirmed native world." : string.Empty;
             return world != null;
         }
 
         internal bool TryDeliver(NativeStorageState state, CustomGoodId good, object expectedWorld, NativeStorageProbe destination,
             NativeStorageDeliveryActor actor, out GoodsTransactionStatus status, out string reason,
-            NativeStorageRuntime.ArmoryTransaction armory = default, StockpileCapacityPublication.Reserve reserveCapacity = null)
+            NativeStorageRuntime.ArmoryTransaction armory = default, StockpileCapacityPublication.Reserve reserveCapacity = null,
+            NativeStorageRuntime.WorkshopDeliveryAuthority authority = default)
         {
             status = GoodsTransactionStatus.InvalidRequest; reason = string.Empty;
             NativeStorageState.PreparedExchange prepared = null;
@@ -108,7 +113,7 @@ namespace APIShared.Economy
             try
             {
                 if (state == null || destination.Kind != StoragePool.Armory || !destination.IsLive ||
-                    !Context(out object world, out reason) || !ReferenceEquals(world, expectedWorld))
+                    !Context(authority, actor, out object world, out reason) || !ReferenceEquals(world, expectedWorld))
                 { if (reason.Length == 0) reason = "Delivery requires this world's exact live Armory."; return false; }
                 WarmCommitPath();
                 if (!actor.TryRead(destination, out before))
@@ -120,7 +125,7 @@ namespace APIShared.Economy
                 byte[] intent = Intent(actor, destination, before);
                 status = state.PrepareDelivery(good, last + 1, destination, intent, out prepared, out reason, armory.Occupancy);
                 if (status != GoodsTransactionStatus.Applied || prepared == null) return false;
-                if (!prepared.IsPrepared || !Context(out object finalWorld, out reason) || !ReferenceEquals(world, finalWorld) ||
+                if (!prepared.IsPrepared || !Context(authority, actor, out object finalWorld, out reason) || !ReferenceEquals(world, finalWorld) ||
                     !actor.TryRead(destination, out short finalCargo) || finalCargo != before)
                 { status = GoodsTransactionStatus.InvalidRequest; reason = "Delivery identity, cargo or world changed before publication."; return false; }
                 if (armory.IsElected && (!armory.ConfirmDestination(destination, out reason) ||
@@ -136,6 +141,8 @@ namespace APIShared.Economy
                     reason = "The shared SE stockpile adapter no longer provides delivery capacity protection.";
                     return false;
                 }
+                if (authority.IsBound && !authority.IsCurrent(backend.EngineMonitor, world, actor))
+                { reason = "The multiplayer workshop lost its delivery authority."; return false; }
                 commit = true;
             }
             catch (Exception error)

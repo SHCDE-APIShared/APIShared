@@ -14,7 +14,9 @@
       "Version": "0.94.0",
       "Changes": [
         "Share troop variants through the unit catalog, with their own movement rules, attack range, damage and voices.",
-        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs."
+        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs.",
+        "Enable private workshop output in multiplayer with ordinary Armory storage. Scope delivery permission to the current worker and workshop, and restore workshop orders, carried goods and the storage ledger together during resync and save loading.",
+        "Verified on two PCs that an already-paid batch delivers exactly one item after a resync and after saving and reloading. The remaining iron stayed in stock for 100 ticks after delivery in both tests."
       ]
     },
     {

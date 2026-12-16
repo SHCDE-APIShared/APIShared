@@ -1,5 +1,4 @@
 using System;
-using APIShared.Localization;
 
 namespace APIShared.Economy
 {
@@ -9,6 +8,7 @@ namespace APIShared.Economy
         // transitions own every change, while the native demand DWORD is still zero.
         internal static readonly IntPtr StoredOutputOptionsAddress = AllocateWire(OptionMask, 1);
         internal static bool HasStoredOutputDemand => active.HasStoredOutputs;
+        internal static bool RequiresMultiplayerWorkshopRestore => frozen.HasStoredOutputs;
 
         private static void PublishStoredOutputOptions(WeaponProductionCatalog catalog)
         {
@@ -19,13 +19,6 @@ namespace APIShared.Economy
 
         private static void ClearStoredOutputOptions() =>
             new Span<byte>((void*)StoredOutputOptionsAddress, OptionMask + 1).Clear();
-
-        // Native repair restores carrier and recipe rows. Ordinary storage repair restores
-        // allocations and receipts. Stored-output recipes require a shared custody check
-        // across those owners before the first post-repair production tick.
-        internal static string StoredOutputModeDiagnostic(WeaponProductionCatalog catalog, bool realMultiplayer) =>
-            realMultiplayer && catalog?.HasStoredOutputs == true
-                ? UiText.Get("WeaponProduction.StoredOutputsOfflineOnly") : null;
 
         // Reader 2 understands the custom output identity in the frozen catalogue.
         // Preserve both the legacy payload and its outer 1/1 envelope for native-only worlds.

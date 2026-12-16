@@ -28,14 +28,14 @@ namespace APISharedTests
         }
 
         [TestMethod]
-        public void StoredOutputsRefuseRealMultiplayerWhileNativeRecipesKeepExistingAdmission()
+        public void StoredOutputsRequireOrdinaryStorageAndReadableCheckpointForMultiplayer()
         {
             var native = Catalog(false);
             var stored = Catalog(true);
-            Assert.IsNull(WeaponProductionRuntime.StoredOutputModeDiagnostic(native, false));
-            Assert.IsNull(WeaponProductionRuntime.StoredOutputModeDiagnostic(native, true));
-            Assert.IsNull(WeaponProductionRuntime.StoredOutputModeDiagnostic(stored, false));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(WeaponProductionRuntime.StoredOutputModeDiagnostic(stored, true)));
+            Assert.IsNull(WorkerProductionRuntime.WorkshopMultiplayerDiagnostic(native, false, "bad archive"));
+            Assert.IsNull(WorkerProductionRuntime.WorkshopMultiplayerDiagnostic(stored, true, null));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(WorkerProductionRuntime.WorkshopMultiplayerDiagnostic(stored, false, null)));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(WorkerProductionRuntime.WorkshopMultiplayerDiagnostic(stored, true, "bad archive")));
         }
 
         [TestMethod]
