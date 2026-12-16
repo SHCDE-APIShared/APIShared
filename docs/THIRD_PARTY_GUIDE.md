@@ -1132,6 +1132,8 @@ world and record its local reason.
 From 0.89.0 use `APIShared.Multiplayer.MultiplayerResync` on Unity after
 native initialization, before the first world or resolved lobby. Register once
 per process on every peer. Keep state in a process-owned service.
+See [choosing a record, migrating a mod and diagnosing a repair](MULTIPLAYER_RESYNC.md)
+for a custom codec example and a two-peer checklist.
 
 ```csharp
 var deadline = ResyncState.Counter();
@@ -1157,8 +1159,9 @@ Managed states participate in drift detection. Custom codecs may specify
 peer and record must differ across two complete adjacent reports.
 The host requests one Vanilla repair when the participant list, command
 queue and current native reports admit it. A native mismatch takes priority.
-Persistent drift after an automatic request is logged and cannot trigger
-a retry until two consecutive complete checkpoints agree again. A new
+After an automatic request the host suppresses further automatic requests
+for the whole world until two consecutive complete checkpoints agree on
+all automatic records across all peers. Persistent drift is logged. A new
 divergence must then pass both checks. Vanilla repairs remain independent.
 
 ### Legacy callbacks
@@ -1235,7 +1238,11 @@ wire protocol changes the cohort digest, so older and newer implementations cann
 admit the same repair cohort; consumer signatures and record schemas are unchanged.
 Long transfers display mod payload in MiB on the existing resync bar. The host
 counts bytes sent across all peers. Each client shows received and requested
-bytes. The normal ESC menu and its quit confirmation remain available.
+bytes. The bar only displays progress. Open the normal ESC menu to quit.
+Cancelling the quit confirmation lets the transfer continue. Confirming a
+departure during transfer changes the roster. The remaining peers cannot
+continue that repair with a smaller group. APIShared ends the affected
+mission and returns to the front end on a terminal repair fault.
 A changed roster, an exceeded inactivity deadline or a provider failure stops
 the agreed world through the existing terminal boundary. The guarantee
 requires the supported native image and matching gameplay packages.

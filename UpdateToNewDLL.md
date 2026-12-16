@@ -3512,7 +3512,11 @@ publication before either native site is claimed. Its immutable decision is take
 in Awake; later UI edits only save the next startup value. This does not change
 the emitter, native boundaries or existing backend regression.
 
-### Multiplayer repair decision (qualification only)
+### Multiplayer repair decision
+
+The regular build enables the decision for admitted automatic records.
+Recheck both the [request conditions](src/Multiplayer/MultiplayerResyncDataRuntime.Checkpoints.cs)
+and [repair boundaries](#multiplayer-resync-data) when updating the native image.
 
 For FBCB9319, the host comparator at 0x27C50 exits at 0x27D54 after exhausting
 rows. Its natural mismatch jumps directly to 0x27D5F. The five-byte branch must

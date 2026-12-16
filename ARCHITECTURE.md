@@ -262,6 +262,10 @@ spans. Ordered optional adjusters compose before OR-combined native safety. The
 shared service has no default gameplay policy; consumers own synchronized settings.
 See [AI market sell policies](docs/AI_MARKET_SELL.md).
 
+[`MultiplayerResync`](src/Multiplayer/MultiplayerResync.cs) registers a record
+and its lifecycle callbacks together. The host compares checkpoint reports
+and can request a Vanilla repair for confirmed mod drift. See the
+[registration choices and diagnostics](docs/MULTIPLAYER_RESYNC.md).
 `Multiplayer/MultiplayerResyncEvents` owns common native repair notifications.
 `MultiplayerResyncData` adds bounded, versioned host records and the shared completion
 barrier. Its static runtime owns registration, native/Steam adapters and process
