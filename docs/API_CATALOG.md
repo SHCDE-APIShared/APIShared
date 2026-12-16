@@ -435,6 +435,7 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 | `APIShared.Presentation.VisibleMapRenderEvents` | Ordered native render preparation and reverse cleanup, original exactly once, native dormant guard | Register after native library initialization; caller thread; [contract](THIRD_PARTY_GUIDE.md#shared-render-and-pause-menu-presentation) |
 | `APIShared.Presentation.RadarPresentation` | Shared minimap refresh requests and sample points for the image that actually reached the texture | Register on Unity after LibraryLoaded; read displayed projection on Unity; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
 | `APIShared.Presentation.SinglePlayerTickScheduling` | Exclusive accelerated singleplayer clock, picture-buffer backpressure, and save admission | Register early in Awake; configure by real-time queue budget; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
+| `SinglePlayerTickScheduling.TryRegisterInputAdvance` | Optional early tick after an accepted world mouse edge during normal singleplayer play | APIShared 0.93.0; register in Awake before the Director worker; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
 | `APIShared.Presentation.IngameMenuActions` | Named two-slot ESC rows, inline custom controls (`TryRegisterContent`), explicit takeovers, original-button overrides (`TryOverrideVanillaAction`) and conditional hiding on both pages (`TryRegisterVanillaSuppression`), cached occupancy, optional tooltips and a scrollable additional-actions page | Unity-thread registration/query/providers/commands; event-driven invalidation, permanent registrations; [contract](THIRD_PARTY_GUIDE.md#esc-menu-rows-and-additional-actions) |
 | `APIShared.Presentation.MissionOverEvents` | End-screen buttons, managed end state and game-over OST; ordered Pre/Accepted/Post with guarded at-most-once deferral | Caller thread; permanent hooks installed on demand; [contract](THIRD_PARTY_GUIDE.md#end-screen-presentation) |
 | `APIShared.Presentation.PaintEvents` | After-paint callbacks for body sprites, tile images, chevrons, tile colours and map draw-list layers; ordered claims to replace a result | Startup registration; painting thread (Unity); order/owner/ID; optional sprite-file filter; first registration hooks that site; no replay; process lifetime |
@@ -1110,6 +1111,9 @@ multiplayer resync are shared. See
 [consumer-owned acquisition](UNIT_IDENTITIES.md#check-identity-capacity-before-a-purchase).
 `UnitCatalog` lets other mods name these troops by key and read any owner's marks
 ([naming another mod's troops](UNIT_IDENTITIES.md#naming-another-mods-troops)).
+`UnitVariantRegistration.TrySetValues` gives a variant its own values (projectile damage, speed,
+range, pathfinding, voice, AI recruitment building and price); the
+[guide to own troops and barracks](CUSTOM_TROOPS.md) puts these pieces together.
 
 ## Native gold and virtual goods
 
@@ -1213,7 +1217,9 @@ actions. `UnitVoiceCatalog`, `UnitVoiceSelection` and `UnitVoiceResources` provi
 discovery, source/player/situation filters and prepared private mod/map voices,
 including process-scoped owned-memory PCM16 preparation without a resource index.
 Rules compose request gain or suppress presentation. Emission identity and
-playback-time locale/mission evidence remain distinct; no live unit ID is invented.
+playback-time locale/mission evidence remain distinct; `UnitVoiceSource.UnitId` names
+the speaking unit only where the source proves it. `UnitVoiceBanks` and
+`UnitVariantValues.VoiceBank` give troop variants their own voices.
 See [unit-voice contracts and limits](AUDIO.md#unit-voices) and the
 [compiled example](../examples/ThirdPartyMod/UnitVoiceExample.cs).
 

@@ -119,12 +119,55 @@ namespace APIShared.Units
                 SimulationMutationScope.IsTickActive, SimulationMutationScope.IsAuthenticatedChore,
                 MultiplayerResyncEvents.IsInProgress);
         }
+        // APIShared marks on the owner's behalf (AI recruitment from lord files): the carrier must match the registration.
+        internal bool TryMarkAs(string owner, string id, int carrier, int slot, uint globalId, out string reason)
+        {
+            if (!ready || Blocked) { reason = "Unit identities are not ready."; return false; }
+            UnitVariantDefinition definition;
+            lock (engine) { if (!registry.TryGetDefinition(owner, id, out definition)) { reason = "Variant not registered."; return false; } }
+            if (definition.NativeType != carrier) { reason = "The recruit's type is not the variant's carrier."; return false; }
+            return Mark(definition, slot, globalId, out reason);
+        }
         internal bool Mark(UnitVariantDefinition definition, int slot, uint globalId, out string reason)
-        { return registry.Mark(definition, slot, globalId, out reason); }
+        {
+            if (!registry.Mark(definition, slot, globalId, out reason)) return false;
+            RefreshVariantMember(slot, globalId);
+            return true;
+        }
         internal UnitIdentityAcquisitionResult MarkAfter(UnitVariantDefinition definition, UnitIdentityAcquisition acquire, out string reason)
-        { return registry.MarkAfter(definition, acquire, out reason); }
+        {
+            if (acquire == null) throw new ArgumentNullException(nameof(acquire));
+            int acquiredSlot = 0;
+            uint acquiredIdentity = 0;
+            var result = registry.MarkAfter(definition, (out int slot, out uint globalId, out string error) =>
+            {
+                bool acquired = acquire(out slot, out globalId, out error);
+                acquiredSlot = slot;
+                acquiredIdentity = globalId;
+                return acquired;
+            }, out reason);
+            if (result == UnitIdentityAcquisitionResult.Marked) RefreshVariantMember(acquiredSlot, acquiredIdentity);
+            return result;
+        }
         internal bool Unmark(UnitVariantDefinition definition, int slot, uint globalId, out string reason)
-        { return registry.Unmark(definition, slot, globalId, out reason); }
+        {
+            if (!registry.Unmark(definition, slot, globalId, out reason)) return false;
+            RefreshVariantMember(slot, globalId);
+            return true;
+        }
+        private void RefreshVariantMember(int slot, uint globalId)
+        {
+            UnitVariantValues values = TryGetAny(slot, globalId, out var identity)
+                ? UnitVariantValuesRuntime.Row(identity.OwnerGuid, identity.VariantId) : null;
+            UnitVariantPathNative.UpdateMember(slot, globalId, identity, values);
+            UnitVariantRangeNative.UpdateMember(slot, globalId, identity, values);
+        }
+
+        private static void RefreshVariantTables()
+        {
+            UnitVariantPathNative.Refresh();
+            UnitVariantRangeNative.Refresh();
+        }
         internal bool IsCurrentWorldReady => ready && !Blocked && registry.IsCurrentWorldReady && !Blocked;
         internal bool TryGet(string owner, int slot, uint globalId, out UnitIdentitySnapshot identity)
         {
@@ -142,6 +185,14 @@ namespace APIShared.Units
         internal static bool AdmitsLiveRead(bool holdsMonitor, bool resyncInProgress, bool authenticatedChore) =>
             holdsMonitor && (!resyncInProgress || authenticatedChore);
         internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition) => registry.Members(definition);
+        // Published members of a variant by key (snapshot of the current world); empty when unknown or not ready.
+        internal IReadOnlyList<UnitIdentitySnapshot> Members(string owner, string id)
+        {
+            if (!ready || Blocked) return Array.Empty<UnitIdentitySnapshot>();
+            UnitVariantDefinition definition;
+            lock (engine) { if (!registry.TryGetDefinition(owner, id, out definition)) return Array.Empty<UnitIdentitySnapshot>(); }
+            return registry.Members(definition);
+        }
         // Any owner's mark (UnitCatalog): the same read path; the registry treats a null owner as "every owner".
         internal bool TryGetAny(int slot, uint globalId, out UnitIdentitySnapshot identity) =>
             TryGet(null, slot, globalId, out identity);
@@ -151,8 +202,15 @@ namespace APIShared.Units
         private static UnitIdentityProbe Read(int slot)
         {
             if (!UnitAccess.TryGetById(slot, out GameUnit* unit, out _) || unit == null) return default;
-            return new UnitIdentityProbe { Alive = UnitAccess.IsReallyAlive(unit), GlobalId = unit->r_GlobalId,
+            return new UnitIdentityProbe { Alive = UnitAccess.IsReallyAlive(unit), Transient = IsTransient(unit), GlobalId = unit->r_GlobalId,
                 NativeType = (int)unit->r_UnitChimp, TransformType = (int)unit->r_TransformIntoUnitOfType };
+        }
+        // NeedsInit and the two unnamed states 4 and 5 (seen while a recruit turns from peasant into its carrier); never a unit that
+        // was killed, is deleted (MarkedForDeletion) or gone (None).
+        private static bool IsTransient(GameUnit* unit)
+        {
+            int state = (int)unit->r_AliveState;
+            return unit->r_IsKilledByProjectile == 0 && (state == (int)AliveState.NeedsInit || state == 4 || state == 5);
         }
         private void Tick(int ignored)
         {
@@ -202,7 +260,7 @@ namespace APIShared.Units
 
         private void CommitRepair(UnitIdentityRegistry.PreparedRepair prepared)
         {
-            if (prepared != null) registry.CommitRepair(prepared);
+            if (prepared != null) { registry.CommitRepair(prepared); RefreshVariantTables(); }
         }
 
         private void Prepare(VersionedSaveLoad load)
@@ -260,7 +318,7 @@ namespace APIShared.Units
             {
                 if (!ready || Blocked || !UnitIdentityLifetime.CanApply(notification.Context.SessionId,
                     MissionLifecycleService.ActiveContext?.SessionId ?? 0, MissionLifecycleService.NativeWorld?.Mission ?? 0)) return;
-                registry.ApplyPrepared();
+                if (registry.ApplyPrepared()) RefreshVariantTables();
             }
         }
     }

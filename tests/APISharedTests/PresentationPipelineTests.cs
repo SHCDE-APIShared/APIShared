@@ -147,6 +147,121 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void InputAdvanceSpendsOnlyPublishedCreditAndDoesNotBlockNormalSaveDrain()
+        {
+            var director = (Director)FormatterServices.GetUninitializedObject(typeof(Director));
+            var memory = (MemoryBuffers)FormatterServices.GetUninitializedObject(typeof(MemoryBuffers));
+            var slot = new MemoryBuffers.MemBuffer { locked = true };
+            AccessTools.DeclaredField(typeof(MemoryBuffers), "bufferPool").SetValue(memory, new List<MemoryBuffers.MemBuffer> { slot });
+            MemoryBuffers previous = MemoryBuffers.instance;
+            var queue = AccessTools.FieldRefAccess<Director, int>("FramesToProcess");
+            var inEngine = AccessTools.FieldRefAccess<Director, bool>("InEngine");
+            var rate = AccessTools.FieldRefAccess<Director, double>("engineFrameTime");
+            var registration = new InputTickAdvanceRegistration();
+            registration.SetEnabled(true);
+            try
+            {
+                MemoryBuffers.instance = memory;
+                AccessTools.DeclaredField(typeof(Director), "engineRunning").SetValue(director, true);
+                rate(director) = 1.0 / 40;
+                Set("queue", queue);
+                Set("inEngine", inEngine);
+                Set("frameTime", rate);
+                Set("running", AccessTools.FieldRefAccess<Director, bool>("engineRunning"));
+                Set("pool", AccessTools.FieldRefAccess<MemoryBuffers, List<MemoryBuffers.MemBuffer>>("bufferPool"));
+                Set("inputRegistration", registration);
+                Set("clockMask", 63);
+                Set("installed", true);
+                Set("renderReleaseReady", true);
+
+                Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
+                slot.locked = false;
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
+                Call("CreditTick", director);
+                Assert.AreEqual(1, queue(director), "An unclaimed advance becomes the ordinary timer tick.");
+                Assert.AreEqual(true, Call("ClaimTick", director));
+                inEngine(director) = false;
+
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Assert.AreEqual(true, Call("ClaimTick", director));
+                Call("CreditTick", director);
+                Call("FinishInputRun", true);
+                Assert.AreEqual(0, queue(director), "The timer credit already queued during publication pays the advance.");
+                inEngine(director) = false;
+
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Assert.AreEqual(true, Call("ClaimTick", director));
+                Call("FinishInputRun", false);
+                inEngine(director) = false;
+                Call("CreditTick", director);
+                Assert.AreEqual(1, queue(director), "An unpublished tick owes no credit.");
+
+                object[] save = { director, false };
+                Call("BeginSave", save);
+                Assert.AreEqual(true, save[1]);
+                Assert.AreEqual(true, Call("ClaimTick", director), "Normal saves can drain regular work.");
+                inEngine(director) = false;
+                Call("EndSave", true, null);
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                rate(director) = 1.0 / 250;
+                Assert.AreEqual(false, Call("ClaimTick", director));
+                Assert.AreEqual(0, queue(director));
+                AccessTools.DeclaredField(typeof(Director), "multiplayerGame").SetValue(director, true);
+                rate(director) = 1.0 / 40;
+                Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
+            }
+            finally
+            {
+                Call("EndWorker", director, null);
+                Call("ClearInputAdvance");
+                Set("inputRegistration", null);
+                Set("installed", false);
+                Set("renderReleaseReady", false);
+                Set("clockMask", 0);
+                Set("saveDirector", null);
+                Set("saveDepth", 0);
+                Set("savePausesClaims", false);
+                MemoryBuffers.instance = previous;
+            }
+        }
+
+        [TestMethod]
+        public void ReleaseStoreDropsLeaseBeforeEvenAnImmediatelyReusedSlot()
+        {
+            var memory = (MemoryBuffers)FormatterServices.GetUninitializedObject(typeof(MemoryBuffers));
+            var slot = new MemoryBuffers.MemBuffer { locked = true };
+            var source = PatchProcessor.GetOriginalInstructions(AccessTools.DeclaredMethod(typeof(MemoryBuffers), "returnBuffer"));
+            var edited = ((IEnumerable<CodeInstruction>)Call("EditBufferRelease", source)).ToList();
+            Assert.AreEqual("ReleaseSlot", ((MethodInfo)edited[edited.Count - 2].operand).Name);
+            Set("installed", true);
+            Set("renderReleaseReady", true);
+            object[] frame = { null };
+            Call("BeginUpdate", frame);
+            try
+            {
+                Call("AfterClaimRead", memory, slot);
+                Call("ReleaseSlot", slot, false);
+                Assert.IsFalse(slot.locked);
+                slot.locked = true; // the worker reserved the freed slot but has not written beingFilled
+                var error = new InvalidOperationException("foreign postfix failed");
+                Assert.AreSame(error, Call("EndUpdate", frame[0], error));
+                Assert.IsTrue(slot.locked);
+            }
+            finally
+            {
+                Set("installed", false);
+                Set("renderReleaseReady", false);
+            }
+        }
+
+        private static void Set(string name, object value) =>
+            typeof(SinglePlayerTickScheduling).GetField(name, PrivateStatic).SetValue(null, value);
+
+        private static object Call(string name, params object[] arguments) =>
+            typeof(SinglePlayerTickScheduling).GetMethod(name, PrivateStatic).Invoke(null, arguments);
+
+        [TestMethod]
         public void RadarCadenceRedrawsForNewLayoutOrSessionEvenInsideInterval()
         {
             Assert.IsFalse(RadarPresentation.ShouldDraw(50, 49, 1000, 48, 0, false));
@@ -179,6 +294,7 @@ namespace APISharedTests
             try
             {
                 installed.SetValue(null, true);
+                Set("renderReleaseReady", true);
                 scheduler.GetMethod("BeginUpdate", PrivateStatic).Invoke(null, state);
                 scheduler.GetMethod("AfterClaimRead", PrivateStatic).Invoke(null, new object[] { memory, slot });
                 var result = scheduler.GetMethod("EndUpdate", PrivateStatic).Invoke(null, new[] { state[0], error });
@@ -187,7 +303,11 @@ namespace APISharedTests
                 Assert.IsFalse(slot.gotData);
                 Assert.IsTrue(slot.processed);
             }
-            finally { installed.SetValue(null, false); }
+            finally
+            {
+                Set("renderReleaseReady", false);
+                installed.SetValue(null, false);
+            }
         }
 
         [TestMethod]

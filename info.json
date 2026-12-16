@@ -3,13 +3,26 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.92.0",
+  "Version": "0.94.0",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.94.0",
+      "Changes": [
+        "Share troop variants through the unit catalog, with their own movement rules, attack range, damage and voices.",
+        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs."
+      ]
+    },
+    {
+      "Version": "0.93.0",
+      "Changes": [
+        "Coordinate optional singleplayer mouse-input tick advance with the shared clock, and track the exact Unity render-buffer release."
+      ]
+    },
     {
       "Version": "0.92.0",
       "Changes": [

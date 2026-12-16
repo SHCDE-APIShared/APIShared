@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using APIShared.Internal;
+using APIShared.Units;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using NativePathing = SHCDESE.API.GamePathingManagerAPI;
@@ -44,6 +45,25 @@ namespace APIShared.Pathfinding
         public static bool CanTypeUseConnection(eChimps unitType, PathConnectionClass connectionClass) =>
             IsSupported(connectionClass) && NativePathing.Instance?.CanUnitTypeUsePathConnectionClass(unitType, connectionClass) == true;
 
+        /// <summary>Returns the effective path type for a live unit identity in the current world.
+        /// Pass the validated unit's GlobalId and native carrier, under the engine monitor.</summary>
+        public static eChimps GetEffectivePathfindingType(uint globalId, eChimps carrier) =>
+            UnitVariantPathNative.TryGetEffectiveType(globalId, out eChimps type, out _) ? type : carrier;
+
+        /// <summary>Returns the effective delay before group pace and tile adjustments for the exact live unit.
+        /// The caller holds the engine monitor and supplies a validated identity and current carrier delay.</summary>
+        public static ushort GetEffectiveMovementDelay(int unitId, uint globalId, ushort carrierDelay) =>
+            UnitVariantSpeedNative.EffectiveDelay(unitId, globalId, carrierDelay);
+
+        /// <summary>Returns the live surface rule using an already resolved search profile.
+        /// Pass the validated unit's GlobalId and carrier under the engine monitor.</summary>
+        public static MovementSurfaceClass GetEffectiveSurface(uint globalId, eChimps carrier, PathfindingProfile profile)
+        {
+            bool overridden = UnitVariantPathNative.TryGetEffectiveType(globalId, out eChimps donor, out bool surfaceDiffers);
+            bool bypass = !surfaceDiffers && NativePathing.Instance.GetUnitTypeNextTileSurfaceValidationBypass(carrier);
+            return MovementSurfaceRules.Resolve((int)(overridden ? donor : carrier), (int)profile, bypass);
+        }
+
         /// <summary>Copies the movement inputs under the engine monitor in a live, confirmed native world.
         /// Returns false for a stale identity, unavailable game state or an unvalidated search profile.</summary>
         public static unsafe bool TryRead(int unitId, uint globalId, out UnitPathTraits traits)
@@ -57,7 +77,9 @@ namespace APIShared.Pathfinding
 
             var pathing = NativePathing.Instance;
             var profiles = ValidatedTables.Instance.GetUnitTypePathfindingProfiles();
-            eChimps type = unit->r_UnitChimp;
+            eChimps carrier = unit->r_UnitChimp;
+            bool overridden = UnitVariantPathNative.TryGetEffectiveType(globalId, out eChimps donor, out bool surfaceDiffers);
+            eChimps type = overridden ? donor : carrier;
             if (pathing == null || (uint)type >= ValidatedTables.PATHFINDING_UNIT_TYPE_COUNT || (uint)type >= (uint)profiles.Length)
                 return false;
 
@@ -67,10 +89,11 @@ namespace APIShared.Pathfinding
             for (int i = ValidatedTables.FIRST_PATH_CONNECTION_CLASS; i <= ValidatedTables.LAST_PATH_CONNECTION_CLASS; i++)
                 if (pathing.CanUnitTypeUsePathConnectionClass(type, (PathConnectionClass)i)) allowed |= 1u << i;
 
-            var surface = MovementSurfaceRules.Resolve((int)type, (int)profile, pathing.GetUnitTypeNextTileSurfaceValidationBypass(type));
+            bool bypass = !surfaceDiffers && pathing.GetUnitTypeNextTileSurfaceValidationBypass(carrier);
+            var surface = MovementSurfaceRules.Resolve((int)type, (int)profile, bypass);
             if (!ReferenceEquals(world, MissionLifecycleService.NativeWorld) || unit->r_GlobalId != globalId) return false;
-            traits = new UnitPathTraits(type, profile, (PathConnectionQueryMode)unit->r_PathConnectionMode,
-                surface, unit->r_CurrentSpeed, allowed);
+            traits = new UnitPathTraits(carrier, profile, (PathConnectionQueryMode)unit->r_PathConnectionMode,
+                surface, GetEffectiveMovementDelay(unitId, globalId, unit->r_CurrentSpeed), allowed);
             return true;
         }
 
