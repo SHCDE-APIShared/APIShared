@@ -59,8 +59,9 @@ namespace APIShared.Units
                 Array.Copy(catalog, entries, catalog.Length);
                 entries[catalog.Length] = new UnitCatalogEntry(owner, id, nativeType);
                 Volatile.Write(ref catalog, entries);
-                return true;
             }
+            if (Catalog.Length == 1) UnitVariantValuesRuntime.EnableLordFiles();
+            return true;
         }
 
         private bool EnsureReady(out string reason)

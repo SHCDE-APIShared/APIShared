@@ -151,7 +151,8 @@ namespace APIShared.Buildings
                 if (!EnsureLifecycle(out reason)) return false;
                 var created = new HumanConstructionCostRegistration(ownerGuid, registrationId, registrations.Length);
                 var save = new VersionedSaveDataRegistration(ownerGuid, saveDataIdentifier, 1, 1, new[] { "payments/" },
-                    writer => Capture(created, writer), load => Loaded(created, load)) { SimulationRelevant = true };
+                    writer => Capture(created, writer), load => Loaded(created, load))
+                    { SimulationRelevant = true, RequireMatchingMultiplayerSave = true };
                 if (!VersionedSaveData.TryRegister(save, out _, out reason)) return false;
                 var next = new HumanConstructionCostRegistration[registrations.Length + 1];
                 Array.Copy(registrations, next, registrations.Length); next[registrations.Length] = created; registrations = next;

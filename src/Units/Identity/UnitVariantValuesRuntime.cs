@@ -30,6 +30,10 @@ namespace APIShared.Units
         private static readonly Dictionary<(string, string), UnitVariantDefinition> definitions = new Dictionary<(string, string), UnitVariantDefinition>();
         private static IDisposable projectiles;
         private static ManualLogSource log;
+        private static CrusaderLibraryLoadContext loadContext;
+        private static string nativeHash;
+        private static readonly Dictionary<Action<CrusaderLibraryLoadContext, string, ManualLogSource>, string> installations =
+            new Dictionary<Action<CrusaderLibraryLoadContext, string, ManualLogSource>, string>();
         internal static long Applied;
 
         internal static void Initialize(CrusaderLibraryLoadContext context, string hash, ManualLogSource logger)
@@ -40,7 +44,34 @@ namespace APIShared.Units
             { unavailable = "Unit variant values need the supported CrusaderDE.dll."; return; }
             if (context.Memory.Length < JavelinRva + Rows * sizeof(int)) { unavailable = "Native damage tables are outside the module view."; return; }
             module = context.ModuleHandle.ToInt64();
+            loadContext = context;
+            nativeHash = hash;
             unavailable = null;
+        }
+
+        internal static void EnableLordFiles()
+        {
+            bool recruitReady = EnsureInstalled(UnitVariantRecruitNative.Install, out _);
+            bool lordFilesReady = EnsureInstalled(UnitVariantLordFiles.Initialize, out _);
+            if (recruitReady && lordFilesReady)
+                EnsureInstalled(AiMilitary.Native.AiRaidAdmissionNative.InstallVariantGuards, out _);
+        }
+
+        private static bool EnsureInstalled(Action<CrusaderLibraryLoadContext, string, ManualLogSource> install, out string reason)
+        {
+            if (!UnityMainThreadDispatch.IsMainThread || !NativeInlinePatchWindow.IsOpen ||
+                MissionLifecycleService.NativeWorld != null)
+            { reason = "The first use of a native variant capability must be registered on Unity before the first mission."; return false; }
+            if (loadContext == null) { reason = unavailable; return false; }
+            if (installations.TryGetValue(install, out reason)) return reason.Length == 0;
+            try { install(loadContext, nativeHash, log); reason = string.Empty; }
+            catch (Exception error)
+            {
+                reason = "Variant initialization failed: " + error.Message;
+                NativeApiLog.Error(log, reason);
+            }
+            installations.Add(install, reason);
+            return reason.Length == 0;
         }
 
         internal static bool Set(UnitVariantDefinition definition, UnitVariantValues values, out string reason)
@@ -53,14 +84,17 @@ namespace APIShared.Units
             lock (Gate)
             {
                 if (unavailable != null) { reason = unavailable; return false; }
-                if (values.Speed.HasValue && !UnitVariantSpeedNative.IsReady) { reason = "Variant movement delay is unavailable."; return false; }
+                if (values.Speed.HasValue && !UnitVariantSpeedNative.IsReady &&
+                    !EnsureInstalled(UnitVariantSpeedNative.Install, out reason)) return false;
                 if (values.HasRecruitment && !UnitVariantRecruitNative.IsReady)
                 { reason = "AI variant recruitment executors are unavailable."; return false; }
                 if (values.RecruitBuilding != null && definition.NativeType >= UnitVariantRecruitment.FirstEuropean &&
-                    definition.NativeType <= UnitVariantRecruitment.LastEuropean && !UnitVariantRecruitSpawnNative.IsReady)
-                { reason = "The European recruit destination is unavailable."; return false; }
-                if (values.AttackRange.HasValue && !UnitVariantRangeNative.IsReady) { reason = UnitVariantRangeNative.Diagnostic; return false; }
-                if (values.PathfindingAs.HasValue && !UnitVariantPathNative.IsReady) { reason = UnitVariantPathNative.Diagnostic; return false; }
+                    definition.NativeType <= UnitVariantRecruitment.LastEuropean && !UnitVariantRecruitSpawnNative.IsReady &&
+                    !EnsureInstalled(UnitVariantRecruitSpawnNative.Install, out reason)) return false;
+                if (values.AttackRange.HasValue && !UnitVariantRangeNative.IsReady &&
+                    !EnsureInstalled(UnitVariantRangeNative.Install, out reason)) return false;
+                if (values.PathfindingAs.HasValue && !UnitVariantPathNative.IsReady &&
+                    !EnsureInstalled(UnitVariantPathNative.Install, out reason)) return false;
                 var next = new Dictionary<(string, string), UnitVariantValues>(rows);
                 if (values.IsEmpty) next.Remove((definition.Owner, definition.Id));
                 else next[(definition.Owner, definition.Id)] = values.Copy();

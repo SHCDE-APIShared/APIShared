@@ -449,6 +449,12 @@ namespace APIShared.Multiplayer
             return result.Reason == SimulationAgreementPolicy.AiBuildingAccessMismatch ? Waiting(result.Reason) : result;
         }
 
+        internal static bool IsAutomaticRepairAgreed(ulong lobbyId) =>
+            accepted != null && accepted.Lobby == lobbyId && accepted.Round != consumedRound &&
+            accepted.Roster == rosterKey && accepted.Host == host &&
+            resyncCohort != null && accepted.Enabled.Split(';').Contains(resyncCohort.Key) &&
+            MultiplayerResyncDataNativeRuntime.TriggerEnabled && MultiplayerResyncData.CheckIntegrity();
+
         private static LobbyLaunchGuardResult EvaluateStart(bool allowMissingReports = true)
         {
             if (!HasAgreementParticipants) return default;

@@ -2872,6 +2872,7 @@ APIShared.Multiplayer.MultiplayerResyncRepairPolicy | HostStateRequired = 0
 APIShared.Multiplayer.MultiplayerResyncRepairPolicy | ResetOrRebuild = 1
 APIShared.Multiplayer.ResyncRegistration | public sealed class APIShared.Multiplayer.ResyncRegistration
 APIShared.Multiplayer.ResyncRegistration | public bool CanSimulate { get; }
+APIShared.Multiplayer.ResyncRegistration | public bool TryAssociateSaveRecord(APIShared.Savegames.VersionedSaveDataHandle save)
 APIShared.Multiplayer.ResyncState | public static class APIShared.Multiplayer.ResyncState
 APIShared.Multiplayer.ResyncState | public static APIShared.Multiplayer.ResyncState<System.Collections.Generic.IReadOnlyDictionary<long, long>> Map(int capacity)
 APIShared.Multiplayer.ResyncState | public static APIShared.Multiplayer.ResyncState<System.Collections.Generic.IReadOnlyList<long>> List(int capacity)

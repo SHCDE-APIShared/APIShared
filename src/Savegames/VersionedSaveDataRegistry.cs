@@ -186,6 +186,16 @@ namespace APIShared.Savegames
         }
         internal List<KeyValuePair<string, string>> MapSimulationRecords => GetSimulationRecords(true);
 
+        internal VersionedSaveDataHandle FindSimulationRecord(string owner, string identifier)
+        {
+            lock (sync)
+                foreach (Slot slot in slots)
+                    if (slot.SimulationRelevant && slot.Owner == owner &&
+                        string.Equals(slot.Identifier, identifier, StringComparison.OrdinalIgnoreCase))
+                        return slot.Handle;
+            return null;
+        }
+
         internal HashSet<string> RegisteredRecordIdentifiers()
         {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -775,7 +785,8 @@ namespace APIShared.Savegames
                 Legacy = registration.LegacyReader;
                 SimulationRelevant = registration.SimulationRelevant;
                 RequireAtomicWrite = registration.RequireAtomicWrite;
-                Handle = new VersionedSaveDataHandle(Owner, Identifier);
+                Handle = new VersionedSaveDataHandle(Owner, Identifier)
+                { RequiresMatchingMultiplayerSave = registration.RequireMatchingMultiplayerSave };
             }
 
             internal readonly string Owner, Identifier;

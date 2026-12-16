@@ -35,8 +35,9 @@ namespace APIShared.Savegames
         /// order and is unspecified; captures must not depend on each other.</para>
         /// <para>Multiplayer: every peer reads its own save copy. Before a multiplayer save is loaded, the
         /// save readiness agreement compares the stored bytes of records declared
-        /// <see cref="VersionedSaveDataRegistration.SimulationRelevant"/> in every peer's copy and blocks
-        /// the load on a difference; other records are not compared. Nothing is synchronized.</para>
+        /// <see cref="VersionedSaveDataRegistration.SimulationRelevant"/> in every peer's copy. Known unsafe
+        /// differences block loading. Verified host overlays and expected automatic repairs are reported
+        /// through the advisory path. Other records are not compared.</para>
         /// <para>Failures: every callback exception is isolated, logged and counted in
         /// <see cref="CallbackFailures"/>; nothing is thrown into the game or the Extender. A throwing
         /// load callback for a restored record makes later saves of that mission keep the loaded bytes.</para>
@@ -225,6 +226,15 @@ namespace APIShared.Savegames
         // with no declared record nothing is read. Entry names follow ModSaveDataAPI.cs:67, :272-275.
         // A save without an archive has every record absent; a damaged archive makes every record
         // unreadable. The lobby distinguishes advisory digests from its explicit host-record policy.
+        internal static SavegameMismatchPolicy GetSaveMismatchPolicy(string owner, string identifier)
+        {
+            VersionedSaveDataHandle handle;
+            lock (Sync) handle = registry?.FindSimulationRecord(owner, identifier);
+            if (handle?.RequiresMatchingMultiplayerSave == true) return SavegameMismatchPolicy.RequireMatch;
+            return handle?.HasAutomaticMultiplayerRepair == true
+                ? SavegameMismatchPolicy.AutomaticRepair : SavegameMismatchPolicy.Advisory;
+        }
+
         internal static IReadOnlyList<SavegameRecordDigest> CaptureSimulationDigests(string savePath)
         {
             VersionedSaveDataRegistry current;
@@ -258,6 +268,14 @@ namespace APIShared.Savegames
 
         private static byte[] ComparableRecord(KeyValuePair<string, string> record, byte[] stored)
         {
+            if (GetSaveMismatchPolicy(record.Key, record.Value) == SavegameMismatchPolicy.RequireMatch)
+            {
+                if (stored == null) return Array.Empty<byte>();
+                var payments = VersionedSaveRecordCodec.Decode(stored, 1);
+                // A valid empty payments record and an absent record both restore an empty ledger.
+                return payments.Status == VersionedSaveRecordCodec.DecodeStatus.Valid &&
+                    payments.RecordVersion == 1 && payments.Entries.Count == 0 ? Array.Empty<byte>() : null;
+            }
             if (record.Key != APISharedPlugin.PluginGuid) return null;
             if (record.Value == Units.AiMilitary.AiMilitarySaveComparison.RecordId)
                 return Units.AiMilitary.AiMilitarySaveComparison.GetComparableBytes(stored);

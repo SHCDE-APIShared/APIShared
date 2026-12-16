@@ -29,6 +29,7 @@ internal static class Program
         SteamMatchmaking.Reset();
         Boundary.MapStarts = Boundary.SaveStarts = Boundary.Captures = Boundary.Popups = Boundary.StartWithdrawals = 0;Boundary.LookupHeader=null;
         Boundary.SaveExchangeChecks = 0;
+        APIShared.Multiplayer.SimulationAgreement.AutomaticRepairAgreed = false;
         Boundary.Settings = "host-settings"; Boundary.Records = Boundary.SaveRecords = Array.Empty<SavegameRecordDigest>(); Boundary.DuringCapture = Boundary.DuringPrepare = null;
         Boundary.UnknownSaveRecords = Array.Empty<string>(); Boundary.HostSaveRecord = Boundary.AutoTradeSaveRecord = null;
         Boundary.Logs.Clear(); Boundary.Sent.Clear(); Boundary.Broadcast.Clear(); Boundary.LocalChat.Clear();
@@ -59,6 +60,39 @@ internal static class Program
     };
     private static void Receive(SavegameLoadPacket packet, ulong sender = 2002) => Boundary.Receive(new MapRecordReadinessPacket { Value = packet }, sender);
 
+    private static void TestSaveMismatchPolicies()
+    {
+        foreach (var sample in new[] {
+            (Record: "fixture-construction", Automatic: true, Starts: 0, Report: "Blocked because"),
+            (Record: "fixture-automatic", Automatic: true, Starts: 1, Report: "Automatic resync is expected"),
+            (Record: "fixture-automatic", Automatic: false, Starts: 1, Report: "No automatic correction has been verified") })
+        {
+            Reset();
+            Boundary.SaveGuardWaiting = sample.Record == "fixture-automatic" && sample.Automatic;
+            SavegameRecordDigest Record(byte value) => new SavegameRecordDigest("fixture.mod", sample.Record,
+                SavegameRecordState.Present, Enumerable.Repeat(value, 32).ToArray());
+            Boundary.SaveRecords = new[] { Record(1) };
+            Save();
+            var request = Boundary.Sent.OfType<SavegameLoadPacket>().Single(packet => packet.Operation == 0);
+            var reply = Reply(request);
+            reply.Time = request.Time;
+            reply.Records = new[] { Record(2) };
+            Boundary.Receive(reply, 2002);
+            Boundary.Receive(reply, 2002);
+            if (Boundary.SaveGuardWaiting)
+            {
+                Check(Boundary.SaveStarts == 0 && Boundary.Broadcast.Count == 0,
+                    "early save ACK waits for the final simulation agreement before classifying a difference");
+                Boundary.SaveGuardWaiting = false;
+                APIShared.Multiplayer.SimulationAgreement.AutomaticRepairAgreed = true;
+                SaveTick();
+            }
+            Check(Boundary.SaveStarts == sample.Starts &&
+                  Boundary.Logs.Count(line => line.Contains("SAVE_RECORD_MISMATCH") && line.Contains(sample.Report)) == 1 &&
+                  Boundary.Broadcast.Count == 1, "save mismatch policy is applied once to " + sample.Record + "/" + sample.Automatic);
+        }
+    }
+
     private static void TestAiHostRecordOverlay()
     {
         byte[] source = Enumerable.Range(0, 50007).Select(i => (byte)(i % 251)).ToArray();
@@ -86,6 +120,10 @@ internal static class Program
         ready.Records = new[] { Record(localDigest) };
         Boundary.Receive(ready, 2002);
         Check(Boundary.SaveStarts == 1, "the host releases the original native entry after a digest-confirmed peer acknowledgement");
+        Check(Boundary.Broadcast.Count == 1 &&
+              Boundary.Logs.Count(line => line.Contains("SAVE_RECORD_MISMATCH") &&
+                  line.Contains("Verified host data will be applied")) == 1,
+            "a confirmed host overlay warns and logs the original difference exactly once");
 
         Reset(client: true);
         proposed.Token = Guid.NewGuid().ToString("N");
@@ -1119,6 +1157,7 @@ internal static class Program
         TestSavePreparingDispatch();
         TestManualRepeatedLoadsWithoutConsumer();
         TestMapLobbyPacketAuthority();
+        TestSaveMismatchPolicies();
         TestAiHostRecordOverlay();
         TestAutoTradeHostRecordSelection();
         MapRecordLoadCoordinator.FinishLoad(); SavegameLoadCoordinator.FinishLoad();

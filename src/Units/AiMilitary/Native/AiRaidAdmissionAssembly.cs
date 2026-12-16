@@ -64,6 +64,7 @@ namespace APIShared.Units.AiMilitary.Native
         // the siege single fields 17..25 by siege subrole (0xB moat troop at 17 .. 0x13 reserve at 25; the fixed-type subroles
         // 0xC, 0xE, 0xF stay empty), siege_wall_troops entries 26..49, bodyguard_type 50 and economy_protection_type 51.
         // A slot admits the entry the game has just read when its carrier equals the requested type and its building is nonzero.
+        internal const int VariantDemandOffset = 4;
         internal const int VariantTableOffset = 64, VariantSlots = 52, VariantSlotBytes = 8, VariantRaidSlot = 8, VariantListLength = 8;
         internal const int VariantMoatDiggerSlot = 16, VariantSiegeSlot = 17, VariantWallSlot = 26, VariantWallLength = 24;
         internal const int VariantBodyguardSlot = 50, VariantEconomyProtectionSlot = 51;
@@ -100,6 +101,9 @@ namespace APIShared.Units.AiMilitary.Native
             // read, so the entry is cursor - 1; the siege pass keeps its subrole at [rsp+0x30]. RCX is restored; EAX becomes
             // the variant building, or 0 for the Vanilla path below.
             a.push(rcx);
+            a.mov(rcx, state + VariantDemandOffset);
+            a.cmp(__dword_ptr[rcx], 0);
+            a.je(variantNone);
             a.mov(ecx, r14d);
             a.sub(ecx, 1);
             a.cmp(ecx, 7);
@@ -183,6 +187,9 @@ namespace APIShared.Units.AiMilitary.Native
             // hook (EAX, the building, stays; RCX and RDX are restored).
             a.push(rcx);
             a.push(rdx);
+            a.mov(rdx, state + VariantDemandOffset);
+            a.cmp(__dword_ptr[rdx], 0);
+            a.je(recorded);
             a.mov(ecx, r14d);
             a.sub(ecx, 1);
             a.cmp(ecx, 7);
@@ -248,6 +255,9 @@ namespace APIShared.Units.AiMilitary.Native
             // A recruit that goes ahead records its source. Flags are dead (the continuation tests EAX); RCX and RDX are restored.
             a.push(rcx);
             a.push(rdx);
+            a.mov(rdx, state + VariantDemandOffset);
+            a.cmp(__dword_ptr[rdx], 0);
+            a.je(done);
             a.mov(ecx, ebp);
             a.sub(ecx, 1);
             a.cmp(ecx, 7);

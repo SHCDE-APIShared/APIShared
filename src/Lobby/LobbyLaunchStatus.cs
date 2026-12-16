@@ -138,11 +138,12 @@ namespace APIShared.Lobby
         }
 
         internal static void ReportPreparationWarning(ManualLogSource fallback, string text, string detail, ulong lobbyId,
-            bool broadcast)
+            bool broadcast, bool writeLog = true)
         {
             try
             {
-                NativeApiLog.Warning(log ?? fallback, PreparationLogLine("LOBBY_LAUNCH_WARNING", lobbyId, text) + "; " + detail);
+                if (writeLog)
+                    NativeApiLog.Warning(log ?? fallback, PreparationLogLine("LOBBY_LAUNCH_WARNING", lobbyId, text) + "; " + detail);
                 if (broadcast && IsAvailable)
                     SendExplicit(lobbyId, LobbyLaunchChat.Format(UiText.Get("LobbyLaunch.RecordWarning"), new[] { text }),
                         DateTime.UtcNow, hostOnly: true);

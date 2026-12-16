@@ -3388,8 +3388,10 @@ without a custom subtitle, and original pass-through when a hook is invalid.
 
 The raid feature is tied to CrusaderDE.dll SHA-256
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
-The five spans publish together. An unsupported image or foreign patch leaves the
-feature unavailable. There is no pattern fallback for the coupled code and layouts.
+The first three spans publish together. The final two publish independently when the
+first troop variant requests lord-file recruitment. A startup demand word gates the
+variant table and attribution within the shared recruitment stub. An unsupported image
+or foreign patch leaves the affected group unavailable. Both groups use the audited layout.
 
 | Span (half open) | Native contract |
 | --- | --- |

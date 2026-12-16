@@ -16,12 +16,14 @@ namespace APIShared.Units.AiMilitary.Native
     internal static unsafe partial class AiRaidAdmissionNative
     {
         internal const string SiteName = "ai-raid-admission";
+        internal const string VariantGuardSiteName = "ai-variant-recruitment-guards";
         private static readonly byte[] ClassifyContinuation = NativeInlineStub.Hex("48896C2438");
         private static readonly byte[] RecoverContinuation = NativeInlineStub.Hex("4883C4205BC3");
         private static readonly byte[] RecruitContinuation = NativeInlineStub.Hex("458BCE895C2420");
         private static readonly byte[] BodyguardContinuation = NativeInlineStub.Hex("85C00F84F8000000");
         private static readonly byte[] EconomyProtectionContinuation = NativeInlineStub.Hex("85C00F84D9000000");
         private static readonly NativeHookPublicationState Publication = new NativeHookPublicationState();
+        private static readonly NativeHookPublicationState VariantGuardPublication = new NativeHookPublicationState();
         private static readonly HookHandle<X64InlineHook> Classify = new HookHandle<X64InlineHook>();
         private static readonly HookHandle<X64InlineHook> Recover = new HookHandle<X64InlineHook>();
         private static readonly HookHandle<X64InlineHook> Recruit = new HookHandle<X64InlineHook>();
@@ -31,13 +33,41 @@ namespace APIShared.Units.AiMilitary.Native
         private static HookTransaction transaction;
 
         internal static bool IsReady => Publication.IsReady;
+        internal static void InstallVariantGuards(CrusaderLibraryLoadContext context, string hash, ManualLogSource log)
+        {
+            if (!HasLiveEntries || !string.Equals(hash, Quota.AiQuotaNativeContract.Hash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The shared AI recruitment hook is unavailable.");
+            // The shared pass can identify its recruits independently of the two guard paths.
+            Volatile.Write(ref *(int*)((byte*)state + VariantDemandOffset), 1);
+            VariantGuardPublication.ThrowIfUnavailable();
+            if (VariantGuardPublication.IsReady) return;
+            Preflight(context.Memory, BodyguardBuildingRva, GuardBuildingBytes, BodyguardContinuation, GenerateBodyguardBuilding);
+            Preflight(context.Memory, EconomyProtectionBuildingRva, GuardBuildingBytes, EconomyProtectionContinuation, GenerateEconomyProtectionBuilding);
+            var group = new NativeInlineStubGroup(VariantGuardSiteName, VariantGuardPublication);
+            try
+            {
+                group.Claim(VariantGuardSpans());
+                group.Begin(context.Region);
+                group.Add(Bodyguard, Address(BodyguardBuildingRva),
+                    (a, original, back) => GenerateBodyguardBuilding(a, original, back, Address(0), StateAddress), GuardBuildingBytes.Length);
+                group.Add(EconomyProtection, Address(EconomyProtectionBuildingRva),
+                    (a, original, back) => GenerateEconomyProtectionBuilding(a, original, back, Address(0), StateAddress), GuardBuildingBytes.Length);
+                var result = group.Commit("Variant recruitment guard preparation was incomplete.");
+                VerifyVariantGuards(false);
+                group.Publish(result, typeof(AiRaidAdmissionNative), () => VerifyVariantGuards(true));
+                NativeApiLog.Info(log, "Variant bodyguard and economy-protection hooks installed.");
+            }
+            catch
+            {
+                group.RollbackUnpublished(null);
+                throw;
+            }
+        }
         internal static bool IsActive => IsReady && Volatile.Read(ref *(int*)state) != 0;
         internal static bool HasLiveEntries => IsReady &&
             HasLiveEntry(Classify, ClassifyRva, ClassifyBytes.Length) &&
             HasLiveEntry(Recover, RecoverRva, RecoverBytes.Length) &&
-            HasLiveEntry(Recruit, RecruitRva, RecruitBytes.Length) &&
-            HasLiveEntry(Bodyguard, BodyguardBuildingRva, GuardBuildingBytes.Length) &&
-            HasLiveEntry(EconomyProtection, EconomyProtectionBuildingRva, GuardBuildingBytes.Length);
+            HasLiveEntry(Recruit, RecruitRva, RecruitBytes.Length);
         internal static void SetActive(bool active)
         {
             if (IsReady) Volatile.Write(ref *(int*)state, active ? 1 : 0);
@@ -84,7 +114,11 @@ namespace APIShared.Units.AiMilitary.Native
         {
             new NativeSiteSpan(ClassifyRva, ClassifyBytes.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(RecoverRva, RecoverBytes.Length, NativeSiteMode.Exclusive),
-            new NativeSiteSpan(RecruitRva, RecruitBytes.Length, NativeSiteMode.Exclusive),
+            new NativeSiteSpan(RecruitRva, RecruitBytes.Length, NativeSiteMode.Exclusive)
+        };
+
+        internal static NativeSiteSpan[] VariantGuardSpans() => new[]
+        {
             new NativeSiteSpan(BodyguardBuildingRva, GuardBuildingBytes.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(EconomyProtectionBuildingRva, GuardBuildingBytes.Length, NativeSiteMode.Exclusive)
         };
@@ -99,8 +133,6 @@ namespace APIShared.Units.AiMilitary.Native
             Preflight(context.Memory, ClassifyRva, ClassifyBytes, ClassifyContinuation, GenerateClassification);
             Preflight(context.Memory, RecoverRva, RecoverBytes, RecoverContinuation, GenerateRecovery);
             Preflight(context.Memory, RecruitRva, RecruitBytes, RecruitContinuation, GenerateRecruitment, allowAdjacentHook: true);
-            Preflight(context.Memory, BodyguardBuildingRva, GuardBuildingBytes, BodyguardContinuation, GenerateBodyguardBuilding);
-            Preflight(context.Memory, EconomyProtectionBuildingRva, GuardBuildingBytes, EconomyProtectionContinuation, GenerateEconomyProtectionBuilding);
             var claim = NativeSiteRegistry.Register(APISharedPlugin.PluginGuid, SiteName, Spans());
             if (!claim.Succeeded) throw new InvalidOperationException(claim.Reason);
             try
@@ -118,17 +150,11 @@ namespace APIShared.Units.AiMilitary.Native
                 transaction.AddInline(Recruit, HookTarget.FromAddress(Address(RecruitRva)),
                     (a, original, back) => GenerateRecruitment(a, original, back, Address(0), StateAddress),
                     hookSize: RecruitBytes.Length);
-                transaction.AddInline(Bodyguard, HookTarget.FromAddress(Address(BodyguardBuildingRva)),
-                    (a, original, back) => GenerateBodyguardBuilding(a, original, back, Address(0), StateAddress),
-                    hookSize: GuardBuildingBytes.Length);
-                transaction.AddInline(EconomyProtection, HookTarget.FromAddress(Address(EconomyProtectionBuildingRva)),
-                    (a, original, back) => GenerateEconomyProtectionBuilding(a, original, back, Address(0), StateAddress),
-                    hookSize: GuardBuildingBytes.Length);
                 var result = transaction.Commit();
                 if (!result.IsCompleteSuccess) throw new InvalidOperationException("AI raid hook preparation was incomplete.");
                 Validate(false);
                 NativeHookPublication.Enable(transaction, result, Publication, typeof(AiRaidAdmissionNative), () => Validate(true));
-                NativeApiLog.Info(log, "AI raid admission reference-rva: classification 0x2B813..0x2B821; recovery 0x199D2A..0x199D3D; recruitment 0x40BF3..0x40C02 (with troop variant building admission); bodyguard building 0x402E5..0x4030B; economy protection building 0x404F4..0x4051A.");
+                NativeApiLog.Info(log, "AI raid admission reference-rva: classification 0x2B813..0x2B821; recovery 0x199D2A..0x199D3D; recruitment 0x40BF3..0x40C02.");
             }
             catch
             {
@@ -186,6 +212,10 @@ namespace APIShared.Units.AiMilitary.Native
             Verify(Classify, ClassifyRva, ClassifyBytes, GenerateClassification, installed);
             Verify(Recover, RecoverRva, RecoverBytes, GenerateRecovery, installed);
             Verify(Recruit, RecruitRva, RecruitBytes, GenerateRecruitment, installed);
+        }
+
+        private static void VerifyVariantGuards(bool installed)
+        {
             Verify(Bodyguard, BodyguardBuildingRva, GuardBuildingBytes, GenerateBodyguardBuilding, installed);
             Verify(EconomyProtection, EconomyProtectionBuildingRva, GuardBuildingBytes, GenerateEconomyProtectionBuilding, installed);
         }

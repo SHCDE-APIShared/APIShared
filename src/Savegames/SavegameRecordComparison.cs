@@ -7,6 +7,7 @@ using System.Text;
 namespace APIShared.Savegames
 {
     internal enum SavegameRecordState : byte { Absent = 0, Present = 1, Unreadable = 2 }
+    internal enum SavegameMismatchPolicy { Advisory, RequireMatch, AutomaticRepair }
 
     /// <summary>SHA-256 of one declared record as stored in one player's copy of a save.</summary>
     internal sealed class SavegameRecordDigest
@@ -113,7 +114,8 @@ namespace APIShared.Savegames
         /// <summary>Null when every declared record matches; otherwise an explanation naming the player,
         /// mod and record. Identifiers are compared ignoring case, as the Extender's archive names are.</summary>
         internal static string Describe(IReadOnlyList<SavegameRecordDigest> host, IReadOnlyList<SavegameRecordDigest> peer, string peerName,
-            List<string> logDetails = null)
+            List<string> logDetails = null,
+            Action<SavegameRecordDigest, SavegameRecordDigest, string> onDifference = null, bool compareOwners = false)
         {
             var hostById = host.ToDictionary(x => x.Identifier, StringComparer.OrdinalIgnoreCase);
             var peerById = peer.ToDictionary(x => x.Identifier, StringComparer.OrdinalIgnoreCase);
@@ -127,6 +129,7 @@ namespace APIShared.Savegames
                 string difference =
                     p == null ? record + " is declared by the host but not by " + peerName :
                     h == null ? record + " is declared by " + peerName + " but not by the host" :
+                    compareOwners && h.Owner != p.Owner ? record + " has a different owner on " + peerName :
                     h.SameStoredData(p) ? null :
                     h.State == SavegameRecordState.Unreadable ? record + " cannot be read from the host's save" :
                     p.State == SavegameRecordState.Unreadable ? record + " cannot be read from " + peerName + "'s save" :
@@ -135,10 +138,9 @@ namespace APIShared.Savegames
                     record + " differs between the host's save and " + peerName + "'s";
                 if (difference == null) continue;
                 differences.Add(difference);
+                onDifference?.Invoke(h, p, difference);
                 if (logDetails != null)
-                    logDetails.Add("record='" + id + "' mod='" + (h ?? p).Owner + "' hostState=" + DescribeState(h) +
-                        " hostRecordSha256=" + DescribeHash(h) + " peerState=" + DescribeState(p) +
-                        " peerRecordSha256=" + DescribeHash(p));
+                    logDetails.Add(DescribePair(h, p));
             }
             if (differences.Count == 0) return null;
             var text = new StringBuilder("The players reported different saved simulation data for ");
@@ -146,6 +148,14 @@ namespace APIShared.Savegames
             if (differences.Count > ListedDifferences) text.Append("; and ").Append(differences.Count - ListedDifferences).Append(" more");
             text.Append(". For a multiplayer save, each player should use their own file from the same save event.");
             return text.ToString();
+        }
+
+        internal static string DescribePair(SavegameRecordDigest host, SavegameRecordDigest peer)
+        {
+            var record = host ?? peer;
+            return "record='" + record.Identifier + "' mod='" + record.Owner + "' hostState=" + DescribeState(host) +
+                " hostRecordSha256=" + DescribeHash(host) + " peerState=" + DescribeState(peer) +
+                " peerRecordSha256=" + DescribeHash(peer) + " peerOwner='" + (peer?.Owner ?? "unavailable") + "'";
         }
 
         private static string DescribeState(SavegameRecordDigest digest) => digest == null ? "Undeclared" : digest.State.ToString();
