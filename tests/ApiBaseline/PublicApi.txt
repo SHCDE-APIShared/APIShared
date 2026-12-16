@@ -5127,6 +5127,7 @@ APIShared.Units.UnitCatalog | public static bool TryFind(string ownerGuid, strin
 APIShared.Units.UnitCatalog | public static bool TryGet(int unitId, uint globalId, out APIShared.Units.UnitIdentitySnapshot identity)
 APIShared.Units.UnitCatalog | public static bool TryGetLive(int unitId, uint globalId, out APIShared.Units.UnitIdentitySnapshot identity)
 APIShared.Units.UnitCatalog | public static bool TryResolve(string name, out APIShared.Units.UnitCatalogEntry entry, out string reason)
+APIShared.Units.UnitCatalog | public static bool TryResolveKey(string key, out APIShared.Units.UnitCatalogEntry entry)
 APIShared.Units.UnitCatalog | public static int Count { get; }
 APIShared.Units.UnitCatalog | public static string KeyOf(string ownerGuid, string variantId)
 APIShared.Units.UnitCatalogEntry | public struct APIShared.Units.UnitCatalogEntry

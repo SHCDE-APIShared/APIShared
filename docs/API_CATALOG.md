@@ -1109,7 +1109,7 @@ multiplayer resync are shared. See
 [identity ownership, authority and persistence](UNIT_IDENTITIES.md).
 `UnitVariantRegistration.MarkAfter` checks save capacity before running a
 [consumer-owned acquisition](UNIT_IDENTITIES.md#check-identity-capacity-before-a-purchase).
-`UnitCatalog` lets other mods name these troops by key and read any owner's marks
+`UnitCatalog.TryResolveKey` resolves saved variant keys. `UnitCatalog` also reads any owner's marks
 ([naming another mod's troops](UNIT_IDENTITIES.md#naming-another-mods-troops)).
 `UnitVariantRegistration.TrySetValues` gives a variant its own values (projectile damage, speed,
 range, pathfinding, voice, AI recruitment building and price); the
