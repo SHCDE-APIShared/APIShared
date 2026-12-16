@@ -48,7 +48,7 @@ namespace APIShared.Presentation
 
     /// <summary>Owns the optional high-rate singleplayer clock and picture-buffer backpressure.
     /// The original engine run, state publication, rendering and network processing remain the callers.</summary>
-    public static class SinglePlayerTickScheduling
+    public static partial class SinglePlayerTickScheduling
     {
         private const string PatchId = "singleplayer-clock";
         private const int ClockPatchCount = 6;
@@ -66,6 +66,7 @@ namespace APIShared.Presentation
         private static AccessTools.FieldRef<MemoryBuffers, List<MemoryBuffers.MemBuffer>> pool;
         private static Director clockDirector, saveDirector;
         private static int saveDepth;
+        private static bool savePausesClaims;
         private static long lastUnityUpdate;
         private static readonly TickCredit Credit = new TickCredit();
         [ThreadStatic] private static Director acceleratedClaim;
@@ -138,6 +139,8 @@ namespace APIShared.Presentation
             var stop = Method(typeof(Director), nameof(Director.stopSimThread));
             var loop = Method(typeof(Director), "runSimTickTest");
             var update = Method(typeof(Director), "Update");
+            var release = Method(typeof(MemoryBuffers), nameof(MemoryBuffers.returnBuffer), typeof(MemoryBuffers.MemBuffer));
+            EditBufferRelease(PatchProcessor.GetOriginalInstructions(release)).ToList();
             foreach (var target in new[] { timer, early, start, stop, loop, update })
             {
                 EditClock(PatchProcessor.GetOriginalInstructions(target), target).ToList();
@@ -157,8 +160,7 @@ namespace APIShared.Presentation
             harmony.Patch(Method(typeof(MemoryBuffers), nameof(MemoryBuffers.getFreeBuffer), typeof(bool)),
                 postfix: Hook(nameof(AfterFreeBuffer)));
             harmony.Patch(Method(typeof(MemoryBuffers), nameof(MemoryBuffers.getNextBufferToRender)), postfix: Hook(nameof(AfterClaimRead)));
-            harmony.Patch(Method(typeof(MemoryBuffers), nameof(MemoryBuffers.returnBuffer), typeof(MemoryBuffers.MemBuffer)),
-                postfix: Hook(nameof(AfterReturn)));
+            harmony.Patch(release, transpiler: Hook(nameof(EditBufferReleaseSafely)));
             harmony.Patch(update, prefix: Hook(nameof(BeginUpdate)), finalizer: Hook(nameof(EndUpdate)));
             installed = true;
         }
@@ -274,6 +276,9 @@ namespace APIShared.Presentation
             {
                 if (!running(director) || director.Paused || ReferenceEquals(saveDirector, director)) return;
                 var settings = ActiveSettings(director);
+                bool inputMode = IsInputMode(director) && IsInputSessionCurrent;
+                if (!inputMode) CancelInputAdvance(director);
+                else if (SettleInputCredit(director)) return;
                 if (settings?.ClockCredit != true)
                 {
                     if (ReferenceEquals(clockDirector, director)) Credit.Reset();
@@ -299,6 +304,7 @@ namespace APIShared.Presentation
             lock (Gate)
             {
                 Interlocked.Exchange(ref queue(director), 0);
+                if (ReferenceEquals(inputDirector, director)) ClearInputAdvance();
                 if (ReferenceEquals(clockDirector, director)) Credit.Reset();
             }
         }
@@ -307,8 +313,23 @@ namespace APIShared.Presentation
         {
             lock (Gate)
             {
-                if (queue(director) <= 0 || ReferenceEquals(saveDirector, director)) return false;
+                if (queue(director) <= 0 || (savePausesClaims && ReferenceEquals(saveDirector, director))) return false;
                 var settings = ActiveSettings(director);
+                if (!IsInputMode(director) || !IsInputSessionCurrent)
+                {
+                    CancelInputAdvance(director);
+                    if (queue(director) <= 0) return false;
+                }
+                if (ReferenceEquals(inputDirector, director) && inputAdvance == InputAdvance.Pending)
+                {
+                    if (!HasFreeBuffer())
+                    {
+                        CancelInputAdvance(director);
+                        return false;
+                    }
+                    inputAdvance = InputAdvance.Running;
+                    inputClaim = director;
+                }
                 if (settings?.WaitForFreeBuffer == true && !HasFreeBuffer()) return false;
                 Volatile.Write(ref inEngine(director), true);
                 Interlocked.Decrement(ref queue(director));
@@ -333,11 +354,13 @@ namespace APIShared.Presentation
 
         private static void AfterFreeBuffer(bool __0, MemoryBuffers.MemBuffer __result)
         {
+            if (inputClaim != null && __0) inputBuffer = __result;
             if (!ReferenceEquals(acceleratedClaim, null) && __0 && __result == null) missingWriteBuffer = true;
         }
 
         private static Exception AfterRun(Exception __exception)
         {
+            FinishInputRun(inputPublished);
             var claimed = acceleratedClaim;
             acceleratedClaim = null;
             if (ReferenceEquals(claimed, null) || __exception != null) return __exception;
@@ -370,6 +393,7 @@ namespace APIShared.Presentation
 
         private static Exception EndWorker(Director __instance, Exception __exception)
         {
+            FinishInputRun(false);
             acceleratedClaim = null;
             Volatile.Write(ref inEngine(__instance), false);
             return __exception;
@@ -378,15 +402,21 @@ namespace APIShared.Presentation
         private static void BeginSave(Director __instance, out bool __state)
         {
             __state = false;
-            if (ActiveSettings(__instance) == null) return;
+            bool accelerated = ActiveSettings(__instance) != null;
+            if (!accelerated && inputRegistration?.Enabled != true && !ReferenceEquals(inputDirector, __instance)) return;
             lock (Gate)
             {
                 if (saveDirector != null && !ReferenceEquals(saveDirector, __instance)) return;
                 saveDirector = __instance;
                 ++saveDepth;
                 __state = true;
-                Interlocked.Exchange(ref queue(__instance), 0);
-                Credit.Reset();
+                CancelInputAdvance(__instance);
+                if (accelerated)
+                {
+                    savePausesClaims = true;
+                    Interlocked.Exchange(ref queue(__instance), 0);
+                    Credit.Reset();
+                }
             }
         }
 
@@ -394,7 +424,11 @@ namespace APIShared.Presentation
         {
             if (__state)
                 lock (Gate)
-                    if (--saveDepth == 0) saveDirector = null;
+                    if (--saveDepth == 0)
+                    {
+                        savePausesClaims = false;
+                        saveDirector = null;
+                    }
             return __exception;
         }
 
@@ -426,10 +460,34 @@ namespace APIShared.Presentation
             readLease.Buffer = __result;
         }
 
-        private static void AfterReturn(MemoryBuffers __instance, MemoryBuffers.MemBuffer __0, bool __runOriginal)
+        private static IEnumerable<CodeInstruction> EditBufferReleaseSafely(IEnumerable<CodeInstruction> code) =>
+            SafeTranspiler.Run(APISharedPlugin.PluginGuid, PatchId + "-release", code, EditBufferRelease,
+                RuntimeHealth.ProcessLogger, applied => renderReleaseReady = applied);
+
+        private static IEnumerable<CodeInstruction> EditBufferRelease(IEnumerable<CodeInstruction> source)
         {
-            if (__runOriginal && ReferenceEquals(readLease.Pool, __instance) && ReferenceEquals(readLease.Buffer, __0))
+            var code = source.ToList();
+            var locked = Field(typeof(MemoryBuffers.MemBuffer), nameof(MemoryBuffers.MemBuffer.locked), typeof(bool));
+            int write = Unique(code, i => i.opcode == OpCodes.Stfld && Equals(i.operand, locked));
+            if (!Is(code, write - 1, OpCodes.Ldc_I4_0) || !Is(code, write - 2, OpCodes.Ldarg_1) ||
+                !Is(code, write + 1, OpCodes.Ret))
+                throw new InvalidOperationException("The picture buffer release body differs.");
+            // Replace the release store itself. A throwing foreign postfix must never make this
+            // update attempt to return a slot the producer could already have acquired again.
+            code[write].opcode = OpCodes.Call;
+            code[write].operand = Method(typeof(SinglePlayerTickScheduling), nameof(ReleaseSlot),
+                typeof(MemoryBuffers.MemBuffer), typeof(bool));
+            return code;
+        }
+
+        private static volatile bool renderReleaseReady;
+
+        private static void ReleaseSlot(MemoryBuffers.MemBuffer slot, bool locked)
+        {
+            if (ReferenceEquals(readLease.Buffer, slot))
                 readLease.Buffer = null;
+            if (ReferenceEquals(inputBuffer, slot)) inputPublished = slot.gotData;
+            Volatile.Write(ref slot.locked, locked);
         }
 
         private static Exception EndUpdate(RenderLease __state, Exception __exception)
@@ -437,7 +495,7 @@ namespace APIShared.Presentation
             Volatile.Write(ref lastUnityUpdate, Stopwatch.GetTimestamp());
             var lease = readLease;
             readLease = __state;
-            if (lease.Buffer != null && lease.Buffer.locked && !lease.Buffer.beingFilled)
+            if (renderReleaseReady && lease.Buffer != null && lease.Buffer.locked && !lease.Buffer.beingFilled)
             {
                 try { lease.Pool.returnBuffer(lease.Buffer); }
                 catch (Exception error)

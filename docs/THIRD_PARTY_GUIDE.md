@@ -2735,6 +2735,18 @@ used by the worker. Vanilla still decides whether the engine has reached a
 safe save point. Full visible-map export, PlayState delivery and HUD calls
 remain in the tick path.
 
+Since 0.93.0, a second, independent owner can call
+`SinglePlayerTickScheduling.TryRegisterInputAdvance` in plugin Awake. Enable
+the returned registration with `SetEnabled`. APIShared observes accepted
+Vanilla world mouse edges after Unity updates. It can advance one ordinary
+tick in a ready, focused singleplayer mission at normal speed when the worker
+and queue are idle and a write buffer is free. The timer still handles period
+changes and normal networking. Only a published early tick spends a regular
+tick credit. The service skips late, already consumed or ambiguous input and
+never issues mouse actions. The normal Unity render pass presents the result.
+The same scheduler returns claimed read buffers on drawing failure, including
+when input advance is the only registration.
+
 ## Shared render and pause-menu presentation
 
 Requires APIShared 0.18.0 or later. These are opt-in services; consumers need no
