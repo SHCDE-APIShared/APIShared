@@ -17,6 +17,12 @@ namespace APIShared.Presentation
         internal volatile SinglePlayerTickSettings Settings;
 
         internal SinglePlayerTickRegistration() { }
+        internal volatile bool ContinuousYield;
+
+        /// <summary>Opt in to a 1 ms pause after each configured interval of uninterrupted
+        /// accelerated work, or whenever Unity falls 50 ms behind. Zero interval disables both.
+        /// May be changed from any thread. Defaults to the original gap-only policy.</summary>
+        public void SetContinuousYield(bool enabled) => ContinuousYield = enabled;
 
         /// <summary>Changes the policy atomically. Vanilla remains responsible for the actual game-speed setting.
         /// A buffer maximum of zero uses the size of the picture-buffer pool.
@@ -72,6 +78,7 @@ namespace APIShared.Presentation
         [ThreadStatic] private static Director acceleratedClaim;
         [ThreadStatic] private static bool missingWriteBuffer;
         [ThreadStatic] private static long lastYield;
+        [ThreadStatic] private static bool retryDelay;
         [ThreadStatic] private static RenderLease readLease;
 
         /// <summary>Reserves scheduling for one BepInEx owner. Register in Awake, before the Director's worker starts.
@@ -107,7 +114,9 @@ namespace APIShared.Presentation
             }
         }
 
-        internal static bool IsAccelerated(Director director) => ActiveSettings(director) != null;
+        /// <summary>True while the shared high-rate clock is enabled for this running
+        /// singleplayer director. Read on the simulation or Unity thread.</summary>
+        public static bool IsAccelerated(Director director) => ActiveSettings(director) != null;
 
         private static SinglePlayerTickSettings ActiveSettings(Director director)
         {
@@ -213,6 +222,13 @@ namespace APIShared.Presentation
                     !CheckedCounter(code, write, OpCodes.Sub))
                     throw new InvalidOperationException("Director worker admission body differs.");
                 object idle = code[start - 1].operand;
+                // The queue-empty branch skips ClaimTick. Observe its existing idle sleep
+                // directly so idle time never counts towards the continuous work budget.
+                int sleep = Unique(code, i => Calls(i, typeof(Thread), nameof(Thread.Sleep)));
+                if (sleep <= write || !Is(code, sleep - 1, OpCodes.Ldc_I4_1) ||
+                    !Equals(code[sleep].operand, typeof(Thread).GetMethod(nameof(Thread.Sleep), new[] { typeof(int) })))
+                    throw new InvalidOperationException("Director worker idle sleep differs.");
+                code[sleep].operand = Method(typeof(SinglePlayerTickScheduling), nameof(SleepWhenIdle), typeof(int));
                 Replace(code, start + 1, 8, Call(nameof(ClaimTick), typeof(Director)), new CodeInstruction(OpCodes.Brfalse, idle));
                 return code;
             }
@@ -309,7 +325,30 @@ namespace APIShared.Presentation
             }
         }
 
+        private static void SleepWhenIdle(int milliseconds)
+        {
+            retryDelay = false;
+            lastYield = 0;
+            Thread.Sleep(milliseconds);
+        }
+
         private static bool ClaimTick(Director director)
+        {
+            // The run finalizer is still inside WorkerProductionRunGate. Only the next
+            // worker iteration is outside both the engine monitor and the admission gate.
+            var policy = ActiveSettings(director);
+            if (policy != null && (retryDelay || (policy.YieldEveryMilliseconds > 0 && queue(director) > 0 &&
+                ShouldPauseWorker(Stopwatch.GetTimestamp(), Stopwatch.Frequency, Volatile.Read(ref lastUnityUpdate),
+                    lastYield, policy.YieldEveryMilliseconds, owner.ContinuousYield))))
+                YieldWorker();
+            retryDelay = false;
+            if (lastYield == 0 && policy != null) lastYield = Stopwatch.GetTimestamp();
+            bool claimed = TryClaimTick(director);
+            if (policy == null) lastYield = 0;
+            return claimed;
+        }
+
+        private static bool TryClaimTick(Director director)
         {
             lock (Gate)
             {
@@ -354,7 +393,7 @@ namespace APIShared.Presentation
 
         private static void AfterFreeBuffer(bool __0, MemoryBuffers.MemBuffer __result)
         {
-            if (inputClaim != null && __0) inputBuffer = __result;
+            if (!ReferenceEquals(inputClaim, null) && __0) inputBuffer = __result;
             if (!ReferenceEquals(acceleratedClaim, null) && __0 && __result == null) missingWriteBuffer = true;
         }
 
@@ -364,23 +403,21 @@ namespace APIShared.Presentation
             var claimed = acceleratedClaim;
             acceleratedClaim = null;
             if (ReferenceEquals(claimed, null) || __exception != null) return __exception;
-            var settings = ActiveSettings(claimed);
-            if (missingWriteBuffer && settings?.WaitForFreeBuffer == true)
+            if (missingWriteBuffer && ActiveSettings(claimed)?.WaitForFreeBuffer == true)
             {
                 lock (Gate)
                     if (!ReferenceEquals(saveDirector, claimed) && ActiveSettings(claimed) != null && !claimed.Paused)
                         Interlocked.Increment(ref queue(claimed));
-                YieldWorker();
+                retryDelay = true;
             }
-            else if (settings?.YieldEveryMilliseconds > 0 &&
-                ShouldYield(Stopwatch.GetTimestamp(), Stopwatch.Frequency, Volatile.Read(ref lastUnityUpdate),
-                    lastYield, settings.YieldEveryMilliseconds))
-                YieldWorker();
             return __exception;
         }
 
-        // The worker is outside EngineInterface.threadLock here. Let Unity catch up after a
-        // 50 ms frame gap, while leaving a steady render loop and a CPU-bound map alone.
+        internal static bool ShouldPauseWorker(long now, long frequency, long lastUpdate, long start, int interval, bool continuous) =>
+            continuous ? interval > 0 && ((start != 0 && now - start >= interval * frequency / 1000) ||
+                (lastUpdate > 0 && now - lastUpdate >= frequency / 20)) :
+                ShouldYield(now, frequency, lastUpdate, start, interval);
+
         internal static bool ShouldYield(long now, long frequency, long lastUpdate, long previousYield, int interval) =>
             interval > 0 && lastUpdate > 0 && now - lastUpdate >= frequency / 20 &&
             now - previousYield >= interval * frequency / 1000;
