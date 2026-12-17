@@ -53,6 +53,7 @@ namespace APISharedTests
                 }
                 if (name == "runSimTickTest")
                 {
+                    Assert.AreEqual(1, result.Count(i => i.operand is MethodInfo m && m.Name == "SleepWhenIdle"));
                     int load = result.FindIndex(i => i.LoadsField(queue));
                     Assert.IsTrue(load > 0 && result[load - 1].opcode == OpCodes.Ldarg_0);
                     Assert.IsTrue(result[load + 1].opcode == OpCodes.Ldc_I4_0 && result[load + 2].opcode == OpCodes.Ble);
@@ -176,7 +177,11 @@ namespace APISharedTests
 
                 Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
                 slot.locked = false;
+                inEngine(director) = true;
+                Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
+                registration.ConfigurePresentation(true, 8);
                 Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                inEngine(director) = false;
                 Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
                 Call("CreditTick", director);
                 Assert.AreEqual(1, queue(director), "An unclaimed advance becomes the ordinary timer tick.");
@@ -272,6 +277,37 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void RadarTickBudgetHonorsFasterTimeRequestAndLayoutInvalidation()
+        {
+            Assert.IsFalse(RadarPresentation.ShouldDrawWithTicks(0, 100, 1000, 98, 80, false, 16, 15));
+            Assert.IsTrue(RadarPresentation.ShouldDrawWithTicks(0, 100, 1000, 98, 80, false, 16, 16));
+            Assert.IsTrue(RadarPresentation.ShouldDrawWithTicks(0, 100, 1000, 98, 80, true, 16, 1));
+            Assert.IsTrue(RadarPresentation.ShouldDrawWithTicks(20, 100, 1000, 98, 80, false, 16, 1));
+            Assert.IsFalse(RadarPresentation.ShouldDrawWithTicks(21, 100, 1000, 98, 80, false, 16, 1));
+        }
+
+        [TestMethod]
+        public void ContinuousWorkerPausesAtBudgetOrStalledFrame()
+        {
+            Assert.IsFalse(SinglePlayerTickScheduling.ShouldPauseWorker(99, 1000, 98, 85, 15, true));
+            Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 98, 85, 15, true));
+            Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 99, 15, true));
+            Assert.IsFalse(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 99, 0, true));
+        }
+
+        [TestMethod]
+        public void RadarMergeExchangesExclusiveArraysAndRejectsClaimedReaders()
+        {
+            var a = new MemoryBuffers.MemBuffer { gotData = true, radarMap = new byte[] { 1 } };
+            var b = new MemoryBuffers.MemBuffer { locked = true, beingFilled = true, radarMap = new byte[] { 2 } };
+            Assert.IsTrue(RadarPresentation.TryMergeRadar(a, b));
+            b.radarMap[0] = 3;
+            Assert.AreEqual((byte)2, a.radarMap[0]);
+            a.locked = true;
+            Assert.IsFalse(RadarPresentation.TryMergeRadar(a, b));
+        }
+
+        [TestMethod]
         public void WorkerYieldsOnlyWhileUnityHasFallenBehind()
         {
             Assert.IsFalse(SinglePlayerTickScheduling.ShouldYield(100, 1000, 96, 0, 15));
@@ -345,6 +381,11 @@ namespace APISharedTests
                     Set("drew", false);
                     Invoke("StampBuffer", memory);
                 }
+                var unread = new MemoryBuffers.MemBuffer { gotData = true, radarMap = rented };
+                memory.locked = true;
+                Assert.IsTrue(RadarPresentation.TryMergeRadar(unread, memory));
+                Assert.AreSame(rented, unread.radarMap, "Skipped draws must preserve the older image.");
+                Assert.AreSame(next, memory.radarMap);
                 process = new object[] { null, next, next, staged, true };
                 Invoke("AfterProcess", process);
                 Assert.AreSame(staged, process[2]);

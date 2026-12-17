@@ -2762,6 +2762,30 @@ never issues mouse actions. The normal Unity render pass presents the result.
 The same scheduler returns claimed read buffers on drawing failure, including
 when input advance is the only registration.
 
+### Presentation options in 0.95.0
+
+- Call `clock.SetContinuousYield(true)` to also pause for 1 ms after a continuous
+  work interval or when Unity falls 50 ms behind. A zero interval disables these
+  pauses. Worker waits now happen between claims outside the engine monitor.
+  `SinglePlayerTickScheduling.IsAccelerated(director)` reports shared clock activity.
+- Call `input.ConfigurePresentation(true, 8)` to allow a pending request behind
+  a running tick and wait up to 8 ms for publication on Unity. The second argument
+  accepts 0 to 15 ms. Zero keeps normal rendering. After publication one bounded
+  late reader pass may process up to three ordered pictures before rendering.
+  It runs map, chore, HUD and radar work for those pictures without repeating
+  Director.Update. Pending post-update callbacks suppress this pass. Drawing
+  time is additional. Both options default off.
+- Call `radar.SetNormalTickInterval(16)` for a normal-speed singleplayer
+  request in ticks. Zero withdraws it. The earliest active tick or time deadline
+  wins. Camera, rotation, pause transitions and layout changes invalidate the
+  interval. The native rotation offset is bound to the audited DLL hash.
+- A coalescing writer can call `RadarPresentation.TryMergeRadar(older, incoming)`
+  in a late-priority returnBuffer prefix after the shared stamp. Exclude readers
+  and retain exclusive ownership of both slots throughout the merge. On success
+  a newer image moves with its projection by swapping arrays. A skipped draw
+  leaves the previous image intact. On failure publish separately. The caller
+  owns all other record, state and release handling.
+
 ## Shared render and pause-menu presentation
 
 Requires APIShared 0.18.0 or later. These are opt-in services; consumers need no

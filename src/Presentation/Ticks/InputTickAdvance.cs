@@ -11,7 +11,18 @@ namespace APIShared.Presentation
     /// <summary>Process-lived opt-in to advance a normal singleplayer tick after accepted world mouse input.</summary>
     public sealed class InputTickAdvanceRegistration
     {
-        internal volatile bool Enabled;
+        internal volatile bool Enabled, AllowBusy;
+        internal volatile int LateMilliseconds;
+
+        /// <summary>Opt in to queuing behind an ordinary running tick and an optional late
+        /// Unity buffer drain. Zero disables the drain. The 0-15 ms budget bounds the wait
+        /// for publication, excluding rendering. Call from any thread. Both default off.</summary>
+        public void ConfigurePresentation(bool allowRunningTick, int waitMilliseconds)
+        {
+            if (waitMilliseconds < 0 || waitMilliseconds > 15) throw new ArgumentOutOfRangeException(nameof(waitMilliseconds));
+            AllowBusy = allowRunningTick;
+            LateMilliseconds = waitMilliseconds;
+        }
         internal InputTickAdvanceRegistration() { }
 
         /// <summary>Changes logical activation. Unity owns input capture and never replays input.</summary>
@@ -44,10 +55,13 @@ namespace APIShared.Presentation
         private static EditorDirector capturedEditor;
         private static MissionContext capturedMission;
         private static bool legacyClockChecked;
+        private static int lateFrame = -1, publication;
+        private static AccessTools.FieldRef<Director, Action> pendingCallback;
+        private static AccessTools.FieldRef<Director, DateTime> lastGui;
 
         /// <summary>Register one process-lifetime owner in plugin Awake, before Director starts its worker.
         /// This registration shares the clock with the independent high-speed owner. Input advances only
-        /// after Unity updates have finished, with a ready local mission and a free worker and write buffer.
+        /// after Unity updates have finished, with a ready local mission and a free write buffer. The worker must be idle unless opted in.
         /// Registration starts disabled. A legacy conflicting clock or an unavailable hook yields a diagnostic.</summary>
         public static bool TryRegisterInputAdvance(string pluginGuid, out InputTickAdvanceRegistration registration, out string reason)
         {
@@ -113,6 +127,8 @@ namespace APIShared.Presentation
 
         private static void InstallInput()
         {
+            pendingCallback = AccessTools.FieldRefAccess<Director, Action>(Field(typeof(Director), "postUpdateCallback", typeof(Action)));
+            lastGui = AccessTools.FieldRefAccess<Director, DateTime>(Field(typeof(Director), "lastNoesisGUICheck", typeof(DateTime)));
             leftStateTime = AccessTools.FieldRefAccess<EditorDirector, DateTime>(Field(typeof(EditorDirector), "mouseStateSetTime", typeof(DateTime)));
             leftStateRead = AccessTools.FieldRefAccess<EditorDirector, bool>(Field(typeof(EditorDirector), "stateRead", typeof(bool)));
             leftState = AccessTools.FieldRefAccess<EditorDirector, int>(Field(typeof(EditorDirector), "leftMouseStateForEngine", typeof(int)));
@@ -194,6 +210,7 @@ namespace APIShared.Presentation
             }
             if (inputInstallError != null) return;
             var director = Director.instance;
+            int before = Volatile.Read(ref publication);
             lock (Gate)
             {
                 if (!ReferenceEquals(capturedMission, inputReadiness.Current)) return;
@@ -201,14 +218,70 @@ namespace APIShared.Presentation
                 if (!(capturedLeft && !leftStateRead(editor) && leftStateTime(editor) == capturedEdges.LeftTime &&
                       leftState(editor) == capturedEdges.Left) &&
                     !(capturedDown && rightDown(editor)) && !(capturedUp && rightUp(editor))) return;
-                if (TryQueueInputAdvance(director)) inputMission = capturedMission;
+                if (!TryQueueInputAdvance(director)) return;
+                inputMission = capturedMission;
+            }
+            int budget = inputRegistration.LateMilliseconds;
+            if (budget == 0 || lateFrame == capturedFrame || readLease.InUpdate || pendingCallback(director) != null) return;
+            lateFrame = capturedFrame;
+            long deadline = System.Diagnostics.Stopwatch.GetTimestamp() + budget * System.Diagnostics.Stopwatch.Frequency / 1000;
+            while (Volatile.Read(ref publication) == before)
+            {
+                if (System.Diagnostics.Stopwatch.GetTimestamp() >= deadline) return;
+                Thread.Sleep(0);
+            }
+            if (!IsInputMode(director) || !ReferenceEquals(capturedMission, inputReadiness.Current) ||
+                !ReferenceEquals(director, Director.instance) || pendingCallback(director) != null) return;
+            try { DrainInputPictures(director); }
+            catch (Exception error)
+            {
+                inputRegistration.LateMilliseconds = 0;
+                RuntimeHealth.Failure(RuntimeHealth.ProcessLogger, "Presentation/late-drain", false, error.ToString());
+            }
+        }
+
+        // This is a bounded reader pass only. Never replay Update, multiplayer polling,
+        // cursor handling, post-update callbacks or the idle HUD/row-manager path.
+        private static void DrainInputPictures(Director director)
+        {
+            var buffers = MemoryBuffers.instance;
+            var map = GameMap.instance;
+            var tiles = TilemapManager.instance;
+            if (buffers == null || map == null || tiles == null) return;
+            BeginUpdate(out var previous);
+            bool started = false;
+            try
+            {
+                for (int i = 0; i < 3 && IsInputMode(director) && pendingCallback(director) == null &&
+                    ReferenceEquals(capturedMission, inputReadiness.Current) && ReferenceEquals(buffers, MemoryBuffers.instance); i++)
+                {
+                    var slot = buffers.getNextBufferToRender();
+                    if (slot == null) break;
+                    if (!started)
+                    {
+                        map.PreCalcScreenCentre();
+                        tiles.startTileRefresh();
+                        started = true;
+                    }
+                    map.processTestMap(slot.memory, slot.numTiles, slot.gameState, slot.radarMap);
+                    Platform_Multiplayer.Instance.SendChores(slot.MPChores);
+                    buffers.returnBuffer(slot);
+                    FatControler.instance.NoesisGUIUpdateChecksInGame();
+                    lastGui(director) = DateTime.UtcNow;
+                }
+                if (started && ReferenceEquals(map, GameMap.instance)) map.ApplyRadarMap();
+            }
+            finally
+            {
+                try { if (started && ReferenceEquals(tiles, TilemapManager.instance)) tiles.endTileRefresh(true); }
+                finally { EndUpdate(previous, null); }
             }
         }
 
         private static bool TryQueueInputAdvance(Director director)
         {
             if (!IsInputMode(director) || ReferenceEquals(saveDirector, director) || inputAdvance != InputAdvance.None ||
-                Volatile.Read(ref inEngine(director)) || queue(director) != 0 || !HasFreeBuffer()) return false;
+                (!inputRegistration.AllowBusy && Volatile.Read(ref inEngine(director))) || queue(director) != 0 || !HasFreeBuffer()) return false;
             inputDirector = director;
             inputAdvance = InputAdvance.Pending;
             Interlocked.Increment(ref queue(director));
@@ -274,6 +347,7 @@ namespace APIShared.Presentation
                     ClearInputAdvance();
                     return;
                 }
+                Interlocked.Increment(ref publication);
                 if (inputTimerCredit)
                 {
                     // This worker cannot claim another request until this run returns.

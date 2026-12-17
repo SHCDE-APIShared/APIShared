@@ -3915,6 +3915,7 @@ APIShared.Presentation.IngameMenuSlotState | public APIShared.Presentation.Ingam
 APIShared.Presentation.IngameMenuSlotState | public APIShared.Presentation.IngameMenuSlot Slot { get; }
 APIShared.Presentation.IngameMenuSlotState | public System.Collections.Generic.IReadOnlyList<APIShared.Presentation.IngameMenuActionInfo> Claims { get; }
 APIShared.Presentation.InputTickAdvanceRegistration | public sealed class APIShared.Presentation.InputTickAdvanceRegistration
+APIShared.Presentation.InputTickAdvanceRegistration | public void ConfigurePresentation(bool allowRunningTick, int waitMilliseconds)
 APIShared.Presentation.InputTickAdvanceRegistration | public void SetEnabled(bool enabled)
 APIShared.Presentation.LayerPaint | public struct APIShared.Presentation.LayerPaint : APIShared.Presentation.IPaintNotification
 APIShared.Presentation.LayerPaint | public APIShared.Presentation.PaintLayer Layer { get; }
@@ -4213,6 +4214,7 @@ APIShared.Presentation.PresentationRegistration | public bool IsEnabled { get; }
 APIShared.Presentation.PresentationRegistration | public void SetEnabled(bool value)
 APIShared.Presentation.RadarPresentation | public static class APIShared.Presentation.RadarPresentation
 APIShared.Presentation.RadarPresentation | public static bool TryGetDisplayedProjection(out APIShared.Presentation.RadarProjectionSamples samples)
+APIShared.Presentation.RadarPresentation | public static bool TryMergeRadar(MemoryBuffers.MemBuffer older, MemoryBuffers.MemBuffer incoming)
 APIShared.Presentation.RadarPresentation | public static bool TryRegister(string ownerGuid, string id, out APIShared.Presentation.RadarRefreshRegistration registration, out string reason, bool acceleratedOnly = false)
 APIShared.Presentation.RadarProjectionSamples | public struct APIShared.Presentation.RadarProjectionSamples
 APIShared.Presentation.RadarProjectionSamples | public int BottomLeft { get; }
@@ -4224,6 +4226,7 @@ APIShared.Presentation.RadarProjectionSamples | public int Width { get; }
 APIShared.Presentation.RadarProjectionSamples | public long Sequence { get; }
 APIShared.Presentation.RadarRefreshRegistration | public sealed class APIShared.Presentation.RadarRefreshRegistration
 APIShared.Presentation.RadarRefreshRegistration | public void SetInterval(int milliseconds)
+APIShared.Presentation.RadarRefreshRegistration | public void SetNormalTickInterval(int ticks)
 APIShared.Presentation.RadarRefreshRegistration | public void SetProjectionObservation(bool enabled)
 APIShared.Presentation.SideHudVisibility | public static class APIShared.Presentation.SideHudVisibility
 APIShared.Presentation.SideHudVisibility | public static bool TryGetState(CrusaderDE.MainViewModel view, out APIShared.Presentation.SideHudVisibilityState state)
@@ -4233,7 +4236,9 @@ APIShared.Presentation.SideHudVisibilityState | HiddenByHudMode = 2
 APIShared.Presentation.SideHudVisibilityState | Visible = 1
 APIShared.Presentation.SinglePlayerTickRegistration | public sealed class APIShared.Presentation.SinglePlayerTickRegistration
 APIShared.Presentation.SinglePlayerTickRegistration | public void Configure(bool enabled, int backlogMilliseconds, bool drainAllBuffers, int maximumBuffersPerUpdate = 0, bool clockCredit = true, bool waitForFreeBuffer = true, int yieldEveryMilliseconds = 15)
+APIShared.Presentation.SinglePlayerTickRegistration | public void SetContinuousYield(bool enabled)
 APIShared.Presentation.SinglePlayerTickScheduling | public static class APIShared.Presentation.SinglePlayerTickScheduling
+APIShared.Presentation.SinglePlayerTickScheduling | public static bool IsAccelerated(Director director)
 APIShared.Presentation.SinglePlayerTickScheduling | public static bool TryRegister(string pluginGuid, out APIShared.Presentation.SinglePlayerTickRegistration registration, out string reason)
 APIShared.Presentation.SinglePlayerTickScheduling | public static bool TryRegisterInputAdvance(string pluginGuid, out APIShared.Presentation.InputTickAdvanceRegistration registration, out string reason)
 APIShared.Presentation.TileColourPaint | public struct APIShared.Presentation.TileColourPaint : APIShared.Presentation.IPaintNotification

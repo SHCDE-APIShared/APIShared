@@ -16,7 +16,11 @@ namespace APIShared.Presentation
     /// <summary>One owner's process-lifetime minimap refresh request.</summary>
     public sealed class RadarRefreshRegistration
     {
-        internal int Interval;
+        internal int Interval, NormalTicks;
+
+        /// <summary>Requests a draw every 1-200 ordinary singleplayer ticks, independent
+        /// of this registration's accelerated interval. Zero withdraws it. Any thread.</summary>
+        public void SetNormalTickInterval(int ticks) => RadarPresentation.SetNormalTicks(this, ticks);
         internal readonly bool AcceleratedOnly;
         internal bool ObserveProjection;
 
@@ -81,7 +85,10 @@ namespace APIShared.Presentation
         private static int interval, acceleratedInterval, epoch, drawnEpoch = -1;
         private static int observers, observationRevision, drawnObservationRevision;
         private static long sequence, lastDraw, lastCall;
-        private static (int, int, int, int, int, int, int) lastLayout;
+        private const int RotationRva = 0x60AD40C;
+        private static int normalTicks, elapsedTicks;
+        private static AccessTools.FieldRef<Director, double> secondsPerTick;
+        private static (int, int, int, int, int, int, int, int, bool, bool) lastLayout;
         private static byte[] staged;
         private static RadarProjectionSamples pending, displayed;
         private static GameMap stagedFor, displayedFor;
@@ -128,6 +135,40 @@ namespace APIShared.Presentation
                 displayedEpoch == Volatile.Read(ref epoch) && samples.Sequence != 0;
         }
 
+        internal static void SetNormalTicks(RadarRefreshRegistration registration, int ticks)
+        {
+            if (ticks < 0 || ticks > 200) throw new ArgumentOutOfRangeException(nameof(ticks));
+            lock (Gate)
+            {
+                registration.NormalTicks = ticks;
+                int shortest = 0;
+                foreach (var request in Requests.Values) shortest = Shorter(shortest, request.NormalTicks);
+                Volatile.Write(ref normalTicks, shortest);
+            }
+        }
+
+        /// <summary>During the writing returnBuffer prefix, after APIShared stamps the
+        /// incoming slot, merge its radar into an older unread slot. The caller must exclusively
+        /// own both slots and exclude readers until publication. Swaps the arrays so the writer
+        /// cannot reuse the displayed pixels. A verified skipped draw keeps the older picture.
+        /// False means incompatible slots and the caller must publish them separately.</summary>
+        public static bool TryMergeRadar(MemoryBuffers.MemBuffer older, MemoryBuffers.MemBuffer incoming)
+        {
+            if (older == null || incoming == null || older.locked || older.processed || !older.gotData ||
+                older.beingFilled || !incoming.beingFilled || !incoming.locked || incoming.gotData ||
+                older.radarMap == null || incoming.radarMap == null || older.radarMap.Length != incoming.radarMap.Length ||
+                ReferenceEquals(older.radarMap, incoming.radarMap)) return false;
+            if (Stamps.TryGetValue(incoming.radarMap, out var stamp) && stamp.Verified)
+            {
+                if (stamp.Epoch != Volatile.Read(ref epoch)) return false;
+                if (!stamp.Drawn) return true;
+            }
+            var previous = older.radarMap;
+            older.radarMap = incoming.radarMap;
+            incoming.radarMap = previous;
+            return true;
+        }
+
         internal static void SetInterval(RadarRefreshRegistration registration, int milliseconds)
         {
             if (milliseconds < 0 || milliseconds > 1000) throw new ArgumentOutOfRangeException(nameof(milliseconds));
@@ -171,6 +212,7 @@ namespace APIShared.Presentation
                 if (context == null || !context.Memory.Slice(Rva, Entry.Length).SequenceEqual(Entry) ||
                     !context.Memory.Slice(CallRva, Call.Length).SequenceEqual(Call))
                     throw new InvalidOperationException("Radar requires the audited native DLL and LibraryLoaded.");
+                secondsPerTick = AccessTools.FieldRefAccess<Director, double>("engineFrameTime");
                 var target = context.ModuleHandle + Rva;
                 NativeForeignPatchGuard.RequireUnpatched(unchecked((ulong)target.ToInt64()), Entry.Length, "radar entry", Feature);
                 NativeForeignPatchGuard.RequireUnpatched(unchecked((ulong)(context.ModuleHandle + CallRva).ToInt64()), Call.Length, "radar caller", Feature);
@@ -238,7 +280,7 @@ namespace APIShared.Presentation
             string before, string after, string finalize = null)
         {
             var target = AccessTools.DeclaredMethod(owner, method, parameters) ?? throw new MissingMethodException(owner.Name, method);
-            harmony.Patch(target, prefix: before == null ? null : new HarmonyMethod(typeof(RadarPresentation), before),
+            harmony.Patch(target, prefix: before == null ? null : new HarmonyMethod(typeof(RadarPresentation), before) { priority = before == nameof(StampBuffer) ? Priority.First : Priority.Normal },
                 postfix: after == null ? null : new HarmonyMethod(typeof(RadarPresentation), after) { priority = Priority.Last },
                 finalizer: finalize == null ? null : new HarmonyMethod(typeof(RadarPresentation), finalize));
         }
@@ -248,11 +290,15 @@ namespace APIShared.Presentation
         {
             int requested = Volatile.Read(ref interval);
             int accelerated = Volatile.Read(ref acceleratedInterval);
-            if (accelerated != 0 && SinglePlayerTickScheduling.IsAccelerated(Director.instance))
-                requested = Shorter(requested, accelerated);
+            var director = Director.instance;
+            bool fast = accelerated != 0 && SinglePlayerTickScheduling.IsAccelerated(director);
+            if (accelerated != 0 && fast) requested = Shorter(requested, accelerated);
+            int steps = Volatile.Read(ref normalTicks);
+            if (fast || steps == 0 || ReferenceEquals(director, null) || !director.SimRunning ||
+                director.MultiplayerGame || secondsPerTick(director) < 1.0 / 90.5) steps = 0;
             int revision = Volatile.Read(ref observationRevision);
             bool observe = Volatile.Read(ref observers) != 0;
-            if (!ready || pixels == IntPtr.Zero || (requested == 0 && !observe))
+            if (!ready || pixels == IntPtr.Zero || (requested == 0 && steps == 0 && !observe))
             {
                 drawnEpoch = -1;
                 hook.Original(radar, ret, pixels, x, y, wide, high, width, height, zoom, reserved);
@@ -261,13 +307,17 @@ namespace APIShared.Presentation
             resultAddress = pixels;
             resultEpoch = Volatile.Read(ref epoch);
             drew = false;
-            var layout = (x, y, wide, high, width, height, zoom);
+            var layout = (x, y, wide, high, width, height, zoom,
+                Marshal.ReadInt32(context.ModuleHandle, RotationRva), !ReferenceEquals(director, null) && director.Paused, fast);
             long now = Stopwatch.GetTimestamp();
-            bool due = ShouldDraw(requested, now, Stopwatch.Frequency, lastCall, lastDraw,
-                drawnEpoch != resultEpoch || layout != lastLayout || (observe && revision != drawnObservationRevision));
+            bool changed = drawnEpoch != resultEpoch || layout != lastLayout ||
+                (observe && revision != drawnObservationRevision);
+            bool due = ShouldDrawWithTicks(requested, now, Stopwatch.Frequency, lastCall, lastDraw,
+                changed, steps, ++elapsedTicks);
             lastCall = now;
             if (!due) return;
             hook.Original(radar, ret, pixels, x, y, wide, high, width, height, zoom, reserved);
+            elapsedTicks = 0;
             drawnEpoch = resultEpoch;
             lastDraw = now;
             lastLayout = layout;
@@ -279,6 +329,11 @@ namespace APIShared.Presentation
             }
             else result = default;
         }
+
+        internal static bool ShouldDrawWithTicks(int requested, long now, long frequency, long previousCall,
+            long previousDraw, bool changed, int steps, int elapsed) =>
+            steps > 0 && requested == 0 ? changed || elapsed >= steps || now - previousCall >= frequency :
+            (steps > 0 && elapsed >= steps) || ShouldDraw(requested, now, frequency, previousCall, previousDraw, changed);
 
         internal static bool ShouldDraw(int requested, long now, long frequency, long previousCall,
             long previousDraw, bool changed) => requested == 0 || changed ||
