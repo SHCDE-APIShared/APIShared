@@ -112,6 +112,16 @@ HunterTargetPolicies.TryRegister(pluginGuid, "own-chickens-only",
   fast and deterministic. `IsSimulationQuery` is false for one local query Vanilla runs only
   for the selected Hunter's idle speech; change simulation state only when it is true.
 
+### Custom selection
+
+Before ranking, staging a fallback or taking a free corpse, call
+`HunterTargetPolicies.AllowsChoice(ownerGuid, hunterId, candidateId, candidateType)`.
+The call asks other owners for vetoes with `IsSimulationQuery` false. It grants no hunting
+permission. A custom search can probe candidates outside Vanilla's normal live query.
+Never consume resources or increment simulation counters in these probes. For corpses also
+check with `corpse: true` to consult the independent `TryRegisterCorpsePolicy` rules.
+Revalidate the target and hunter before use. Nested probes are refused.
+
 ## Meat per animal
 
 Vanilla gives a Hunter the same base of 6 meat for every animal, before its bonus. Give a

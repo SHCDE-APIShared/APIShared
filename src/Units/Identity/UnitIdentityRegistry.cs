@@ -248,11 +248,12 @@ namespace APIShared.Units
                 return current != null && ReferenceEquals(snapshot.World, current) && ReferenceEquals(current, world());
             }
         }
-        internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition)
+        internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition) => PublishedMembers(definition.Key);
+        internal IReadOnlyList<UnitIdentitySnapshot> PublishedMembers(string key)
         {
             var snapshot = Volatile.Read(ref published);
             object current = world();
-            return current != null && ReferenceEquals(snapshot.World, current) && snapshot.TryGetMembers(definition.Key, out var result) &&
+            return current != null && ReferenceEquals(snapshot.World, current) && snapshot.TryGetMembers(key, out var result) &&
                 ReferenceEquals(current, world()) ? result : Empty;
         }
 

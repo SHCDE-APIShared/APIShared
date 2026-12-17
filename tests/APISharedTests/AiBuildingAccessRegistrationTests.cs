@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using APIShared.Buildings;
 using APIShared.Multiplayer;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -9,6 +10,21 @@ namespace APISharedTests
     [TestClass]
     public sealed class AiBuildingAccessRegistrationTests
     {
+        [TestMethod]
+        public void LongFeatureKeysFitTheSharedCapacity()
+        {
+            var keys = Enumerable.Range(0, 129).Select(i => new string('a', 96) + "/" + i.ToString("D96") + "=r1").ToArray();
+            foreach (int count in new[] { 32, 33, 36, 128, 129 })
+            {
+                string manifest = string.Join(";", keys.Take(count));
+                bool valid = SimulationAgreementPolicy.TryDecide(manifest, new[] { manifest }, out string enabled, out _);
+                Assert.AreEqual(count <= 128, valid);
+                if (!valid) continue;
+                Assert.IsTrue(SimulationAgreementPolicy.Accepts(manifest, enabled));
+                Assert.IsTrue(manifest.Length <= SimulationAgreementPolicy.MaximumDataLength);
+            }
+        }
+
         [TestMethod]
         public void ContributionsAreCopiedUnionedAndWithdrawnIndependently()
         {

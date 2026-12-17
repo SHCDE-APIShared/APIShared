@@ -445,11 +445,16 @@ namespace APISharedTests
                 Assert.IsFalse(translation.TryGet(1, 0, out _) || translation.TryGet(2, 2, out _) || translation.TryGet(0, 0, out _) || translation.TryGet(9, 0, out _));
                 Assert.IsFalse(kept.TryAssign(1, candle, (eMappers)BrewerMapper, out _), "a kept plan cannot be changed later");
 
+                short* late = memory.Add(1, 0, Plan);
+                translation.TranslateSlot(memory.Pointers, 1, 0, new[] { planner }, (text, error) => Assert.Fail(text));
+                Assert.AreEqual(BrewerMapper, late[OwnAt]);
+                Assert.AreEqual(6, translation.AssignmentCount);
                 // The game imported a new plan into the second slot meanwhile; the old block is not touched again.
                 memory.Pointers[BuildingVariantPlanTranslation.PlansPerBank + 1] = (ulong)memory.Add(1, 1, Plan);
                 translation.Close(memory.Pointers);
-                Assert.AreEqual(OwnMapper, plan[OwnAt]);
-                Assert.AreEqual(-OwnMapper, plan[CountedOwnAt]);
+                Assert.AreEqual(OwnMapper, late[OwnAt]);
+                Assert.AreEqual(-OwnMapper, late[CountedOwnAt]);
+                Assert.AreEqual(BrewerMapper, plan[OwnAt]);
                 Assert.AreEqual(BrewerMapper, replaced[OwnAt]);
                 Assert.IsFalse(translation.IsOpen);
             }

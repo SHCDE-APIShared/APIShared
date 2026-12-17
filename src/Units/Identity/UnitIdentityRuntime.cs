@@ -30,6 +30,8 @@ namespace APIShared.Units
         private UnitIdentityRuntime() { }
         // Every registration of every owner, in registration order; replaced whole, never mutated (UnitCatalog).
         private UnitCatalogEntry[] catalog = Array.Empty<UnitCatalogEntry>();
+        private IReadOnlyList<UnitCatalogEntry> publishedCatalog = Array.Empty<UnitCatalogEntry>();
+        internal IReadOnlyList<UnitCatalogEntry> PublishedCatalog => Volatile.Read(ref publishedCatalog);
         internal UnitCatalogEntry[] Catalog => Volatile.Read(ref catalog);
 
         internal void RegisterResync()
@@ -59,6 +61,7 @@ namespace APIShared.Units
                 Array.Copy(catalog, entries, catalog.Length);
                 entries[catalog.Length] = new UnitCatalogEntry(owner, id, nativeType);
                 Volatile.Write(ref catalog, entries);
+                Volatile.Write(ref publishedCatalog, Array.AsReadOnly(entries));
             }
             if (Catalog.Length == 1) UnitVariantValuesRuntime.EnableLordFiles();
             return true;
@@ -169,6 +172,8 @@ namespace APIShared.Units
             UnitVariantPathNative.Refresh();
             UnitVariantRangeNative.Refresh();
         }
+        internal bool CanReadLive => ready && !Blocked &&
+            AdmitsLiveRead(Monitor.IsEntered(engine), MultiplayerResyncEvents.IsInProgress, SimulationMutationScope.IsAuthenticatedChore);
         internal bool IsCurrentWorldReady => ready && !Blocked && registry.IsCurrentWorldReady && !Blocked;
         internal bool TryGet(string owner, int slot, uint globalId, out UnitIdentitySnapshot identity)
         {
@@ -185,6 +190,8 @@ namespace APIShared.Units
         // During a multiplayer repair only an authenticated Chore may read live marks, besides holding the engine monitor.
         internal static bool AdmitsLiveRead(bool holdsMonitor, bool resyncInProgress, bool authenticatedChore) =>
             holdsMonitor && (!resyncInProgress || authenticatedChore);
+        internal IReadOnlyList<UnitIdentitySnapshot> PublishedMembers(string key) =>
+            ready && !Blocked ? registry.PublishedMembers(key) : Array.Empty<UnitIdentitySnapshot>();
         internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition) => registry.Members(definition);
         // Published members of a variant by key (snapshot of the current world); empty when unknown or not ready.
         internal IReadOnlyList<UnitIdentitySnapshot> Members(string owner, string id)

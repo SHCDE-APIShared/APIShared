@@ -7,7 +7,15 @@ namespace APIShared.Units
     public readonly struct UnitCatalogEntry
     {
         internal UnitCatalogEntry(string ownerGuid, string variantId, int nativeType)
-        { OwnerGuid = ownerGuid; VariantId = variantId; NativeType = nativeType; Key = UnitCatalog.KeyOf(ownerGuid, variantId); }
+        { OwnerGuid = ownerGuid; VariantId = variantId; NativeType = nativeType; Key = UnitCatalog.KeyOf(ownerGuid, variantId);
+            Order = new VariantOrder(ownerGuid, variantId, false, nativeType);
+            MembershipKey = UnitVariantDefinition.KeyFor(ownerGuid, variantId); }
+        private string MembershipKey { get; }
+        /// <summary>Pass this identity to VariantOrders before recruitment.</summary>
+        public VariantOrder Order { get; }
+        /// <summary>Published marks, including pending recruits. Revalidate each before mutation.</summary>
+        public IReadOnlyList<UnitIdentitySnapshot> Members => OwnerGuid == null ? Array.Empty<UnitIdentitySnapshot>() :
+            UnitIdentityRuntime.Instance.PublishedMembers(MembershipKey);
         /// <summary>Registering plugin GUID.</summary>
         public string OwnerGuid { get; }
         /// <summary>Owner-local variant ID.</summary>
@@ -74,7 +82,7 @@ namespace APIShared.Units
 
         /// <summary>Every registration of every owner in registration order. Registrations happen at startup; the list only grows.
         /// Detached and retainable; lock-free.</summary>
-        public static IReadOnlyList<UnitCatalogEntry> Entries => Array.AsReadOnly(UnitIdentityRuntime.Instance.Catalog);
+        public static IReadOnlyList<UnitCatalogEntry> Entries => UnitIdentityRuntime.Instance.PublishedCatalog;
 
         /// <summary>Number of registrations so far; a cheap change marker for caches.</summary>
         public static int Count => UnitIdentityRuntime.Instance.Catalog.Length;

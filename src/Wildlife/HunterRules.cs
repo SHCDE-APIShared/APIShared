@@ -3,7 +3,7 @@ using System;
 namespace APIShared.Wildlife
 {
     /// <summary>One candidate of a Vanilla Hunter target query, as seen by a target policy.</summary>
-    /// <remarks>Only candidates that are alive, no corpse and owned by no player reach policies; Vanilla
+    /// <remarks>In Vanilla queries only living, unowned candidates reach policies. Vanilla
     /// rejects the others before. The reservation, distance and sight tests follow after the decision.</remarks>
     public readonly struct HunterTargetCandidate
     {
@@ -24,7 +24,7 @@ namespace APIShared.Wildlife
         public int CandidateType { get; }
         /// <summary>Whether the candidate's type is in the active <see cref="HuntablePrey"/> catalog.</summary>
         public bool IsHuntable { get; }
-        /// <summary>False only for the local, presentation-only query Vanilla runs for the selected
+        /// <summary>False for read-only custom probes and the local query Vanilla runs for the selected
         /// Hunter's idle speech. Change simulation state only when this is true.</summary>
         public bool IsSimulationQuery { get; }
     }
@@ -56,6 +56,19 @@ namespace APIShared.Wildlife
     /// </remarks>
     public static class HunterTargetPolicies
     {
+        /// <summary>Query foreign vetoes before a custom simulation choice. Supply current one-based
+        /// IDs and the verified candidate type. Live policies receive a read-only query
+        /// (IsSimulationQuery false). Corpse probes invoke only explicit corpse policies.
+        /// Recursive probes fail closed. This does not grant catalog admission or reserve prey.</summary>
+        public static bool AllowsChoice(string ownerGuid, int hunterUnitId, int candidateUnitId, int candidateType, bool corpse = false) =>
+            HuntablePreyRuntime.AllowsChoice(ownerGuid, hunterUnitId, candidateUnitId, candidateType, corpse);
+
+        /// <summary>Registers a process-lifetime veto for custom corpse collection on Unity during startup.
+        /// Called synchronously on the simulation thread. Do not mutate state. Only Refuse vetoes.</summary>
+        public static bool TryRegisterCorpsePolicy(string ownerGuid, string registrationId, HunterTargetPolicy policy,
+            out string reason, int order = 0) =>
+            HuntablePreyRuntime.TryRegisterCorpsePolicy(ownerGuid, registrationId, policy, order, out reason);
+
         /// <summary>Registers a policy. Returns false for invalid arguments, a duplicate identity, the wrong
         /// thread or unavailable Hunter query sites.</summary>
         public static bool TryRegister(string ownerGuid, string registrationId, HunterTargetPolicy policy,

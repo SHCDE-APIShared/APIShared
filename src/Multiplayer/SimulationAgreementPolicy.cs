@@ -13,7 +13,12 @@ namespace APIShared.Multiplayer
         internal const string AiBuildingAccessMismatch = "Players reported different AI building access rules.";
 
         private const string FaultDetailsVersion = "d1";
+        internal const int MaximumFeatures = 128;
         private const int MaximumIdentifierLength = 96;
+        // ASCII owner/feature=r1; plus one separately negotiated AI access rule and its suffix.
+        internal const int MaximumDataLength = (MaximumFeatures + 1) * (2 * MaximumIdentifierLength + 5)
+            + 16; // reserve room for the optional ".vanilla" decision suffix
+        internal const int MaximumPacketBytes = MaximumDataLength + 256 + 64;
         private const int MaximumFaultDetailsLength = 20 + 3 * MaximumIdentifierLength + 6;
 
         internal static bool ValidId(string value) => ValidFaultId(value, allowPath: false);
@@ -180,7 +185,7 @@ namespace APIShared.Multiplayer
                 int assignment = entry.IndexOf('=');
                 if (assignment <= 0 || entry.Length != assignment + 3 ||
                     (entry[assignment + 1] != 'r' && entry[assignment + 1] != 'o') ||
-                    (entry[assignment + 2] != '0' && entry[assignment + 2] != '1') || entries.Count == 33)
+                    (entry[assignment + 2] != '0' && entry[assignment + 2] != '1') || entries.Count >= MaximumFeatures + 1)
                     return false;
                 string key = entry.Substring(0, assignment);
                 if (entries.ContainsKey(key) || IsResyncCohort(key) &&
@@ -194,7 +199,7 @@ namespace APIShared.Multiplayer
                 }
                 entries.Add(key, entry.Substring(assignment + 1));
             }
-            return entries.Count != 0 && (entries.Count <= 32 || sawAiBuildingAccess);
+            return entries.Count != 0 && (entries.Count <= MaximumFeatures || sawAiBuildingAccess);
         }
     }
 }

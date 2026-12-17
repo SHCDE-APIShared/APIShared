@@ -3158,6 +3158,9 @@ players and AI castles, and select it in panels with `BuildingVariants.IsMarked`
 [recruitment-area replacement](BUILDING_PANELS.md#recruitment-area-replacements) instead of hiding
 Vanilla's recruitment panels yourself, and explain its effective owner in your settings from its status.
 
+For alternative purchases use [variant orders](UNIT_IDENTITIES.md#variant-orders-and-type-specific-settings)
+before checking resources or capacity. An assignment after purchase cannot change an earlier price.
+
 ## Local input and mod keybinds
 
 Use `InputState.PhysicalModifiers` for physical modifier keys, `ReadModifiers` for

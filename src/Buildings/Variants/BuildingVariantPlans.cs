@@ -142,31 +142,46 @@ namespace APIShared.Buildings.Variants
                 {
                     int slot = bank * PlansPerBank + layout;
                     if (slot >= pointers.Length || pointers[slot] == 0) break;   // a dense prefix per bank
-                    if (!BuildingVariantPlanData.TryRead((short*)pointers[slot], out BuildingVariantPlanData data)) continue;
-                    var result = new BuildingVariantPlanAssignments();
-                    foreach (BuildingVariantPlanner planner in planners)
-                    {
-                        var plan = new BuildingVariantPlan(bank + 1, layout, data, result);
-                        int kept = result.Items.Count;
-                        try { planner(plan); }
-                        catch (Exception error)
-                        {
-                            result.Truncate(kept);   // a planner that throws leaves no assignment behind
-                            report("castle planner failed", error);
-                        }
-                        finally { plan.Close(); }
-                    }
-                    if (result.Items.Count == 0) continue;
-                    assigned.Add(slot, result);
-                    AssignmentCount += result.Items.Count;
-                    foreach (var item in result.Items)
-                    {
-                        int original = data.GetMapper(item.Step);
-                        if (original == item.Mapper) continue;   // native already, or translated for an earlier assignment
-                        data.SetMapper(item.Step, item.Mapper);
-                        written.Add(new Written(slot, pointers[slot], data, item.Step, original, item.Mapper));
-                    }
+                    TranslateSlot(pointers, bank, layout, planners, report);
                 }
+        }
+
+        internal void TranslateSlot(Span<ulong> pointers, int bank, int layout,
+            IReadOnlyList<BuildingVariantPlanner> planners, Action<string, Exception> report)
+        {
+            int slot = bank * PlansPerBank + layout;
+            // A reimport can reuse the same address for a different length. Drop stale offsets first.
+            if (assigned.TryGetValue(slot, out var previous))
+            {
+                AssignmentCount -= previous.Items.Count;
+                assigned.Remove(slot);
+                written.RemoveAll(item => item.Slot == slot);
+            }
+            if (slot >= pointers.Length || pointers[slot] == 0) return;
+            if (!BuildingVariantPlanData.TryRead((short*)pointers[slot], out BuildingVariantPlanData data)) return;
+            var result = new BuildingVariantPlanAssignments();
+            foreach (BuildingVariantPlanner planner in planners)
+            {
+                var plan = new BuildingVariantPlan(bank + 1, layout, data, result);
+                int kept = result.Items.Count;
+                try { planner(plan); }
+                catch (Exception error)
+                {
+                    result.Truncate(kept);   // a planner that throws leaves no assignment behind
+                    report("castle planner failed", error);
+                }
+                finally { plan.Close(); }
+            }
+            if (result.Items.Count == 0) return;
+            assigned.Add(slot, result);
+            AssignmentCount += result.Items.Count;
+            foreach (var item in result.Items)
+            {
+                int original = data.GetMapper(item.Step);
+                if (original == item.Mapper) continue;   // native already, or translated for an earlier assignment
+                data.SetMapper(item.Step, item.Mapper);
+                written.Add(new Written(slot, pointers[slot], data, item.Step, original, item.Mapper));
+            }
         }
 
         internal bool TryGet(int player, int layout, out BuildingVariantPlanAssignments result)

@@ -13,6 +13,16 @@ Contracts are documented at the declarations in
 [BuildingVariantExample](../examples/ThirdPartyMod/BuildingVariantExample.cs) shows a complete
 consumer, including the step from a mod's own mapper number in a castle plan to the registry.
 
+## Coordination with other mods
+
+Use [variant orders](UNIT_IDENTITIES.md#variant-orders-and-type-specific-settings) for synchronized
+purchases. A building state table can set `OriginalBuildingsOnly` to exclude marked variants from
+individual and same-type owner requests. During a castle step use `IsPlannedVariant(player, type)`
+before spawn completion. When replacing an imported castle during BeforeNativeStart, call
+`BuildingVariants.NotifyCastleImported(playerId, layoutIndex)` once immediately after successful
+import. The player is one-based and the layout is zero-based. This replaces stale assignments and
+applies all registered planners to that slot while translation is open.
+
 ## Usage
 
 Register once at startup on the initialized Unity thread after APIShared readiness, before the first

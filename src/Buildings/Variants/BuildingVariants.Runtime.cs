@@ -139,6 +139,10 @@ namespace APIShared.Buildings.Variants
         /// keep their variant for as long as they are pending, however long and however many.</summary>
         public static void ClearLocalPlacement(BuildingVariant variant) => Interlocked.CompareExchange(ref localPlacement, null, variant);
 
+        /// <summary>Local placement for preview only. Never use as simulation authority. Queued
+        /// orders can outlive the selected button and peers have independent selections.</summary>
+        public static BuildingVariant LocalPlacement => Volatile.Read(ref localPlacement);
+
         // Runs the click handler inside the engine monitor, which it takes itself as well, so the build orders it queues
         // can be told apart from all others.
         private static void OnPlaceMapperItem(int item, int x, int y, int size, int player, bool inGameNotEditor, bool constructingOnly, int mouseState)
@@ -273,6 +277,19 @@ namespace APIShared.Buildings.Variants
             catch (Exception error) { Report("castle plans could not be read", error); CloseTranslation(); }
         }
 
+        /// <summary>Call once immediately after replacing a castle during BeforeNativeStart, before
+        /// village selection. The layout is zero-based. If translation has yet to open, its normal
+        /// pass will see the new slot. Simulation thread only, identical on all peers.</summary>
+        public static void NotifyCastleImported(int player, int layout)
+        {
+            if (!translation.IsOpen || player < 1 || player > BuildingVariantPlanTranslation.Banks ||
+                layout < 0 || layout >= BuildingVariantPlanTranslation.PlansPerBank) return;
+            var callbacks = new List<BuildingVariantPlanner>();
+            lock (Gate) foreach (var registration in planners) callbacks.Add(registration.Planner);
+            translation.TranslateSlot(GameAIVManagerAPI.Instance.GetImportedAIVVariantPointers(),
+                player - 1, layout, callbacks, Report);
+        }
+
         private static void FinishTranslation()
         {
             if (!translation.IsOpen) return;
@@ -340,15 +357,34 @@ namespace APIShared.Buildings.Variants
             catch (Exception error) { Report("castle step could not be read", error); return null; }
         }
 
+        [ThreadStatic] private static List<BuildingVariantPlanEntry> currentStep;
+
+        /// <summary>True inside an observed castle step with an assignment for this player and carrier.
+        /// Use during placement before the building has an identity.</summary>
+        public static bool IsPlannedVariant(int player, eStructs type)
+        {
+            if (currentStep != null)
+                foreach (var item in currentStep)
+                    if (item.Player == player && item.Type == (int)type) return true;
+            return false;
+        }
+
         internal sealed class CastleStep
         {
             private readonly List<BuildingVariantPlanEntry> entries;
             private readonly int x, y;
             private readonly Collector collector = new Collector();
-            internal CastleStep(List<BuildingVariantPlanEntry> entries, int x, int y) { this.entries = entries; this.x = x; this.y = y; }
+            private readonly List<BuildingVariantPlanEntry> previous;
+            internal CastleStep(List<BuildingVariantPlanEntry> entries, int x, int y)
+            {
+                this.entries = entries; this.x = x; this.y = y;
+                previous = currentStep;
+                currentStep = entries;
+            }
 
             internal void Complete()
             {
+                currentStep = previous;
                 collector.Close();
                 if (collector.Built.Count == 0) return;   // nothing built, the usual case
                 try

@@ -198,3 +198,52 @@ against about 125 µs/68 KB and 946 µs/855 KB for the previous full rebuild.
 Installed interop validation pins the pending-carrier
 field at offset 710, width 2, within the 1168-byte packed SE unit view. These checks
 do not establish in-game rendering, purchase correctness or two-peer determinism.
+
+## Variant orders and type-specific settings
+
+Use `APIShared.VariantIdentity.Unit` for presentation and `LiveUnit` for simulation under the
+engine monitor. Use `Building` for a committed building mark. Read the one-based slot and nonzero
+GlobalId from the same live object and recheck before mutation. A rule for a particular native
+type applies only to `VariantKind.Original`. Skip pending recruits, variants and unknown identities.
+General rules such as repair, all-soldier health and safety fixes can deliberately cover all variants.
+
+### Before spending resources
+
+A native type alone cannot distinguish a new troop from its carrier. Resolve an order from
+`UnitCatalog.Entries` or [BuildingVariants.Entries](BUILDING_VARIANTS.md). Use `Order.Key` as an
+opaque settings key. Missing rows contribute no restriction or surcharge. Each owner and variant
+has a separate key even when two variants use the same carrier.
+
+```csharp
+if (!UnitCatalog.TryFind(pluginGuid, variantId, out var entry)) return false;
+if (!VariantOrders.TryQuote(entry.Order, playerId, out var preview)) return false;
+if (preview.Remaining == 0) return false;
+
+// Inside an authorized synchronized simulation action, once per item
+return VariantOrders.TryPurchase(entry.Order, playerId, quote =>
+    BuyAndMarkOne(playerId, entry, quote.ExtraCosts));
+```
+
+The example's `BuyAndMarkOne` belongs to the producing mod. Combine its own price with every
+extra good, including gold, before checking affordability. Use checked arithmetic and reserve
+identity capacity with `MarkAfter` where applicable. Acquire, pay and mark one item or roll back
+on failure. A pending recruit needs its identity before returning. Requote for each additional
+item. Use the same order for availability and execution. Drop carrier-only limit calls in the
+variant path. Keep the ordinary path for original recruits.
+
+`VariantOrders.TryRegister` adds a process-wide read-only quote provider. Register it once on
+every peer. `LimitTo` intersects capacities and `AddCost` adds nonnegative amounts per good.
+No provider means unlimited capacity and zero extras. Providers run synchronously in ordinal
+owner order. They must be safe in the caller's context. A preview is advisory. The actual
+purchase repeats the quote and refuses a zero capacity, provider failure or nested purchase.
+`Current(playerId)` identifies the purchase only inside that synchronous callback on that thread.
+
+### Boundaries
+
+The order API does not send a command, debit goods or override the game's global cost tables.
+A later mark cannot retroactively identify a purchase. Local placement selection is only a UI
+hint in multiplayer. For queued work, transmit the stable variant identity in the producing mod's
+synchronized command and resolve it again on execution. Do not retain a quote across ticks.
+For custom construction charges the producer also owns any refund receipt. An existing
+`HumanConstructionCostRegistration` can set `OriginalsOnly` to skip its ordinary extras inside
+a building order. Existing registrations default to their previous behavior.

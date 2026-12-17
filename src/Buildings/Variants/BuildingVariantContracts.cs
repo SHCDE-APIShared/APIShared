@@ -81,11 +81,14 @@ namespace APIShared.Buildings.Variants
         internal BuildingVariant(BuildingVariantRegistration registration)
         {
             Identity = new BuildingVariantKey(registration.OwnerGuid, registration.VariantId);
+            Order = new VariantOrder(registration.OwnerGuid, registration.VariantId, true, (int)registration.BuildingType);
             BuildingType = registration.BuildingType;
             enabled = registration.IsEnabled;
             accepts = registration.Accepts;
         }
         internal BuildingVariantKey Identity { get; }
+        /// <summary>Pass this identity to VariantOrders before construction.</summary>
+        public VariantOrder Order { get; }
         /// <summary>The registering plugin's GUID.</summary>
         public string OwnerGuid => Identity.Owner;
         /// <summary>Stable owner-local ID.</summary>

@@ -25,6 +25,12 @@ namespace APIShared.Buildings
 }
 namespace APIShared
 {
+    internal sealed class VariantOrders
+    {
+        internal static int BuildingPlayer;
+        internal static VariantOrders Current(int player) => BuildingPlayer == player ? new VariantOrders() : null;
+        internal bool IsBuilding => true;
+    }
     internal static class APISharedPlugin { internal const string PluginGuid = "APIShared"; }
     internal sealed class NativeCapabilityDiagnostic { internal string Reason => "fake"; }
     internal enum MissionInitializationPhase { BeforeLoad }

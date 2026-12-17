@@ -20,6 +20,34 @@ namespace APIShared.Wildlife
         private static Owned<HunterTargetPolicy>[] policies = Array.Empty<Owned<HunterTargetPolicy>>();
         private static Owned<Action<HunterMeatYield>>[] meatHandlers = Array.Empty<Owned<Action<HunterMeatYield>>>();
         private static int meatDemand;
+        private static Owned<HunterTargetPolicy>[] corpsePolicies = Array.Empty<Owned<HunterTargetPolicy>>();
+        [ThreadStatic] private static bool probing;
+
+        internal static bool TryRegisterCorpsePolicy(string owner, string id, HunterTargetPolicy policy, int order, out string reason)
+        {
+            if (!ValidateRuleRegistration(owner, id, policy, out reason)) return false;
+            lock (Gate) return TryAdd(ref corpsePolicies, new Owned<HunterTargetPolicy>(owner, id, order, policy), out reason);
+        }
+
+        internal static bool AllowsChoice(string owner, int hunter, int prey, int type, bool corpse)
+        {
+            if (probing || string.IsNullOrEmpty(owner) || hunter <= 0 || prey <= 0 || type <= 0) return false;
+            var rules = corpse ? Volatile.Read(ref corpsePolicies) : Volatile.Read(ref policies);
+            if (rules.Length == 0 || (rules.Length == 1 && rules[0].Owner == owner)) return true;
+            var context = new HunterTargetCandidate(hunter, prey, type, Current.IsHuntable(type), false);
+            probing = true;
+            try
+            {
+                foreach (var rule in rules)
+                {
+                    if (rule.Owner == owner) continue;
+                    try { if (rule.Callback(in context) == HunterTargetDecision.Refuse) return false; }
+                    catch (Exception error) { ReportFailure(rule, "choice policy", error); }
+                }
+                return true;
+            }
+            finally { probing = false; }
+        }
 
         internal static bool TryRegisterPolicy(string owner, string id, HunterTargetPolicy policy, int order, out string reason)
         {
