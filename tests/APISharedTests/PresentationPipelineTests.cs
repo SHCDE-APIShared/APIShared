@@ -267,6 +267,27 @@ namespace APISharedTests
             typeof(SinglePlayerTickScheduling).GetMethod(name, PrivateStatic).Invoke(null, arguments);
 
         [TestMethod]
+        public void RadarFallbackRespectsExplicitRequestsInEachModeAndWithdrawal()
+        {
+            var host = new RadarRefreshRegistration(false);
+            var speed = new RadarRefreshRegistration(true) { Interval = 17, Fallback = true };
+            var other = new RadarRefreshRegistration(true);
+            var requests = new[] { host, speed, other };
+            Assert.AreEqual((0, 17), RadarPresentation.ResolveIntervals(requests));
+            host.Interval = 100;
+            Assert.AreEqual((100, 100), RadarPresentation.ResolveIntervals(requests));
+            other.Interval = 50;
+            Assert.AreEqual((100, 50), RadarPresentation.ResolveIntervals(requests));
+            speed.Fallback = false;
+            Assert.AreEqual((100, 17), RadarPresentation.ResolveIntervals(requests));
+            host.Fallback = true;
+            speed.Interval = 0;
+            Assert.AreEqual((100, 50), RadarPresentation.ResolveIntervals(requests));
+            other.Interval = 0;
+            Assert.AreEqual((100, 100), RadarPresentation.ResolveIntervals(requests));
+        }
+
+        [TestMethod]
         public void RadarCadenceRedrawsForNewLayoutOrSessionEvenInsideInterval()
         {
             Assert.IsFalse(RadarPresentation.ShouldDraw(50, 49, 1000, 48, 0, false));

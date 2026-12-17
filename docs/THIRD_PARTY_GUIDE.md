@@ -2723,7 +2723,10 @@ must require the APIShared package that supplies it.
 Use `RadarPresentation.TryRegister` during native readiness on Unity. Give each
 request your mod GUID and one stable local ID. Set the interval in real
 milliseconds using the returned process-lifetime registration. Zero withdraws
-the request. The shortest active request applies, and the renderer redraws
+the request. From 0.96.0 use `SetFallbackInterval` instead of `SetInterval` when a display-rate
+default should yield to an explicit time request from another mod. Either setter
+replaces this registration's previous time request. Each mode uses the shortest
+explicit interval or, in its absence, the shortest fallback. The renderer redraws
 promptly for changes to the view, layout or map. Set `acceleratedOnly` to apply
 a request only while the shared high-rate clock is active. Failed registration
 returns a diagnostic.

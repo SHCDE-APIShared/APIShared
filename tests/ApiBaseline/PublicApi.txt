@@ -4225,6 +4225,7 @@ APIShared.Presentation.RadarProjectionSamples | public int TopRight { get; }
 APIShared.Presentation.RadarProjectionSamples | public int Width { get; }
 APIShared.Presentation.RadarProjectionSamples | public long Sequence { get; }
 APIShared.Presentation.RadarRefreshRegistration | public sealed class APIShared.Presentation.RadarRefreshRegistration
+APIShared.Presentation.RadarRefreshRegistration | public void SetFallbackInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetNormalTickInterval(int ticks)
 APIShared.Presentation.RadarRefreshRegistration | public void SetProjectionObservation(bool enabled)

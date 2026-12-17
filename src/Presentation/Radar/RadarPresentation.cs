@@ -17,6 +17,7 @@ namespace APIShared.Presentation
     public sealed class RadarRefreshRegistration
     {
         internal int Interval, NormalTicks;
+        internal bool Fallback;
 
         /// <summary>Requests a draw every 1-200 ordinary singleplayer ticks, independent
         /// of this registration's accelerated interval. Zero withdraws it. Any thread.</summary>
@@ -28,6 +29,10 @@ namespace APIShared.Presentation
 
         /// <summary>Sets the preferred interval in real milliseconds. Zero withdraws the request. May be called from any thread.</summary>
         public void SetInterval(int milliseconds) => RadarPresentation.SetInterval(this, milliseconds);
+
+        /// <summary>Replaces this owner's time request with a fallback. Only used when no
+        /// explicit time request applies in the current mode. Zero withdraws it. Any thread.</summary>
+        public void SetFallbackInterval(int milliseconds) => RadarPresentation.SetInterval(this, milliseconds, true);
 
         /// <summary>Requests projection samples for the next uploaded draw. May be called from any thread.</summary>
         public void SetProjectionObservation(bool enabled) => RadarPresentation.SetObservation(this, enabled);
@@ -169,20 +174,36 @@ namespace APIShared.Presentation
             return true;
         }
 
-        internal static void SetInterval(RadarRefreshRegistration registration, int milliseconds)
+        internal static void SetInterval(RadarRefreshRegistration registration, int milliseconds, bool fallback = false)
         {
             if (milliseconds < 0 || milliseconds > 1000) throw new ArgumentOutOfRangeException(nameof(milliseconds));
-            if (Volatile.Read(ref registration.Interval) == milliseconds) return;
             lock (Gate)
             {
-                Volatile.Write(ref registration.Interval, milliseconds);
-                int fastest = 0, fastestAccelerated = 0;
-                foreach (var request in Requests.Values)
-                    if (request.AcceleratedOnly) fastestAccelerated = Shorter(fastestAccelerated, request.Interval);
-                    else fastest = Shorter(fastest, request.Interval);
-                Volatile.Write(ref interval, fastest);
-                Volatile.Write(ref acceleratedInterval, fastestAccelerated);
+                if (registration.Interval == milliseconds && registration.Fallback == fallback) return;
+                registration.Interval = milliseconds;
+                registration.Fallback = fallback;
+                var resolved = ResolveIntervals(Requests.Values);
+                Volatile.Write(ref interval, resolved.Normal);
+                Volatile.Write(ref acceleratedInterval, resolved.Accelerated);
             }
+        }
+
+        internal static (int Normal, int Accelerated) ResolveIntervals(IEnumerable<RadarRefreshRegistration> requests)
+        {
+            int normal = 0, fast = 0, normalDefault = 0, fastDefault = 0;
+            foreach (var request in requests)
+            {
+                if (request.Fallback)
+                {
+                    if (request.AcceleratedOnly) fastDefault = Shorter(fastDefault, request.Interval);
+                    else normalDefault = Shorter(normalDefault, request.Interval);
+                }
+                else if (request.AcceleratedOnly) fast = Shorter(fast, request.Interval);
+                else normal = Shorter(normal, request.Interval);
+            }
+            int accelerated = Shorter(normal, fast);
+            return (normal != 0 ? normal : normalDefault,
+                accelerated != 0 ? accelerated : Shorter(normalDefault, fastDefault));
         }
 
         internal static void SetObservation(RadarRefreshRegistration registration, bool enabled)
@@ -292,7 +313,7 @@ namespace APIShared.Presentation
             int accelerated = Volatile.Read(ref acceleratedInterval);
             var director = Director.instance;
             bool fast = accelerated != 0 && SinglePlayerTickScheduling.IsAccelerated(director);
-            if (accelerated != 0 && fast) requested = Shorter(requested, accelerated);
+            if (fast) requested = accelerated;
             int steps = Volatile.Read(ref normalTicks);
             if (fast || steps == 0 || ReferenceEquals(director, null) || !director.SimRunning ||
                 director.MultiplayerGame || secondsPerTick(director) < 1.0 / 90.5) steps = 0;
