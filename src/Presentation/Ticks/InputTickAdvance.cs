@@ -31,7 +31,9 @@ namespace APIShared.Presentation
 
     public static partial class SinglePlayerTickScheduling
     {
-        private enum InputAdvance { None, Pending, Running, Repay }
+        // Due and Publishing track an ordinary tick that still owes Unity a picture,
+        // but no longer owes the timer a credit. Cancellation must leave that tick queued.
+        private enum InputAdvance { None, Pending, Running, Repay, Due, Publishing }
 
         private const string InputPatchId = "singleplayer-input-advance";
         private static InputTickAdvanceRegistration inputRegistration;
@@ -321,10 +323,14 @@ namespace APIShared.Presentation
         private static bool SettleInputCredit(Director director)
         {
             if (!ReferenceEquals(inputDirector, director)) return false;
-            if (inputAdvance == InputAdvance.Pending || inputAdvance == InputAdvance.Repay)
+            if (inputAdvance == InputAdvance.Pending)
             {
-                // An unclaimed advance becomes the ordinary tick. A published advance has
-                // already done the work. Neither case needs a second credit in the queue.
+                // The queued request is now paid. Keep its publication signal for the late reader.
+                inputAdvance = InputAdvance.Due;
+                return true;
+            }
+            if (inputAdvance == InputAdvance.Repay)
+            {
                 ClearInputAdvance();
                 return true;
             }
@@ -341,14 +347,16 @@ namespace APIShared.Presentation
             inputPublished = false;
             lock (Gate)
             {
-                if (!ReferenceEquals(inputDirector, director) || inputAdvance != InputAdvance.Running) return;
+                if (!ReferenceEquals(inputDirector, director) ||
+                    (inputAdvance != InputAdvance.Running && inputAdvance != InputAdvance.Publishing)) return;
                 if (!published || !IsInputMode(director) || !IsInputSessionCurrent)
                 {
                     ClearInputAdvance();
                     return;
                 }
                 Interlocked.Increment(ref publication);
-                if (inputTimerCredit)
+                if (inputAdvance == InputAdvance.Publishing) ClearInputAdvance();
+                else if (inputTimerCredit)
                 {
                     // This worker cannot claim another request until this run returns.
                     if (queue(director) > 0) Interlocked.Decrement(ref queue(director));

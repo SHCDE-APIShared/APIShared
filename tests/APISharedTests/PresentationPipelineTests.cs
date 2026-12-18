@@ -202,7 +202,47 @@ namespace APISharedTests
                 Assert.AreEqual(false, Call("TryQueueInputAdvance", director));
                 Call("CreditTick", director);
                 Assert.AreEqual(1, queue(director), "An unclaimed advance becomes the ordinary timer tick.");
+                var signal = typeof(SinglePlayerTickScheduling).GetField("publication", PrivateStatic);
+                int before = (int)signal.GetValue(null);
                 Assert.AreEqual(true, Call("ClaimTick", director));
+                Call("AfterFreeBuffer", true, slot);
+                slot.gotData = true;
+                Call("ReleaseSlot", slot, false);
+                Call("AfterRun", new object[] { null });
+                Assert.AreEqual(before + 1, (int)signal.GetValue(null), "A timer arriving before the claim must still wake the late reader.");
+                slot.gotData = false;
+                Assert.AreEqual(0, queue(director));
+                inEngine(director) = false;
+
+                var pacing = new SinglePlayerTickRegistration();
+                pacing.SetNormalSpeedPacing(true);
+                pacing.Configure(true, 100, true, clockCredit: false);
+                Set("owner", pacing);
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Assert.AreEqual(true, Call("ClaimTick", director));
+                Call("AfterFreeBuffer", true, null);
+                Call("AfterRun", new object[] { null });
+                Assert.AreEqual(0, queue(director), "An unpublished advance cannot turn into an extra regular tick.");
+
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Call("CreditTick", director);
+                slot.locked = true;
+                Assert.AreEqual(false, Call("ClaimTick", director));
+                Assert.AreEqual(1, queue(director), "The timer has paid for this step, so backpressure must preserve it.");
+                slot.locked = false;
+                Assert.AreEqual(true, Call("ClaimTick", director));
+                Call("CreditTick", director);
+                Call("AfterFreeBuffer", true, null);
+                Call("AfterRun", new object[] { null });
+                Assert.AreEqual(2, queue(director), "Retry the paid step and keep the following tick.");
+                Call("ResetQueue", director);
+
+                Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
+                Call("CreditTick", director);
+                Call("PauseInput", director, true);
+                Assert.AreEqual(1, queue(director), "Cancelling the click must preserve ordinary work.");
+                Call("ResetQueue", director);
+                Set("owner", null);
                 inEngine(director) = false;
 
                 Assert.AreEqual(true, Call("TryQueueInputAdvance", director));
@@ -237,6 +277,7 @@ namespace APISharedTests
             {
                 Call("EndWorker", director, null);
                 Call("ClearInputAdvance");
+                Set("owner", null);
                 Set("inputRegistration", null);
                 Set("installed", false);
                 Set("renderReleaseReady", false);
