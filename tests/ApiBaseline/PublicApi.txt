@@ -4238,6 +4238,7 @@ APIShared.Presentation.RadarRefreshRegistration | public void SetFallbackInterva
 APIShared.Presentation.RadarRefreshRegistration | public void SetInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetNormalTickInterval(int ticks)
 APIShared.Presentation.RadarRefreshRegistration | public void SetProjectionObservation(bool enabled)
+APIShared.Presentation.RadarRefreshRegistration | public void SetUploadPacing(bool enabled)
 APIShared.Presentation.SideHudVisibility | public static class APIShared.Presentation.SideHudVisibility
 APIShared.Presentation.SideHudVisibility | public static bool TryGetState(CrusaderDE.MainViewModel view, out APIShared.Presentation.SideHudVisibilityState state)
 APIShared.Presentation.SideHudVisibilityState | public enum APIShared.Presentation.SideHudVisibilityState : int
@@ -4247,6 +4248,7 @@ APIShared.Presentation.SideHudVisibilityState | Visible = 1
 APIShared.Presentation.SinglePlayerTickRegistration | public sealed class APIShared.Presentation.SinglePlayerTickRegistration
 APIShared.Presentation.SinglePlayerTickRegistration | public void Configure(bool enabled, int backlogMilliseconds, bool drainAllBuffers, int maximumBuffersPerUpdate = 0, bool clockCredit = true, bool waitForFreeBuffer = true, int yieldEveryMilliseconds = 15)
 APIShared.Presentation.SinglePlayerTickRegistration | public void SetContinuousYield(bool enabled)
+APIShared.Presentation.SinglePlayerTickRegistration | public void SetNormalSpeedPacing(bool enabled)
 APIShared.Presentation.SinglePlayerTickScheduling | public static class APIShared.Presentation.SinglePlayerTickScheduling
 APIShared.Presentation.SinglePlayerTickScheduling | public static bool IsAccelerated(Director director)
 APIShared.Presentation.SinglePlayerTickScheduling | public static bool TryRegister(string pluginGuid, out APIShared.Presentation.SinglePlayerTickRegistration registration, out string reason)

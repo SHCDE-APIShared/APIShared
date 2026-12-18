@@ -32,6 +32,23 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void ClockChargesForcedTicksAndDoesNotReplayAnOlderTimestamp()
+        {
+            foreach (int rate in new[] { 40, 90, 250, 500, 1200 })
+            {
+                var clock = new TickCredit();
+                int issued = clock.Take(0, 1000000, rate, 100, 0);
+                for (long now = 1000; now <= 15000000; now += 1000)
+                {
+                    if (now % 100000 == 0) { clock.Advance(); ++issued; }
+                    issued += clock.Take(now, 1000000, rate, 100, 0);
+                    issued += clock.Take(now - 1000, 1000000, rate, 100, 0);
+                }
+                Assert.AreEqual(1 + 15 * rate, issued);
+            }
+        }
+
+        [TestMethod]
         public void InstalledDirectorEditsPreserveTimerNetworkCallWorkerCheckpointAndRelease()
         {
             var scheduler = typeof(SinglePlayerTickScheduling);
@@ -298,6 +315,19 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void PendingUploadIsBoundedAndOtherRefreshOwnersKeepTheirCadence()
+        {
+            var fast = new RadarRefreshRegistration(true) { Interval = 17, Fallback = true, PaceUploads = true };
+            var other = new RadarRefreshRegistration(false) { Interval = 100 };
+            Assert.IsFalse(RadarPresentation.CanPaceUploads(new[] { fast, other }));
+            other.Interval = 0;
+            Assert.IsTrue(RadarPresentation.CanPaceUploads(new[] { fast, other }));
+            Assert.IsTrue(RadarPresentation.AwaitingUpload(8, 7, 99, 1000));
+            Assert.IsFalse(RadarPresentation.AwaitingUpload(8, 8, 20, 1000));
+            Assert.IsFalse(RadarPresentation.AwaitingUpload(8, 7, 100, 1000));
+        }
+
+        [TestMethod]
         public void RadarTickBudgetHonorsFasterTimeRequestAndLayoutInvalidation()
         {
             Assert.IsFalse(RadarPresentation.ShouldDrawWithTicks(0, 100, 1000, 98, 80, false, 16, 15));
@@ -312,7 +342,9 @@ namespace APISharedTests
         {
             Assert.IsFalse(SinglePlayerTickScheduling.ShouldPauseWorker(99, 1000, 98, 85, 15, true));
             Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 98, 85, 15, true));
-            Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 99, 15, true));
+            Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 50, 15, true));
+            Assert.IsFalse(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 99, 15, true));
+            Assert.IsTrue(SinglePlayerTickScheduling.ShouldPauseWorker(114, 1000, 50, 99, 15, true));
             Assert.IsFalse(SinglePlayerTickScheduling.ShouldPauseWorker(100, 1000, 50, 99, 0, true));
         }
 
