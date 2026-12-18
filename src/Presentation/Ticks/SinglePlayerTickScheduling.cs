@@ -380,20 +380,22 @@ namespace APIShared.Presentation
                     CancelInputAdvance(director);
                     if (queue(director) <= 0) return false;
                 }
-                if (ReferenceEquals(inputDirector, director) && inputAdvance == InputAdvance.Pending)
+                bool borrowed = inputAdvance == InputAdvance.Pending && ReferenceEquals(inputDirector, director);
+                if ((borrowed || settings?.WaitForFreeBuffer == true) && !HasFreeBuffer())
                 {
-                    if (!HasFreeBuffer())
-                    {
-                        CancelInputAdvance(director);
-                        return false;
-                    }
-                    inputAdvance = InputAdvance.Running;
+                    if (borrowed) CancelInputAdvance(director);
+                    return false;
+                }
+                if (borrowed || (inputAdvance == InputAdvance.Due && ReferenceEquals(inputDirector, director)))
+                {
+                    inputAdvance = borrowed ? InputAdvance.Running : InputAdvance.Publishing;
                     inputClaim = director;
                 }
-                if (settings?.WaitForFreeBuffer == true && !HasFreeBuffer()) return false;
                 Volatile.Write(ref inEngine(director), true);
                 Interlocked.Decrement(ref queue(director));
-                pacedClaim = settings != null ? director : null;
+                // Retry only earned work. If a borrowed step cannot write, its regular
+                // timer credit is either still to come or already queued by CreditTick.
+                pacedClaim = settings != null && !borrowed ? director : null;
                 missingWriteBuffer = false;
                 return true;
             }

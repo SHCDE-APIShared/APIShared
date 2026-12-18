@@ -349,7 +349,7 @@ function Invoke-SelectedBranchBuild {
         Write-BranchText $recordPath (($record | ConvertTo-Json -Depth 8) + "`r`n")
         Write-BranchMessage "Build record: $recordPath; exit code $code"
         if ($code -ne 0) {
-            $failure = [InvalidOperationException]::new("Selected branch build failed with exit code $code. Evidence retained at $($selection.Root).")
+            $failure = [InvalidOperationException]::new("Selected branch build failed with exit code $code. Build record: $recordPath.")
             $failure.Data['BuildExitCode'] = $code
             throw $failure
         }

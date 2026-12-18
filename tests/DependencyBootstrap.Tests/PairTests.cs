@@ -27,9 +27,9 @@ namespace APIShared.DependencyBootstrap
         {
             bool rejected = false; try { action(); } catch { rejected = true; } Check(rejected, name);
         }
-        internal static void Run(string game)
+        internal static void Run(string game, string fixtureRoot)
         {
-            string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(fixtureRoot, "pairs");
             try
             {
             PairActivation.VerifyPatcherFiles(Path.Combine(game, "BepInEx", "patchers"),
