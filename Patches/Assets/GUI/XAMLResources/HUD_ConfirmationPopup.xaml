@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch xmlns:extendedDataApi="clr-namespace:APIShared.ModSettings;assembly=APIShared" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
+  <!-- COMPATIBILITY: Recheck this unique Vanilla binding XPath after game UI or Script Extender XAML updates. -->
+  <Operation Type="Replace" XPath="//n:TextBlock[@Text='{Binding ConfirmationMessage}']">
+    <Content>
+      <ScrollViewer x:Name="ExtendedDataLordUploadWarningScrollViewer"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+        <TextBlock Margin="8,0,8,0"
+                   HorizontalAlignment="Stretch"
+                   VerticalAlignment="Center"
+                   FontSize="24"
+                   TextWrapping="Wrap"
+                   TextAlignment="Center"
+                   Foreground="Black"
+                   Text="{Binding ConfirmationMessage}" />
+          <ItemsControl x:Name="APISharedMissingSettings" ItemsSource="{Binding Entries}" Visibility="{Binding ListVisibility}">
+            <ItemsControl.Resources>
+              <Style x:Key="ModSettingsToolTipStyle" TargetType="{x:Type ToolTip}">
+                <Setter Property="Background" Value="#FF1D1710"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderBrush" Value="#FFF2D48A"/>
+                <Setter Property="FontSize" Value="{x:Static extendedDataApi:ToolTipPresentation.AutomaticFontSize}"/>
+                <Setter Property="MaxWidth" Value="{x:Static extendedDataApi:ToolTipPresentation.AutomaticMaximumWidth}"/>
+                <Setter Property="Padding" Value="24,18"/>
+                <Setter Property="BorderThickness" Value="4.5"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToolTip}">
+                      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2"
+                              Padding="{TemplateBinding Padding}" MaxWidth="{TemplateBinding MaxWidth}">
+                        <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                   FontSize="{TemplateBinding FontSize}" TextWrapping="Wrap"/>
+                      </Border>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ItemsControl.Resources>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <CheckBox Margin="12,3" Foreground="Black" FontSize="20" Content="{Binding Name}"
+                          IsChecked="{Binding Keep, Mode=TwoWay}" ToolTipService.ShowDuration="60000">
+                  <CheckBox.ToolTip>
+                    <ToolTip Style="{StaticResource ModSettingsToolTipStyle}" extendedDataApi:SharedToolTipSizing.Enabled="True" Content="{Binding Help}"/>
+                  </CheckBox.ToolTip>
+                </CheckBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Content>
+  </Operation>
+</Patch>

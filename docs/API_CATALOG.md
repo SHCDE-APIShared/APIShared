@@ -1562,3 +1562,9 @@ without Pathfinding and can be disabled for troubleshooting; changes require a
 restart and consumers cannot override the choice. See [startup protection
 switches](NATIVE_COMPATIBILITY.md#local-startup-protection-switches) for persistence,
 mission editability, compatibility and installation semantics.
+
+### Trail Maker settings
+
+Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
+mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
+for grouping and the optional ITrailRuleMigration converter.

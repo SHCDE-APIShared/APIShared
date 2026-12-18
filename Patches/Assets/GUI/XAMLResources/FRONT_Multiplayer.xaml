@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Patch xmlns:apiPresetShare="clr-namespace:APIShared.ModSettings;assembly=APIShared">
+<Patch xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:apiPresetShare="clr-namespace:APIShared.ModSettings;assembly=APIShared">
   <Operation Type="AddNamespace" AttributeName="apiPresetShare" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared"/>
   <Operation Type="Replace" XPath="//n:ScrollViewer[@Name='MP_ChatScrollView'][n:TextBlock[@Name='MP_ChatDisplay']]">
     <Content>
@@ -15,6 +15,15 @@
                      Foreground="Black" FontSize="12" VerticalAlignment="Bottom"/>
         </ScrollViewer>
       </Grid>
+    </Content>
+  </Operation>
+<Operation Type="AddNamespace" AttributeName="extendedData" Value="clr-namespace:ExtendedData;assembly=APIShared" />
+  <Operation Type="SetAttribute" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']"
+             AttributeName="extendedData:TrailMakerAdvancedHelp.Text"
+             Value="{Binding ElementName=ExtendedDataTrailMakerAdvancedOptionsHint, Path=DataContext.CoopAdvancedOptionsHint}" />
+  <Operation Type="InsertAfter" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']">
+    <Content>
+      <Grid x:Name="ExtendedDataTrailMakerAdvancedOptionsHint" Visibility="Collapsed" />
     </Content>
   </Operation>
 </Patch>

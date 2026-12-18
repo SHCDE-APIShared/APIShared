@@ -2252,6 +2252,8 @@ APIShared.ModSettings.IModSettingsWorkingSourceProvider | public void ApplyMany(
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public interface APIShared.ModSettings.INetworkModSettingsApplicationBackend
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public bool IsNetworkConfigurationClient { get; }
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public bool PrepareNetworkConfiguration()
+APIShared.ModSettings.ITrailRuleMigration | public interface APIShared.ModSettings.ITrailRuleMigration
+APIShared.ModSettings.ITrailRuleMigration | public void System_MigrateTrailRules(APIShared.ModSettings.MissionModSettingsEntry entry)
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static class APIShared.ModSettings.LobbyModSettingsPresetRegistration
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static APIShared.ModSettings.LobbyModSettingsPresetRegistration.PreparedExternalSettings PrepareExternalWorkingCopy(BepInEx.Logging.ManualLogSource log, string storageAssemblyLocation, string modName, string targetGuid, System.Version targetVersion, APIShared.ModSettings.PresetLobbyModSettingsViewModel viewModel)
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static void AttachExternalView(object view, BepInEx.Logging.ManualLogSource log, string modName)
@@ -2812,6 +2814,10 @@ APIShared.ModSettings.ToolTipPresentation | public static float AutomaticFontSiz
 APIShared.ModSettings.ToolTipPresentation | public static float AutomaticMaximumWidth { get; }
 APIShared.ModSettings.ToolTipPresentation | public static float FontSize { get; }
 APIShared.ModSettings.ToolTipPresentation | public static float MaximumWidth { get; }
+APIShared.ModSettings.TrailRule | public static class APIShared.ModSettings.TrailRule
+APIShared.ModSettings.TrailRule | public static readonly Noesis.DependencyProperty KeyProperty
+APIShared.ModSettings.TrailRule | public static string GetKey(Noesis.DependencyObject value)
+APIShared.ModSettings.TrailRule | public static void SetKey(Noesis.DependencyObject value, string key)
 APIShared.Modifiers.ValueModifierBounds | public struct APIShared.Modifiers.ValueModifierBounds
 APIShared.Modifiers.ValueModifierBounds | public bool WasClamped { get; }
 APIShared.Modifiers.ValueModifierBounds | public decimal Maximum { get; }

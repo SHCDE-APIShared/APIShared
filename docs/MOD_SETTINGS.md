@@ -78,7 +78,7 @@ container disabled by `CanEditHostSettings`. Continue guarding their setters wit
 `CanMutateSetting()`. The marker changes settings ownership only; it does not grant
 additional gameplay-mode permissions. `GetHostProperties` still returns all Host
 settings; use `GetMissionHostProperties` for mission authoring and savegame data.
-ExtendedData excludes marked properties from its authoring selectors and exports.
+APIShared excludes marked properties from its authoring selectors and exports.
 
 Loading a mixed normal preset in Customize changes mission-dependent Host values
 only in the draft, while Player/Local and marked Host values are personally saved.
@@ -194,7 +194,7 @@ The session neither subscribes to game events nor uninstalls hooks.
 `MissionModSettingsCreatorRules.Capture(endpoint, entry, onError)` creates the
 existing `TrailCreatorRule` save contract for host properties. Failed fixed values
 retain the preceding default/Player rule, with the existing 1 MiB property limit;
-optional diagnostics are isolated. ExtendedData supplies which active document is
+optional diagnostics are isolated. APIShared supplies which active document is
 authoritative. Savegame materialization uses the same rule implementation while
 preserving its existing strict-trail/Customize/lock semantics and wire format.
 
@@ -235,13 +235,13 @@ GUID. Two accepted providers claiming one GUID produce `ConflictingProvider` wit
 usable endpoint. The diagnostic query reports this conflict; automatic operations and
 `GetCompatibleParticipants()` continue to throw rather than choose an arbitrary provider.
 
-ExtendedData uses the MissionAuthoring outcomes for its existing Map/Trail compatibility UI. Its
+APIShared uses the MissionAuthoring outcomes for its existing Map/Trail compatibility UI. Its
 legacy explicit opt-out marker and content-specific panel selection remain local.
 The public Core compatibility helpers stay available.
 
 ## Presets without SerpsModsHost
 
-Derive your settings from `APIShared.ModSettings.PresetLobbyModSettingsViewModel` and register through `LobbyModSettingsPresetRegistration.Register`. The Script Extender displays the mod tab; APIShared owns discovery, personal preset files, persistence and lobby convergence. SerpsModsHost and ExtendedData are optional consumers, not prerequisites.
+Derive your settings from `APIShared.ModSettings.PresetLobbyModSettingsViewModel` and register through `LobbyModSettingsPresetRegistration.Register`. The Script Extender displays the mod tab; APIShared owns discovery, personal preset files, persistence and lobby convergence. SerpsModsHost is optional.
 
 Classify saved properties with Script Extender `[SyncHostOnly]` or `[SyncPerPlayer]`, or APIShared `[PresetLocal]`. Each per-player property needs a public compatible `<Name>Data` array for slots 0..8. Keep setters behind `CanMutateSetting()` and call `OnPropertyChanged` after actual changes. Configure additional per-player rules through `ConfigurePerPlayerLobbySettings`; do not implement another roster poller.
 
@@ -613,7 +613,7 @@ starts with no rejection reason. Unexpected preparation exceptions are logged.
 
 Do not install another requester hook. Vanilla hides the requester before invoking
 its confirmation callback; APIShared captures checkbox availability before that hide.
-An installed ExtendedData plugin must advertise the shared dialog integration with
+Remove the old ExtendedData plugin when upgrading to 0.99.0. If it is still loaded, the integrated service defers to the old owner. A legacy installation must advertise the shared dialog integration with
 `public const bool UsesApiSharedSaveLoadDialog = true` on its plugin type. APIShared
 rejects a conflicting requester owner before installing its dialog hooks.
 The build installer's consumer preflight also rejects an incompatible ExtendedData
@@ -767,3 +767,21 @@ though the general `IsApplyingSettingsSnapshot` flag and the Extender's
 gate in the setter; this synchronous scope does not establish network authority.
 Authenticated incoming host updates use the existing network authorization path.
 
+## Trail Maker rules
+
+Add a separate collapsed ComboBox immediately before the existing host label. Use
+apiui:TrailRule.Key="ExampleMod|EnableMod" with apiui mapped to
+clr-namespace:APIShared.ModSettings;assembly=APIShared. Supply a styled ToolTip.
+Use ExampleMod|* for the whole panel or comma-separated host property names
+for a table. Exclude only the rule selector from settings search. APIShared fills
+the list and tooltip during view loading and shows it only while authoring.
+The selector never writes to the original input. Local and mission-independent
+options have no author rule. Use [Browsable(false)] for legacy read-only
+inputs and implement ITrailRuleMigration for conversions that also affect
+the choice between Fixed, Host and Default.
+
+New missions and editor maps use the last manually chosen rule per property.
+In existing schema 3 documents an omitted property means Default. A missing
+plugin can be skipped during play and retained or removed when saving. An
+installed but incompatible provider still requires resolution. Public mission
+session validation remains strict.

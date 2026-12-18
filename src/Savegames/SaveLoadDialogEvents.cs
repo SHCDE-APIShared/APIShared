@@ -187,6 +187,23 @@ namespace APIShared.Savegames
         private static void ConfirmCore(Session session, string name, FileHeader header, Action<string, FileHeader> original)
         {
             if (!ReferenceEquals(current, session) || session.Request.IsClosed) return;
+            if (session.Type == Enums.RequesterTypes.SaveEditorMap && ConfirmMapSettings != null)
+            {
+                ConfirmMapSettings(() => Dispatch.Run(() => ConfirmPrepared(session, name, header, original)), () =>
+                {
+                    if (ReferenceEquals(current, session) && !session.Request.IsClosed && MainViewModel.viewModelLoaded)
+                        MainViewModel.Instance.Show_HUD_LoadSaveRequester = true;
+                });
+                return;
+            }
+            ConfirmPrepared(session, name, header, original);
+        }
+
+        internal static Action<Action, Action> ConfirmMapSettings;
+
+        private static void ConfirmPrepared(Session session, string name, FileHeader header, Action<string, FileHeader> original)
+        {
+            if (!ReferenceEquals(current, session) || session.Request.IsClosed) return;
             bool accepted;
             long saveOutcome = Economy.WorkerProductionCriticalSaveRuntime.OutcomeToken;
             try

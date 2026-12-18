@@ -54,8 +54,7 @@ It adds no runtime hook or global catalog; see [custom goods](docs/CUSTOM_GOODS.
 Extender, Unity or BepInEx dependencies. It owns the GUID-separated JSON namespace
 reader in `APIShared.ModData` and schema-3 mission-settings documents/codecs in
 `APIShared.ModSettings`, using the repository's internal JSON source by project-local
-source link. ExtendedData.Core retains its original public model identities through
-adapters; the schema algorithm is implemented once in Content. Runtime settings, network authority and file selection
+source link. The internal Trail adapters use the schema implementation in Content. Runtime settings, network authority and file selection
 remain outside it. The main package ships both assemblies; consumers reference
 Content with `Private=false`. Its public surface has a separate compatibility baseline.
 Existing types in APIShared.dll retain their assembly identity.
@@ -78,11 +77,11 @@ Choosing files, packages and whether an extracted map is usable remains with con
 The mission lifecycle notifies it inside the native multiplayer initialization of a
 Coop start attempt, where it collects immutable plans from registered providers, and
 again when the attempt finishes. Selection, transport and package authority stay with
-the providers (BugfixesAndQoL's lobby synchronization, ExtendedData's packages).
+the providers (BugfixesAndQoL's lobby synchronization, APIShared's Trail packages).
 
 Content also owns bounded mod-data document/namespace validation and caller-owned
 stream decoding. Runtime `ModDataAccess` owns current-archive/local-file reads and
-one optional confirmed selected-Lord callback. It caches no content. ExtendedData
+one optional confirmed selected-Lord callback. It caches no content. The integrated Trail service
 retains Lord selection/transport authority and supplies the current verified source;
 its legacy facade adapts results. See [mod data access](docs/MOD_DATA.md).
 
@@ -132,7 +131,7 @@ endpoint ownership and cleanup for mission-dependent Host values only. Personal
 Player/Local and opt-in mission-independent Host values remain in the owned personal
 store; their persistence and restart provenance are independent of mission restoration.
 Author-rule capture/save materialization share one
-implementation. ExtendedData retains content lifecycle decisions, source registration
+implementation. The Trail service retains content lifecycle decisions, source registration
 and file ownership. Actual lifecycle adoption is explicit; no second registry is added.
 
 Runtime Maps owns the shared multiplayer name/CRC lookup site; content providers retain
@@ -535,7 +534,7 @@ The load/save requester is also owned by Savegames. Its process-rooted managed h
 capture choice availability before Vanilla hides the view. Per-request gates run before
 preparation; cleanup includes partially throwing preparation. The local checkbox
 preference is separate from forced display state and the file-specific load decision.
-ExtendedData contributes Lord readiness and editor write decisions through the public
+The Trail service contributes Lord readiness and editor write decisions through the public
 dialog registry and retains ownership of its map/trail data.
 
 Versioned save data belongs to Savegames. APIShared owns the record format, the migration
