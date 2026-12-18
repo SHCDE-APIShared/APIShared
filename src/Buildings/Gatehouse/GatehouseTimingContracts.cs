@@ -64,6 +64,15 @@ namespace APIShared
         public double AiCloseDistanceTiles { get; }
     }
 
+    /// <summary>Optional extension of the owner-bound timing capability. Call on the same thread
+    /// as TryApply. Restores defaults and releases only this owner's timing reservation.
+    /// A failed verification keeps ownership. Automation and installed hooks are unaffected.</summary>
+    public interface IGatehouseTimingRelease
+    {
+        /// <summary>Returns false for a non-owner or an unsuccessful restoration.</summary>
+        bool TryReleaseTiming(out NativeCapabilityDiagnostic diagnostic);
+    }
+
     /// <summary>
     /// Applies validated, transactional gatehouse timing values.
     /// </summary>

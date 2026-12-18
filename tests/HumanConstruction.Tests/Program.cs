@@ -99,6 +99,14 @@ internal static class Program
         HumanConstructionCosts.SetQuoteEligibility((quotedTarget, player) => player == 1 && !free);
         Check(HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out var effective) && effective[wood] == 5, "human quote shares configured charges");
         Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 2, out effective) && effective.Count == 0, "AI or other ineligible actor has no Human quote");
+        APIShared.VariantOrders.BuildingPlayer = 1;
+        registration.OriginalsOnly = true;
+        Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out _), "variant excludes original quote");
+        Check(HumanConstructionCosts.TryBegin(target, 1, true, false, null, _ => 0, out var variant, out _) &&
+            variant == null, "variant excludes original charge");
+        registration.OriginalsOnly = false;
+        Check(HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out _), "broad contribution remains active");
+        APIShared.VariantOrders.BuildingPlayer = 0;
         free = true;
         Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out effective) && effective.Count == 0, "free-first construction suppresses Human quote");
         free = false;

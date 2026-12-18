@@ -33,6 +33,13 @@ namespace APIShared.Buildings.Variants
         private static StableAuthenticatedChoreChannel<BuildingVariantPacket> channel;
         private static object engineMonitor;
         private static bool initialized;
+        private static IReadOnlyList<BuildingVariant> registered = Array.Empty<BuildingVariant>();
+        private static volatile bool worldReady;
+
+        /// <summary>Immutable snapshot of installed variants, including those with no buildings. Any thread.</summary>
+        public static IReadOnlyList<BuildingVariant> Entries => Volatile.Read(ref registered);
+
+        internal static bool WorldReady => worldReady && pendingRecord == null;
         private static int variantCount, markCount, restoredByRepair, repairCovered;
         private static string initializationFailure = "APIShared has not initialized the building variants yet.";
 
@@ -57,6 +64,8 @@ namespace APIShared.Buildings.Variants
             lock (Gate)
             {
                 if (!ledger.TryAddVariant(created)) { reason = "Duplicate building variant: " + created; return false; }
+                var next = new List<BuildingVariant>(registered) { created };
+                Volatile.Write(ref registered, next.AsReadOnly());
                 variantCount++;
             }
             EnsureRuntime();
@@ -330,6 +339,7 @@ namespace APIShared.Buildings.Variants
             switch (notification.Phase)
             {
                 case MissionInitializationPhase.BeforeLoad:
+                    worldReady = false;
                     pendingRecord = null;
                     CloseTranslation();
                     Reset();
@@ -342,11 +352,14 @@ namespace APIShared.Buildings.Variants
 
         private static void OnMissionStart(MissionLifecycleNotification notification)
         {
-            if (!notification.IsReplay) ApplyPendingRecord();
+            if (notification.IsReplay) return;
+            ApplyPendingRecord();
+            worldReady = true;
         }
 
         private static void OnMissionEnd(MissionLifecycleNotification notification)
         {
+            worldReady = false;
             pendingRecord = null;
             CloseTranslation();
             Reset();

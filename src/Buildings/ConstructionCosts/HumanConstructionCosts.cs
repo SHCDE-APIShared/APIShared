@@ -12,6 +12,8 @@ namespace APIShared.Buildings
     {
         internal readonly HumanConstructionLedger InitialLedger = new HumanConstructionLedger();
         internal readonly int LedgerIndex;
+        /// <summary>Exclude this contribution during synchronized variant purchases. Set at registration.</summary>
+        public bool OriginalsOnly { get; set; }
         internal HumanConstructionLedger Ledger => HumanConstructionCosts.GetLedger(this);
         private readonly Dictionary<ConstructionCostTarget, IReadOnlyDictionary<eGoods, int>> costs = new Dictionary<ConstructionCostTarget, IReadOnlyDictionary<eGoods, int>>();
         internal bool Active, LoadedSinceStart;
@@ -85,6 +87,7 @@ namespace APIShared.Buildings
                 bool demand = false;
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out _)) continue;
                     if (!registration.ArchiveWritable) return false;
                     demand = true;
@@ -102,6 +105,7 @@ namespace APIShared.Buildings
                 Dictionary<eGoods, int> sum = null;
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out var contribution)) continue;
                     if (!registration.ArchiveWritable) return false;
                     if (first == null) { first = contribution; continue; }
@@ -174,6 +178,7 @@ namespace APIShared.Buildings
                 var positive = new Dictionary<eGoods, int>();
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out var values)) continue;
                     if (!registration.ArchiveWritable) return false;
                     // Refuse before construction when no durable refund receipt could be retained.

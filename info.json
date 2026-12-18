@@ -3,13 +3,27 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.96.0",
+  "Version": "0.98.0",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.98.0",
+      "Changes": [
+        "Add opt-in minimap upload pacing and normal-speed singleplayer clock and buffer draining.",
+        "Account for forced rotation ticks and avoid repeated worker pauses during a single slow Unity frame."
+      ]
+    },
+    {
+      "Version": "0.97.0",
+      "Changes": [
+        "Expose variant identity, order rules, hunter veto queries and gatehouse timing release.",
+        "Allow 128 simulation features and recognize the Windows x64 BepInEx 5.4.23.4 loader."
+      ]
+    },
     {
       "Version": "0.96.0",
       "Changes": [

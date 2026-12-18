@@ -23,7 +23,12 @@ namespace APIShared.Presentation
         /// of this registration's accelerated interval. Zero withdraws it. Any thread.</summary>
         public void SetNormalTickInterval(int ticks) => RadarPresentation.SetNormalTicks(this, ticks);
         internal readonly bool AcceleratedOnly;
-        internal bool ObserveProjection;
+        internal bool ObserveProjection, PaceUploads;
+
+        /// <summary>Opt in to coalescing accelerated singleplayer draws until Unity uploads
+        /// the previous image. Any thread. All applicable nonzero requests must opt in.
+        /// Layout changes and a 100 ms retry bypass the wait. Does not change the interval.</summary>
+        public void SetUploadPacing(bool enabled) => RadarPresentation.SetUploadPacing(this, enabled);
 
         internal RadarRefreshRegistration(bool acceleratedOnly) => AcceleratedOnly = acceleratedOnly;
 
@@ -90,6 +95,8 @@ namespace APIShared.Presentation
         private static int interval, acceleratedInterval, epoch, drawnEpoch = -1;
         private static int observers, observationRevision, drawnObservationRevision;
         private static long sequence, lastDraw, lastCall;
+        private static long uploadedSequence, stagedSequence;
+        private static bool paceUploads;
         private const int RotationRva = 0x60AD40C;
         private static int normalTicks, elapsedTicks;
         private static AccessTools.FieldRef<Director, double> secondsPerTick;
@@ -182,11 +189,36 @@ namespace APIShared.Presentation
                 if (registration.Interval == milliseconds && registration.Fallback == fallback) return;
                 registration.Interval = milliseconds;
                 registration.Fallback = fallback;
+                Volatile.Write(ref paceUploads, CanPaceUploads(Requests.Values));
                 var resolved = ResolveIntervals(Requests.Values);
                 Volatile.Write(ref interval, resolved.Normal);
                 Volatile.Write(ref acceleratedInterval, resolved.Accelerated);
             }
         }
+
+        internal static void SetUploadPacing(RadarRefreshRegistration registration, bool enabled)
+        {
+            lock (Gate)
+            {
+                registration.PaceUploads = enabled;
+                Volatile.Write(ref paceUploads, CanPaceUploads(Requests.Values));
+            }
+        }
+
+        internal static bool CanPaceUploads(IEnumerable<RadarRefreshRegistration> requests)
+        {
+            bool any = false;
+            foreach (var request in requests)
+            {
+                if (request.Interval == 0) continue;
+                if (!request.PaceUploads) return false;
+                any = true;
+            }
+            return any;
+        }
+
+        internal static bool AwaitingUpload(long drawn, long uploaded, long age, long frequency) =>
+            drawn != uploaded && age < frequency / 10;
 
         internal static (int Normal, int Accelerated) ResolveIntervals(IEnumerable<RadarRefreshRegistration> requests)
         {
@@ -336,17 +368,19 @@ namespace APIShared.Presentation
             bool due = ShouldDrawWithTicks(requested, now, Stopwatch.Frequency, lastCall, lastDraw,
                 changed, steps, ++elapsedTicks);
             lastCall = now;
-            if (!due) return;
+            if (!due || (fast && !changed && Volatile.Read(ref paceUploads) &&
+                AwaitingUpload(sequence, Volatile.Read(ref uploadedSequence), now - lastDraw, Stopwatch.Frequency))) return;
             hook.Original(radar, ret, pixels, x, y, wide, high, width, height, zoom, reserved);
             elapsedTicks = 0;
             drawnEpoch = resultEpoch;
             lastDraw = now;
             lastLayout = layout;
             drew = true;
+            ++sequence;
             if (observe)
             {
                 drawnObservationRevision = revision;
-                result = ReadProjection(radar, width, height, ++sequence);
+                result = ReadProjection(radar, width, height, sequence);
             }
             else result = default;
         }
@@ -391,6 +425,7 @@ namespace APIShared.Presentation
                 stamp.Epoch = resultEpoch;
                 stamp.Verified = resultAddress != IntPtr.Zero && resultAddress == (IntPtr)address;
                 stamp.Drawn = drew;
+                stamp.Sequence = sequence;
                 stamp.Projection = result;
             }
             ResetResult();
@@ -424,6 +459,7 @@ namespace APIShared.Presentation
             Buffer.BlockCopy(__3, 0, staged, 0, __3.Length);
             pendingEpoch = current;
             pending = stamp.Projection;
+            stagedSequence = stamp.Sequence;
             ___lastRadarMap = staged;
         }
 
@@ -441,6 +477,8 @@ namespace APIShared.Presentation
             displayed = ReferenceEquals(__state, staged) ? pending : default;
             displayedEpoch = pendingEpoch;
             displayedFor = stagedFor;
+            // Sequence numbers span epochs. An old upload cannot acknowledge a newer draw.
+            if (ReferenceEquals(__state, staged)) Volatile.Write(ref uploadedSequence, stagedSequence);
         }
 
         private static Exception UploadFailed(byte[] __state, Exception __exception)
@@ -454,6 +492,7 @@ namespace APIShared.Presentation
             public Stamp() { }
             internal int Epoch;
             internal bool Verified, Drawn;
+            internal long Sequence;
             internal RadarProjectionSamples Projection;
         }
     }

@@ -136,7 +136,9 @@ namespace APIShared.Multiplayer
             if (isReady == null) throw new ArgumentNullException(nameof(isReady));
             if (apply == null) throw new ArgumentNullException(nameof(apply));
             string key = ownerGuid + "/" + featureId;
-            if (Features.Count == 32 || Features.Any(item => item.Key == key) ||
+            if (Features.Count >= SimulationAgreementPolicy.MaximumFeatures)
+                throw new InvalidOperationException($"Simulation agreement is full ({SimulationAgreementPolicy.MaximumFeatures} features): {key}");
+            if (Features.Any(item => item.Key == key) ||
                 key.StartsWith(SimulationAgreementPolicy.ResyncCohortKeyPrefix, StringComparison.Ordinal) ||
                 SimulationAgreementPolicy.IsAiBuildingAccess(key))
                 throw new InvalidOperationException("Simulation feature registration refused: " + key);
@@ -161,7 +163,7 @@ namespace APIShared.Multiplayer
             string prefix = ownerGuid + "/" + featurePrefix;
             int existing = Features.FindIndex(item => item.CatalogPrefix == prefix);
             string key = prefix + digest;
-            if (digest != null && ((existing < 0 && Features.Count >= 32) ||
+            if (digest != null && ((existing < 0 && Features.Count >= SimulationAgreementPolicy.MaximumFeatures) ||
                 Features.Exists(item => item.CatalogPrefix != prefix && item.Key == key) ||
                 key.StartsWith(SimulationAgreementPolicy.ResyncCohortKeyPrefix, StringComparison.Ordinal) ||
                 SimulationAgreementPolicy.IsAiBuildingAccess(key)))
@@ -180,7 +182,7 @@ namespace APIShared.Multiplayer
                 reason = "Resync cohort registration requires the Unity thread and all callbacks.";
                 return false;
             }
-            if (manifestCaptured || resyncCohort != null || Features.Count == 32)
+            if (manifestCaptured || resyncCohort != null || Features.Count >= SimulationAgreementPolicy.MaximumFeatures)
             {
                 reason = "The simulation agreement cannot admit another resync cohort.";
                 return false;
@@ -323,7 +325,7 @@ namespace APIShared.Multiplayer
         {
             log = logger;
             channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterStableMessage<SimulationAgreementPacket>(
-                "simulation-capability-agreement", 1, Receive, new MessageChannelOptions<SimulationAgreementPacket> { MaximumBodyBytes = 8192 });
+                "simulation-capability-agreement", 1, Receive, new MessageChannelOptions<SimulationAgreementPacket> { MaximumBodyBytes = SimulationAgreementPolicy.MaximumPacketBytes });
             if (!LobbyLaunchGuards.TryRegisterReadiness(APISharedPlugin.PluginGuid, "simulation-capability-agreement", Guard, out string error))
                 throw new InvalidOperationException(error);
             if (!ApiShared.Current.TryGetLobbyState(APISharedPlugin.PluginGuid, out var state, out var diagnostic) ||
@@ -872,7 +874,7 @@ namespace APIShared.Multiplayer
             };
             if (packet.Operation < 0 || packet.Operation > SimulationAgreementPacket.NativeAdmissionFault || packet.Round < 0 ||
                 packet.Lobby == 0 || packet.Roster == null || packet.Roster.Length > 256 ||
-                packet.Data == null || packet.Data.Length > 7000)
+                packet.Data == null || packet.Data.Length > SimulationAgreementPolicy.MaximumDataLength)
                 throw new InvalidOperationException("Invalid simulation agreement packet.");
             return packet;
         }

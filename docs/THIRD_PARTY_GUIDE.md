@@ -2746,8 +2746,8 @@ Use `SinglePlayerTickScheduling.TryRegister` in plugin Awake before the game
 creates its Director worker. A single owner holds the registration for the
 process. Configure clock credit, the backlog in real milliseconds, picture
 buffer draining and optional yielding after a 50 ms Unity update gap. Set game speed through the existing
-game or Script Extender controls. The policy applies only to a running
-singleplayer game above 90.5 ticks per second. During a save check the
+game or Script Extender controls. By default the policy applies to running
+singleplayer games above 90.5 ticks per second. Normal-speed pacing is opt-in. During a save check the
 service closes tick admission and clears queued requests under the same gate
 used by the worker. Vanilla still decides whether the engine has reached a
 safe save point. Full visible-map export, PlayState delivery and HUD calls
@@ -2764,6 +2764,23 @@ tick credit. The service skips late, already consumed or ambiguous input and
 never issues mouse actions. The normal Unity render pass presents the result.
 The same scheduler returns claimed read buffers on drawing failure, including
 when input advance is the only registration.
+
+### Presentation pacing in 0.98.0
+
+- Call `radar.SetUploadPacing(true)` to coalesce accelerated minimap draws until
+  Unity uploads the last image. All active interval owners must opt in. An
+  ordinary interval request from another mod prevents coalescing. A layout
+  change bypasses the wait. An unacknowledged draw can retry after 100 ms
+  once its interval is due. Upload pacing does not enable projection observation.
+- Call `clock.SetNormalSpeedPacing(true)` to use the configured clock, reader
+  limit, free-buffer wait and save gate at singleplayer speeds 21–90 too.
+  Drain-all lets a slow display consume more than three pictures per frame.
+  While Unity checks whether a save is safe, queued work is cleared so a full
+  pool cannot block saving. Early input borrows
+  one due tick even when a timer callback covers several ticks. Both new options
+  default off and may be changed from any thread. Multiplayer is unaffected.
+- Forced rotation ticks count toward the active clock. A slow Unity frame can
+  trigger one additional worker pause. The continuous work budget still applies.
 
 ### Presentation options in 0.95.0
 
@@ -3157,6 +3174,9 @@ in the shared [building variant registry](BUILDING_VARIANTS.md), which marks and
 players and AI castles, and select it in panels with `BuildingVariants.IsMarked`. Register a
 [recruitment-area replacement](BUILDING_PANELS.md#recruitment-area-replacements) instead of hiding
 Vanilla's recruitment panels yourself, and explain its effective owner in your settings from its status.
+
+For alternative purchases use [variant orders](UNIT_IDENTITIES.md#variant-orders-and-type-specific-settings)
+before checking resources or capacity. An assignment after purchase cannot change an earlier price.
 
 ## Local input and mod keybinds
 

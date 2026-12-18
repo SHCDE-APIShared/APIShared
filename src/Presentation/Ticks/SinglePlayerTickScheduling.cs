@@ -17,10 +17,15 @@ namespace APIShared.Presentation
         internal volatile SinglePlayerTickSettings Settings;
 
         internal SinglePlayerTickRegistration() { }
-        internal volatile bool ContinuousYield;
+        internal volatile bool ContinuousYield, NormalPacing;
+
+        /// <summary>Also apply the clock, buffer backpressure, save gate and render drain limit to singleplayer
+        /// speeds from 21 through 90. Lower speeds retain the game's multi-step compensation.
+        /// Opt in from any thread. This does not activate accelerated display optimizations.</summary>
+        public void SetNormalSpeedPacing(bool enabled) => NormalPacing = enabled;
 
         /// <summary>Opt in to a 1 ms pause after each configured interval of uninterrupted
-        /// accelerated work, or whenever Unity falls 50 ms behind. Zero interval disables both.
+        /// accelerated work, or once when Unity falls 50 ms behind per frame. Zero interval disables both.
         /// May be changed from any thread. Defaults to the original gap-only policy.</summary>
         public void SetContinuousYield(bool enabled) => ContinuousYield = enabled;
 
@@ -75,7 +80,7 @@ namespace APIShared.Presentation
         private static bool savePausesClaims;
         private static long lastUnityUpdate;
         private static readonly TickCredit Credit = new TickCredit();
-        [ThreadStatic] private static Director acceleratedClaim;
+        [ThreadStatic] private static Director pacedClaim;
         [ThreadStatic] private static bool missingWriteBuffer;
         [ThreadStatic] private static long lastYield;
         [ThreadStatic] private static bool retryDelay;
@@ -125,6 +130,17 @@ namespace APIShared.Presentation
                 ReferenceEquals(director, null) || director.MultiplayerGame || !running(director)) return null;
             double seconds = frameTime(director);
             return seconds >= 1.0 / ushort.MaxValue && seconds < 1.0 / 90.5 ? settings : null;
+        }
+
+        private static SinglePlayerTickSettings PacingSettings(Director director)
+        {
+            var accelerated = ActiveSettings(director);
+            if (accelerated != null || owner?.NormalPacing != true || !installed ||
+                Volatile.Read(ref clockMask) != (1 << ClockPatchCount) - 1 ||
+                ReferenceEquals(director, null) || director.MultiplayerGame || !running(director)) return accelerated;
+            var settings = owner.Settings;
+            double seconds = frameTime(director);
+            return settings?.Enabled == true && seconds >= 1.0 / 90.5 && seconds < 1.0 / 20 ? settings : null;
         }
 
         private static void Install()
@@ -291,12 +307,12 @@ namespace APIShared.Presentation
             lock (Gate)
             {
                 if (!running(director) || director.Paused || ReferenceEquals(saveDirector, director)) return;
-                var settings = ActiveSettings(director);
+                var settings = PacingSettings(director);
                 bool inputMode = IsInputMode(director) && IsInputSessionCurrent;
                 if (!inputMode) CancelInputAdvance(director);
-                else if (SettleInputCredit(director)) return;
                 if (settings?.ClockCredit != true)
                 {
+                    if (inputMode && SettleInputCredit(director)) return;
                     if (ReferenceEquals(clockDirector, director)) Credit.Reset();
                     Interlocked.Increment(ref queue(director));
                     return;
@@ -304,6 +320,9 @@ namespace APIShared.Presentation
                 if (!ReferenceEquals(clockDirector, director)) { clockDirector = director; Credit.Reset(); }
                 int due = Credit.Take(Stopwatch.GetTimestamp(), Stopwatch.Frequency, 1.0 / frameTime(director),
                     settings.BacklogMilliseconds, Volatile.Read(ref queue(director)));
+                // A timer callback can be early or cover several ticks. Repay one advance
+                // only when there is actual credit, keeping the rest of the batch.
+                if (due > 0 && inputMode && SettleInputCredit(director)) --due;
                 if (due > 0) Interlocked.Add(ref queue(director), due);
             }
         }
@@ -311,8 +330,10 @@ namespace APIShared.Presentation
         private static void ForceTick(Director director)
         {
             lock (Gate)
-                if (running(director) && !ReferenceEquals(saveDirector, director))
-                    Interlocked.CompareExchange(ref queue(director), 1, 0);
+                if (running(director) && !ReferenceEquals(saveDirector, director) &&
+                    Interlocked.CompareExchange(ref queue(director), 1, 0) == 0 &&
+                    ReferenceEquals(clockDirector, director) && PacingSettings(director)?.ClockCredit == true)
+                    Credit.Advance();
         }
 
         private static void ResetQueue(Director director)
@@ -353,7 +374,7 @@ namespace APIShared.Presentation
             lock (Gate)
             {
                 if (queue(director) <= 0 || (savePausesClaims && ReferenceEquals(saveDirector, director))) return false;
-                var settings = ActiveSettings(director);
+                var settings = PacingSettings(director);
                 if (!IsInputMode(director) || !IsInputSessionCurrent)
                 {
                     CancelInputAdvance(director);
@@ -372,7 +393,7 @@ namespace APIShared.Presentation
                 if (settings?.WaitForFreeBuffer == true && !HasFreeBuffer()) return false;
                 Volatile.Write(ref inEngine(director), true);
                 Interlocked.Decrement(ref queue(director));
-                acceleratedClaim = settings != null ? director : null;
+                pacedClaim = settings != null ? director : null;
                 missingWriteBuffer = false;
                 return true;
             }
@@ -394,19 +415,19 @@ namespace APIShared.Presentation
         private static void AfterFreeBuffer(bool __0, MemoryBuffers.MemBuffer __result)
         {
             if (!ReferenceEquals(inputClaim, null) && __0) inputBuffer = __result;
-            if (!ReferenceEquals(acceleratedClaim, null) && __0 && __result == null) missingWriteBuffer = true;
+            if (!ReferenceEquals(pacedClaim, null) && __0 && __result == null) missingWriteBuffer = true;
         }
 
         private static Exception AfterRun(Exception __exception)
         {
             FinishInputRun(inputPublished);
-            var claimed = acceleratedClaim;
-            acceleratedClaim = null;
+            var claimed = pacedClaim;
+            pacedClaim = null;
             if (ReferenceEquals(claimed, null) || __exception != null) return __exception;
-            if (missingWriteBuffer && ActiveSettings(claimed)?.WaitForFreeBuffer == true)
+            if (missingWriteBuffer && PacingSettings(claimed)?.WaitForFreeBuffer == true)
             {
                 lock (Gate)
-                    if (!ReferenceEquals(saveDirector, claimed) && ActiveSettings(claimed) != null && !claimed.Paused)
+                    if (!ReferenceEquals(saveDirector, claimed) && PacingSettings(claimed) != null && !claimed.Paused)
                         Interlocked.Increment(ref queue(claimed));
                 retryDelay = true;
             }
@@ -415,7 +436,7 @@ namespace APIShared.Presentation
 
         internal static bool ShouldPauseWorker(long now, long frequency, long lastUpdate, long start, int interval, bool continuous) =>
             continuous ? interval > 0 && ((start != 0 && now - start >= interval * frequency / 1000) ||
-                (lastUpdate > 0 && now - lastUpdate >= frequency / 20)) :
+                (lastUpdate > 0 && start <= lastUpdate && now - lastUpdate >= frequency / 20)) :
                 ShouldYield(now, frequency, lastUpdate, start, interval);
 
         internal static bool ShouldYield(long now, long frequency, long lastUpdate, long previousYield, int interval) =>
@@ -431,7 +452,7 @@ namespace APIShared.Presentation
         private static Exception EndWorker(Director __instance, Exception __exception)
         {
             FinishInputRun(false);
-            acceleratedClaim = null;
+            pacedClaim = null;
             Volatile.Write(ref inEngine(__instance), false);
             return __exception;
         }
@@ -439,8 +460,10 @@ namespace APIShared.Presentation
         private static void BeginSave(Director __instance, out bool __state)
         {
             __state = false;
-            bool accelerated = ActiveSettings(__instance) != null;
-            if (!accelerated && inputRegistration?.Enabled != true && !ReferenceEquals(inputDirector, __instance)) return;
+            // Waiting for a reader while Unity is blocked inside SafeToSave would
+            // deadlock until the vanilla timeout. Quiesce both paced modes here.
+            bool paced = PacingSettings(__instance) != null;
+            if (!paced && inputRegistration?.Enabled != true && !ReferenceEquals(inputDirector, __instance)) return;
             lock (Gate)
             {
                 if (saveDirector != null && !ReferenceEquals(saveDirector, __instance)) return;
@@ -448,7 +471,7 @@ namespace APIShared.Presentation
                 ++saveDepth;
                 __state = true;
                 CancelInputAdvance(__instance);
-                if (accelerated)
+                if (paced)
                 {
                     savePausesClaims = true;
                     Interlocked.Exchange(ref queue(__instance), 0);
@@ -471,7 +494,7 @@ namespace APIShared.Presentation
 
         private static int RenderLimit()
         {
-            var settings = ActiveSettings(Director.instance);
+            var settings = PacingSettings(Director.instance);
             return !renderLimitReady || settings?.DrainAll != true ? 3 :
                 settings.MaximumBuffers > 0 ? settings.MaximumBuffers :
                 MemoryBuffers.instance == null ? 3 : pool(MemoryBuffers.instance).Count;
@@ -554,6 +577,9 @@ namespace APIShared.Presentation
 
         internal void Reset() => rate = 0;
 
+        // A forced rotation tick is already queued. Charge it to the next deadline.
+        internal void Advance() => ++accounted;
+
         internal int Take(long now, long frequency, double ticksPerSecond, int backlogMilliseconds, int pending)
         {
             if (rate != ticksPerSecond)
@@ -563,7 +589,8 @@ namespace APIShared.Presentation
                 accounted = 0;
             }
             long due = (long)((now - anchor) * rate / frequency) + 1;
-            long newlyDue = Math.Max(0, due - accounted);
+            if (due <= accounted) return 0;
+            long newlyDue = due - accounted;
             accounted = due;
             int room = Math.Max(0, Math.Max(4, (int)(rate * backlogMilliseconds / 1000.0)) - pending);
             return (int)Math.Min(newlyDue, room);
