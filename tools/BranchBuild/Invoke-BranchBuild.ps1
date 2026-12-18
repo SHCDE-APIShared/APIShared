@@ -36,6 +36,12 @@ try {
     $selection | Add-Member NoteProperty Run $run
     $null = Invoke-SelectedBranchBuild -Repository $Repository -Driver $Driver -Branch $branch -DriverArguments $DriverArguments -ControllerRoot $Repository -Api:$Api -SourceSelection $selection
     if ($run.State.KeepSource) { Set-ApiBranchRunPhase $run 'retained' '/keepsource requested' }
+    elseif ($Api -and $Driver -eq 'build.bat' -and
+        $DriverArguments -inotcontains '/noinstall' -and $env:SHCDE_PREPARE_ONLY -ne '1') {
+        Export-ApiBranchRunEvidence $run -SkipInstalledArtifacts
+        Remove-ApiBranchRun $run
+        Write-BranchMessage "Build copy removed: $($run.Root)"
+    }
     elseif ($Api -and $Driver -eq 'build.bat' -and $testMode -eq 'full' -and
         [IO.File]::Exists((Join-Path $run.Root 'tools/BuildProof.ps1'))) {
         . (Join-Path $run.Root 'tools/BuildProof.ps1')

@@ -76,15 +76,15 @@ namespace APIShared.DependencyBootstrap
             module.Types[0].Methods.Add(init);
             init.Body.GetILProcessor().Emit(OpCodes.Ret);
         }
-        internal static void Run()
+        internal static void Run(string root)
         {
             var usage=(AttributeUsageAttribute)Attribute.GetCustomAttribute(typeof(EarlyPluginActivationProviderAttribute),typeof(AttributeUsageAttribute));
             Check(usage.ValidOn==AttributeTargets.Assembly && usage.AllowMultiple,"Public declaration target/multiplicity changed");
             var constructor=typeof(EarlyPluginActivationProviderAttribute).GetConstructors().Single();
             Check(constructor.GetParameters().Length==6 && constructor.GetParameters()[5].IsOptional &&
                 (int)constructor.GetParameters()[5].DefaultValue==0,"Public optional order contract changed");
-            string root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"early-provider-fixtures");Directory.CreateDirectory(root);
-            // Loaded .NET Framework DLLs may stay locked until process exit. The existing test driver owns final cleanup.
+            Directory.CreateDirectory(root);
+            // The test driver removes loaded .NET Framework DLLs after process exit.
             string good=Emit(root),future=Emit(root,declaresProvider:false);
             string simple=Path.GetFileNameWithoutExtension(good),futureSimple=Path.GetFileNameWithoutExtension(future);
             var catalog=Catalog(good,future,new[]{new EarlyProviderDependency("future",new Version(1,0))});
