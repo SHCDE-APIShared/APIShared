@@ -438,6 +438,7 @@ ExtendedData.LoadingParticipants=Coop mission is loading for: {Players}.
 ExtendedData.WaitingForPartner=Waiting for the second player.
 ExtendedData.ErrorMissionMapMissing=The map required by this Coop mission is not installed: {Map}. Install or subscribe to it, then select the mission again.
 ExtendedData.ErrorMissionLordMissing=A Lord or castle required by this Coop mission is not installed: {Lord}. Install or subscribe to it, then select the mission again.
+ExtendedData.CustomizeRetry=Could not send the setup to your partner. Wait for the lobby to finish loading, then select Customize again.
 ExtendedData.ErrorMissionRetry=The Coop mission could not be prepared because Lord data changed meanwhile. Select the mission again.
 ExtendedData.EmbedLordMedia=Embed Custom Lord media
 ExtendedData.EmbedLordMediaHelp=The complete lordmeta.json is always saved. Enable to embed images, audio and videos as well. Identical media is stored once per Trail. Without embedding, custom media needs a matching installed Lord package. Default: disabled.

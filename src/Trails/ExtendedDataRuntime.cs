@@ -767,14 +767,16 @@ namespace ExtendedData
                     {
                         if (!missionSettingsCoordinator.TryPrepareRestartSettings(
                             reason => BlockLaunch(command, reason))) return;
-                        coopLaunchPending = true;
-                        missionSettingsCoordinator.PrepareCoopMissionLaunch();
-                        if (!self.singlePlayerCoop && self.currentLobby != null && self.currentLobby.isHost)
+                        if (!self.singlePlayerCoop && self.currentLobby?.isHost == true &&
+                            !missionSettingsCoordinator.BroadcastCoopLaunch(
+                                selected.Loaded.TrailNumber - 1, selected.Loaded.MissionNumber))
                         {
-                            missionSettingsCoordinator.BroadcastCoopLaunch(
-                                selected.Loaded.TrailNumber - 1,
-                                selected.Loaded.MissionNumber);
+                            missionSettingsCoordinator.RecoverCoopDraft();
+                            BlockLaunch(command, APIShared.Localization.UiText.Get("ExtendedData.ErrorCoopPreparationFailed"));
+                            return;
                         }
+                        missionSettingsCoordinator.PrepareCoopMissionLaunch();
+                        coopLaunchPending = true;
                     }
                 }
                 catch (Exception exception)

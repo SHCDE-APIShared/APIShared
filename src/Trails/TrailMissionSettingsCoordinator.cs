@@ -108,6 +108,8 @@ namespace ExtendedData
                 object lobby = self?.currentLobby;
                 if (ReferenceEquals(coopPacketLobby, lobby)) return;
                 coopPacketLobby = lobby;
+                // A new partner must receive a fresh snapshot even for the same package.
+                coopSettingsDraft.Reset();
                 System.Threading.Volatile.Write(ref coopPacketEpoch, new object());
             }
             private readonly MissionPresetLifecycleState missionPresetLifecycle = new MissionPresetLifecycleState();
@@ -598,7 +600,7 @@ namespace ExtendedData
             internal void ResetCustomizeForNewCoopSelection()
             {
                 launchedThroughCustomize = false;
-                coopSettingsDraft.Reset();
+                coopSettingsDraft.SelectionChanged();
                 customizeDraftSnapshots = null;
             }
 
@@ -614,7 +616,7 @@ namespace ExtendedData
                             Enter(document, editable, source);
                             RequireAvailableProviders();
                         },
-                        FreezeWorkingDraft, ReopenWorkingDraft);
+                        FreezeWorkingDraft, ReopenWorkingDraft, TryEditSelectedCoopMission);
                 }
                 catch (MissingMissionSettingsProviderException)
                 {
@@ -630,6 +632,16 @@ namespace ExtendedData
 
             internal bool HasCustomizeDraft => trailContext && launchedThroughCustomize;
             internal bool IsCustomizeDraftEditable => HasCustomizeDraft && workingContextEditable;
+
+            private bool TryEditSelectedCoopMission()
+            {
+                if (!trailContext || workingContextEditable || activeContextLabel != "Trail" ||
+                    activeCreatorDocument == null || HasMissingProviders ||
+                    !settingsSession.TryOpenCoopDraft(FindCompatibleViewModels())) return false;
+                workingContextEditable = true;
+                applyEditorModes?.Invoke(activeCreatorDocument, false);
+                return true;
+            }
 
             internal void RecoverCoopDraft()
             {
@@ -744,6 +756,9 @@ namespace ExtendedData
                     rollback[id] = endpoint.System_CreateCurrentMissionPresetSnapshot();
                     prepared[id] = personal ? CopyPersonalSnapshot(endpoint) : MaterializeSource(id, endpoint, source,
                         string.Equals(sourceId, ModSettingsWorkingSourceRegistry.TrailId, StringComparison.Ordinal));
+                    // A personal reset must obey the same locks as a preset import. Prepare
+                    // every participant before mutating any, preserving atomic rollback.
+                    if (personal) TrailIntegration.Settings?.ProtectPreset(id, prepared[id]);
                 }
                 ModSettingsDefinition oldModes = personal ? null : CaptureDocument();
                 var attempted = new HashSet<string>(StringComparer.Ordinal);
@@ -3532,9 +3547,14 @@ namespace ExtendedData
                     // Start the editor with the actual partner's defaults, not Vanilla's redundant Rat placeholder.
                     if (self.singlePlayerCoop)
                         APIShared.Internal.CoopAiStartPlanFactory.PrepareDirectPartner(self.currentLobby, self.AIVs, FRONT_Multiplayer.coopGame);
+                    if (notifyClients && !BroadcastCoopTransition(trailId, mission, launch: false))
+                    {
+                        ExtendedDataLaunchOriginApi.Clear();
+                        ShowInformation(APIShared.Localization.UiText.Get("ExtendedData.StartBlockedTitle"),
+                            APIShared.Localization.UiText.Get("ExtendedData.CustomizeRetry"));
+                        return;
+                    }
                     launchedThroughCustomize = true;
-                    if (notifyClients)
-                        BroadcastCoopCustomize(trailId, mission);
                     MethodInfo showSetup = typeof(FRONT_Multiplayer).GetMethod("ShowSetupScreen", BindingFlags.Instance | BindingFlags.NonPublic);
                     if (self.singlePlayerCoop)
                     {
@@ -3588,11 +3608,6 @@ namespace ExtendedData
                 APIShared.Internal.DevDiag.Log(() => $"Opened Coop Trail setup trail={trailId + 1}, mission={mission}, source={source}.");
             }
 
-            private void BroadcastCoopCustomize(int trailId, int missionId)
-            {
-                BroadcastCoopTransition(trailId, missionId, launch: false);
-            }
-
             private void BroadcastBuiltInCustomizeOrigin(FRONT_Multiplayer self)
             {
                 if (!packetDeliveryEnabled) return;
@@ -3626,14 +3641,12 @@ namespace ExtendedData
                         $"missionIndex={packet.MissionId}, submitted={sent.Submitted}.");
             }
 
-            internal void BroadcastCoopLaunch(int trailId, int missionId)
-            {
+            internal bool BroadcastCoopLaunch(int trailId, int missionId) =>
                 BroadcastCoopTransition(trailId, missionId, launch: true);
-            }
 
-            private void BroadcastCoopTransition(int trailId, int missionId, bool launch)
+            private bool BroadcastCoopTransition(int trailId, int missionId, bool launch)
             {
-                if (!packetDeliveryEnabled) return;
+                if (!packetDeliveryEnabled) return false;
                 var packet = new CoopCustomizePacket
                 {
                     ProtocolVersion = CoopCustomizeProtocolVersion,
@@ -3647,6 +3660,7 @@ namespace ExtendedData
                         "Could not broadcast Coop Trail transition: " + sent.Reason);
                 APIShared.Internal.DevDiag.Log(() => $"Broadcast Coop Trail {(launch ? "launch" : "setup")} transition " +
                         $"trail={trailId + 1}, mission={missionId}, submitted={sent.Submitted}.");
+                return sent.Submitted;
             }
 
             private void OnCoopCustomizePacket(NetworkMessage<CoopCustomizePacket> message)

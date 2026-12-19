@@ -12,7 +12,7 @@ namespace ExtendedData
         internal bool IsFrozen => frozen;
 
         internal void Prepare(string source, bool customize, bool editable, bool starting,
-            Action applySource, Action freeze, Action reopen)
+            Action applySource, Action freeze, Action reopen, Func<bool> editCurrent = null)
         {
             if (!hasSource || !string.Equals(identity, source, StringComparison.Ordinal))
             {
@@ -24,7 +24,7 @@ namespace ExtendedData
             }
             else if (customize && editable && !hasDraft)
             {
-                applySource();
+                if (editCurrent == null || !editCurrent()) applySource();
                 hasDraft = true;
             }
             if (hasDraft && starting && !frozen)
@@ -44,6 +44,14 @@ namespace ExtendedData
             if (!hasDraft || !frozen) return;
             reopen();
             frozen = false;
+        }
+
+        // Joining, selecting and opening Customize can all repeat the same selection.
+        // Reuse only a read-only source. Prepare compares package, fingerprint and mission.
+        // An edited draft always belongs to the previous customization session.
+        internal void SelectionChanged()
+        {
+            if (hasDraft) Reset();
         }
 
         internal void Reset() { identity = null; hasSource = hasDraft = frozen = false; }
