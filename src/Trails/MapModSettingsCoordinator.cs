@@ -104,6 +104,8 @@ namespace ExtendedData
         }
 
         private ModSettingsDefinition originalMapSettings;
+        private byte[] originalPayload;
+        private bool preserveEntry;
         private MissingModSaveChoice.Choice[] retained = Array.Empty<MissingModSaveChoice.Choice>();
         private string readError;
 
@@ -161,11 +163,13 @@ namespace ExtendedData
                     if (activation.EditorFiles && context.RequesterType == Enums.RequesterTypes.SaveEditorMap)
                     {
                         originalMapSettings = null;
+                        originalPayload = null;
                         readError = null;
                         bool existing = true;
                         try
                         {
                             var bytes = GameMapArchiveManagerAPI.Instance.TryReadBinaryFile(ArchiveEntryName, ignoreCase: true);
+                            originalPayload = bytes;
                             existing = bytes != null;
                             if (existing)
                             {
@@ -215,6 +219,7 @@ namespace ExtendedData
                     if (context.RequesterType == Enums.RequesterTypes.SaveEditorMap)
                     {
                         originalMapSettings = null;
+                        originalPayload = null;
                         retained = Array.Empty<MissingModSaveChoice.Choice>();
                         editorSaveOptions.CloseMap();
                     }
@@ -323,6 +328,7 @@ namespace ExtendedData
             string fullPath = IOPath.GetFullPath(path);
             if (!fullPath.StartsWith(mapsRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The confirmed Map target is outside the user Maps directory.");
+            preserveEntry = editorSaveOptions.PreserveMapSettings;
             pendingMapSaveDecision = true;
             pendingMapSaveIncludesSettings = includeSettings;
             pendingMapSaveHadEntry = hadEntry;
@@ -416,16 +422,28 @@ namespace ExtendedData
 
                 if (pendingMapSaveIncludesSettings)
                 {
-                    ModSettingsDefinition document = settingsCoordinator.CaptureCurrentDocument();
-                    MissingModSaveChoice.Merge(document, originalMapSettings, retained);
-                    string json = ModSettingsJson.Serialize(document);
-                    byte[] payload = StrictUtf8.GetBytes(json);
+                    byte[] payload;
+                    if (preserveEntry)
+                    {
+                        payload = originalPayload ?? throw new InvalidDataException("Missing original map settings.");
+                        if (retained.Any(choice => !choice.Keep))
+                        {
+                            var copy = ModSettingsJson.ParseObject(StrictUtf8.GetString(payload).TrimStart('\uFEFF'));
+                            foreach (var choice in retained)
+                                if (!choice.Keep) copy.Mods.Remove(choice.Name);
+                            payload = StrictUtf8.GetBytes(ModSettingsJson.Serialize(copy));
+                        }
+                    }
+                    else
+                    {
+                        var document = settingsCoordinator.CaptureCurrentDocument();
+                        MissingModSaveChoice.Merge(document, originalMapSettings, retained);
+                        payload = StrictUtf8.GetBytes(ModSettingsJson.Serialize(document));
+                    }
                     if (payload.Length > MaxPayloadBytes)
                         throw new InvalidDataException("Captured Map mod settings exceed the supported payload size.");
                     pendingMapSavePayload = payload;
                     pendingMapSavePath = NormalizePath(path);
-                    APIShared.Internal.DebugLogHelper.LogInfo(log, "Captured Map mod settings before save; mentioned=[" +
-                            string.Join(", ", document.Mods.Keys) + "].");
                 }
                 else
                 {

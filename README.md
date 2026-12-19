@@ -47,18 +47,22 @@ Saved mission restrictions and fixed creator rules remain in force. See
 
 License: MIT.
 
-## Maps and Trails in 0.99.0
+## Maps and Trails in 0.100.0
 
 This version includes the former ExtendedData features. Remove the standalone
 ExtendedData plugin when upgrading. Keep existing Maps, Trails, Lord files and
 personal settings. If the old plugin is still loaded, APIShared leaves the
 Trail services to it to avoid registering the same handlers twice.
 
-In the Trail Maker, open a supported mod's settings. Choose **Fixed** to capture
-the current value at save time, **Host** to use the player's or host's own value,
-or **Default** for the mod default. The top selector changes the whole mod.
-A row or table can then have its own rule. Your last manual selections apply to
-new missions and to maps saved with **Include modsettings** checked.
+In the Trail Maker select **Author** to set a value, **Host/Player** for the
+player’s own setting or the multiplayer host’s value, or **Default** for the
+mission default. The last two show a locked preview. Testing uses the same rules.
+Switch back to Author to restore your last edit until you close the mission.
+Use the top selector for the whole mod and individual selectors for exceptions.
+
+The map editor keeps existing settings by default. Choose **Use current settings**
+to apply your personal values and the rules last chosen manually in the Trail Maker.
+Choose **Save without settings** to remove them or leave a plain map unchanged.
 
 You can continue after a warning about missing optional mods. When saving a map
 or mission, leave each missing mod checked to keep its settings, or uncheck it

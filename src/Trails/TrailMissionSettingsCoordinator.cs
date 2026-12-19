@@ -1084,9 +1084,8 @@ namespace ExtendedData
                 {
                     CaptureTrailMakerWorkingDocument("test launch");
                     ApplyDocument(
-                        trailMakerWorkingDocument ?? ModSettingsDefinition.CreateModDefaults(),
-                        editable: false,
-                        preserveCurrentValues: true);
+                        CloneDocument(trailMakerWorkingDocument ?? ModSettingsDefinition.CreateModDefaults()),
+                        editable: false);
                     missionPresetLifecycle.Prepare(MissionPresetLaunchKind.TrailMakerTest);
                     return true;
                 }
@@ -3765,6 +3764,8 @@ namespace ExtendedData
 
             private void ActivateTrailMakerLobby(HUD_IngameMenu.RestartSkirmishMapInfo restartInfo)
             {
+                if (pendingTrailMakerLoad || !missionPresetLifecycle.AwaitingTrailMakerReturn)
+                    TrailIntegration.Settings.ForgetDraft();
                 string requestedTrailPath = pendingTrailMakerTrailPath;
                 string source;
                 try
@@ -3874,6 +3875,7 @@ namespace ExtendedData
 
             private void ClearTrailMakerAuthoringState()
             {
+                TrailIntegration.Settings.ForgetDraft();
                 embeddedMakerMapHeader = null;
                 trailMakerWorkingDocument = null;
                 trailMakerWorkingSnapshots = null;
@@ -3998,6 +4000,8 @@ namespace ExtendedData
                             CopyPreparedEntries(prepared, document, available);
                             if (editable && !preserveEditorModes) applyEditorModes?.Invoke(document, useFixedDefaults);
                         });
+                    if (editable && preserveCurrentValues && !preserveEditorModes && presetLabel == "Trail")
+                        TrailIntegration.Settings.RefreshDraftValues();
                     foreach (var item in removed)
                         if (item.Value.Count != 0)
                             {

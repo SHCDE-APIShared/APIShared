@@ -42,7 +42,7 @@
 <Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
   <Operation Type="Add" XPath="//n:Grid[n:Button[@Name='ButtonAction'] and n:Button[@Name='ButtonCancel']]">
     <Content>
-      <Grid x:Name="ExtendedDataMapEditorSaveOptionsHost" Width="220" Height="23" Margin="45,360,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding MapOptionVisibility}">
+      <Grid x:Name="ExtendedDataMapEditorSaveOptionsHost" Width="270" Height="55" Margin="23,357,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding MapOptionVisibility}">
         <Grid.Resources>
           <Style x:Key="ModSettingsToolTipStyle" TargetType="{x:Type ToolTip}">
             <Setter Property="Background" Value="#FF1D1710"/>
@@ -66,12 +66,13 @@
             </Setter>
           </Style>
         </Grid.Resources>
-        <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Black" Content="{Binding IncludeText}" IsChecked="{Binding IncludeMapModSettings, Mode=TwoWay}" ToolTipService.ShowDuration="60000">
-          <CheckBox.ToolTip>
+        <TextBlock Text="{Binding MapTitle}" VerticalAlignment="Top" HorizontalAlignment="Center" Foreground="Black" FontSize="16" IsHitTestVisible="False"/>
+        <ComboBox HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="32" ItemsSource="{Binding MapChoices}" SelectedIndex="{Binding MapSelection, Mode=TwoWay}" ToolTipService.ShowDuration="60000">
+          <ComboBox.ToolTip>
             <ToolTip Style="{StaticResource ModSettingsToolTipStyle}" extendedDataApi:SharedToolTipSizing.Enabled="True"
                      Content="{Binding MapHelpText}"/>
-          </CheckBox.ToolTip>
-        </CheckBox>
+          </ComboBox.ToolTip>
+        </ComboBox>
       </Grid>
     </Content>
   </Operation>

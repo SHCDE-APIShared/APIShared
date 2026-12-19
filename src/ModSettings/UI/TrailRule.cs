@@ -22,6 +22,56 @@ namespace APIShared.ModSettings
         /// <summary>Assigns the selector identity at view creation.</summary>
         public static void SetKey(DependencyObject value, string key) => value.SetValue(KeyProperty, key);
 
+        /// <summary>Marks an input container with the same identity as its rule selector.
+        /// Use a separate wrapper when the control has its own enabled or opacity binding.</summary>
+        public static readonly DependencyProperty InputProperty = DependencyProperty.RegisterAttached(
+            "Input", typeof(string), typeof(TrailRule), new PropertyMetadata(string.Empty, AttachInput));
+        /// <summary>Reads the input group identity.</summary>
+        public static string GetInput(DependencyObject value) => (string)value.GetValue(InputProperty);
+        /// <summary>Sets the input identity once when the view is created.</summary>
+        public static void SetInput(DependencyObject value, string key) => value.SetValue(InputProperty, key);
+
+        private static void AttachInput(DependencyObject target, DependencyPropertyChangedEventArgs args)
+        {
+            if (!(target is FrameworkElement element) || !(args.NewValue is string key) ||
+                !string.IsNullOrEmpty(args.OldValue as string)) return;
+            var pair = key.Split('|');
+            if (pair.Length != 2) return;
+            var names = pair[1].Split(',');
+            ExtendedDataSettingsViewModel model = null;
+            bool locked = false;
+            void Update()
+            {
+                bool freeze = model?.Authoring == true && model.Participant(pair[0]) != null &&
+                    names.Any(name => model.GetTrailPropertyMode(pair[0], name) != TrailSettingMode.Fixed);
+                if (locked == freeze) return;
+                locked = freeze;
+                if (freeze)
+                {
+                    element.IsEnabled = false;
+                    element.Opacity = 0.52f;
+                }
+                else
+                {
+                    element.ClearValue(UIElement.IsEnabledProperty);
+                    element.ClearValue(UIElement.OpacityProperty);
+                }
+            }
+            element.Loaded += (_, __) =>
+            {
+                if (model != null || TrailIntegration.Settings == null) return;
+                model = TrailIntegration.Settings;
+                model.RuleChanged += Update;
+                Update();
+            };
+            element.Unloaded += (_, __) =>
+            {
+                if (model != null) model.RuleChanged -= Update;
+                model = null;
+                Update();
+            };
+        }
+
         private static void Attach(DependencyObject target, DependencyPropertyChangedEventArgs args)
         {
             if (!(target is ComboBox box) || !(args.NewValue is string key)) return;
@@ -85,9 +135,9 @@ namespace APIShared.ModSettings
                         if (names.Length == 0) { box.Visibility = Visibility.Collapsed; return; }
                         string prefix = key == "*" ? UiText.Get("Trail.Rule.Prefix") + " " : "";
                         box.ItemsSource = new[] {
-                            new ComboBoxItem { Content = prefix + "Default" },
-                            new ComboBoxItem { Content = prefix + "Host" },
-                            new ComboBoxItem { Content = prefix + "Fixed" },
+                            new ComboBoxItem { Content = prefix + UiText.Get("Trail.Rule.Standard") },
+                            new ComboBoxItem { Content = prefix + UiText.Get("Trail.Rule.Player") },
+                            new ComboBoxItem { Content = prefix + UiText.Get("Trail.Rule.Author") },
                             new ComboBoxItem { Content = prefix + UiText.Get("ExtendedData.Mode.Mixed"), IsEnabled = false }
                         };
                         if (ToolTipService.GetToolTip(box) is ToolTip tip)

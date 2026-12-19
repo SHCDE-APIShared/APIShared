@@ -2815,8 +2815,11 @@ APIShared.ModSettings.ToolTipPresentation | public static float AutomaticMaximum
 APIShared.ModSettings.ToolTipPresentation | public static float FontSize { get; }
 APIShared.ModSettings.ToolTipPresentation | public static float MaximumWidth { get; }
 APIShared.ModSettings.TrailRule | public static class APIShared.ModSettings.TrailRule
+APIShared.ModSettings.TrailRule | public static readonly Noesis.DependencyProperty InputProperty
 APIShared.ModSettings.TrailRule | public static readonly Noesis.DependencyProperty KeyProperty
+APIShared.ModSettings.TrailRule | public static string GetInput(Noesis.DependencyObject value)
 APIShared.ModSettings.TrailRule | public static string GetKey(Noesis.DependencyObject value)
+APIShared.ModSettings.TrailRule | public static void SetInput(Noesis.DependencyObject value, string key)
 APIShared.ModSettings.TrailRule | public static void SetKey(Noesis.DependencyObject value, string key)
 APIShared.Modifiers.ValueModifierBounds | public struct APIShared.Modifiers.ValueModifierBounds
 APIShared.Modifiers.ValueModifierBounds | public bool WasClamped { get; }

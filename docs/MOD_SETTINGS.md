@@ -775,12 +775,16 @@ clr-namespace:APIShared.ModSettings;assembly=APIShared. Supply a styled ToolTip.
 Use ExampleMod|* for the whole panel or comma-separated host property names
 for a table. Exclude only the rule selector from settings search. APIShared fills
 the list and tooltip during view loading and shows it only while authoring.
-The selector never writes to the original input. Local and mission-independent
+Since 0.100.0, mark the corresponding input container with
+`apiui:TrailRule.Input="ExampleMod|EnableMod"`. Use a separate Grid if it already
+binds IsEnabled or Opacity. Leave the selector outside the locked container.
+Author keeps the existing Fixed format. A grouped input is locked until all its
+properties use Author. Host/Player and Default show the effective test values. Local and mission-independent
 options have no author rule. Use [Browsable(false)] for legacy read-only
 inputs and implement ITrailRuleMigration for conversions that also affect
 the choice between Fixed, Host and Default.
 
-New missions and editor maps use the last manually chosen rule per property.
+New missions and maps saved with Use current settings use the last manually chosen rule per property.
 In existing schema 3 documents an omitted property means Default. A missing
 plugin can be skipped during play and retained or removed when saving. An
 installed but incompatible provider still requires resolution. Public mission
