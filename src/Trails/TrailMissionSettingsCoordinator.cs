@@ -278,7 +278,11 @@ namespace ExtendedData
                     if (report?.IsCompatible == true && report.HostProperties.Count == 0) continue;
                     result.Add(new TrailModCompatibilityInfo(modId, GetModDisplayName(group.First()),
                         report?.IsCompatible == true ? report.HostProperties.ToArray() : Array.Empty<PropertyInfo>(),
-                        reason, report?.IsCompatible == true ? (object)report.Endpoint : group.First()?.ViewModel));
+                        reason, report?.IsCompatible == true ? (object)report.Endpoint : group.First()?.ViewModel)
+                    {
+                        ParticipationStatus = group.Skip(1).Any() ? "DuplicateRegistration" :
+                            report == null ? "MissingRegistration" : report.Status.ToString()
+                    });
                 }
                 TrailModCompatibilityInfo[] catalog = result
                     .OrderBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)

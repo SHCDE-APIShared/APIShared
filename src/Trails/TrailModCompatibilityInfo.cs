@@ -16,6 +16,7 @@ namespace ExtendedData
             IncompatibilityReason = incompatibilityReason;
         }
 
+        internal string ParticipationStatus { get; set; }
         public object Endpoint { get; }
         public string ModId { get; }
         public string DisplayName { get; }

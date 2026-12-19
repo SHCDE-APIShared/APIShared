@@ -394,19 +394,21 @@ namespace ExtendedData
                 .Where(item => item.IsCompatible)
                 .Select(item => item.DisplayName)
                 .OrderBy(item => item, StringComparer.Ordinal));
+            string excluded = string.Join(", ", catalog.Where(item => !item.IsCompatible && item.ParticipationStatus == "Excluded")
+                .Select(item => item.DisplayName).OrderBy(item => item, StringComparer.Ordinal));
             string incompatible = string.Join(", ", catalog
-                .Where(item => !item.IsCompatible)
-                .Select(item => item.DisplayName)
+                .Where(item => !item.IsCompatible && item.ParticipationStatus != "Excluded")
+                .Select(item => item.DisplayName + " (" + item.ParticipationStatus + ")")
                 .OrderBy(item => item, StringComparer.Ordinal));
-            string signature = compatible + "\n" + incompatible;
+            string signature = compatible + "\n" + excluded + "\n" + incompatible;
             if (string.Equals(lastCompatibilityLogSignature, signature, StringComparison.Ordinal))
                 return;
             lastCompatibilityLogSignature = signature;
             // Support-relevant: which mods' settings Maps and Trails can carry. Logged only on change.
             LogInfo(
                     "Map/Trail mod-settings compatibility refreshed: compatible=" +
-                    catalog.Count(item => item.IsCompatible) + " [" + compatible + "], incompatible=" +
-                    catalog.Count(item => !item.IsCompatible) + " [" + incompatible + "].");
+                    catalog.Count(item => item.IsCompatible) + " [" + compatible + "], excluded=[" + excluded + "], incompatible=" +
+                    catalog.Count(item => !item.IsCompatible && item.ParticipationStatus != "Excluded") + " [" + incompatible + "].");
         }
 
         public void Dispose()
