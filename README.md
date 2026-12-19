@@ -47,6 +47,10 @@ Saved mission restrictions and fixed creator rules remain in force. See
 
 License: MIT.
 
+## Saving active orders in 0.100.1
+
+Required save records share a snapshot. Registration checks now scale better with many active mods. See the [save contract](docs/SAVE_DATA.md#capturing-active-simulation-work) for handling orders, progress and reservations.
+
 ## Maps and Trails in 0.100.0
 
 This version includes the former ExtendedData features. Remove the standalone

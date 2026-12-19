@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.100.0",
+  "Version": "0.100.1",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.100.1",
+      "Changes": [
+        "Reduce time spent checking required save data when many mods are active. Changes to required participants still invalidate the snapshot."
+      ]
+    },
     {
       "Version": "0.100.0",
       "Changes": [

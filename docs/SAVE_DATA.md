@@ -802,3 +802,27 @@ across peers. Prepare detached bytes in `Prepared`, apply only matching candidat
 and avoid applying them again or clearing them in later `Loaded`/mission-start callbacks.
 These events do not synchronize or authorize gameplay. A missing old record may explicitly
 restore empty metadata while leaving existing native state unchanged.
+
+## Capturing active simulation work
+
+Register required simulation state with both `SimulationRelevant` and
+`RequireAtomicWrite` once the route is available, before enabling the feature.
+Use the archive scope that owns the state. Keep the existing registration for
+the lifetime of the process. The registry checks the immutable registration
+list by identity and rechecks in-scope obligations when a callback adds a slot.
+
+The engine monitor covers a shared snapshot. Capture must be read-only and
+bounded even when paused, immediately after load or between two orders.
+Serialize the outstanding effect, original payment, stable object identities
+and elapsed simulation time. A replacement order takes ownership of all
+source-specific fields. For example, a construction request clears the siege
+unit identity even if the previous ammunition request has already completed.
+Use the same invariants for checkpoints and multiplayer repair.
+
+Stage by mission attempt and rebind process-local reservations once. Verify
+native ownership before acting on a restored link. Preserve elapsed time
+through an immediate second save. A successful empty capture explicitly
+clears completed work. Never substitute empty or previously loaded data for
+a failed required capture. Keep existing readers and migrate versioned changes
+explicitly. Test empty, active, cancelled, completed and replacement orders
+against uninterrupted execution, including the first subsequent action.
