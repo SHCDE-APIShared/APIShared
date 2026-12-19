@@ -153,6 +153,17 @@ They run after the original, without thread dispatch or replay. Keep callbacks s
 deterministic, and restrict changes to consumer-owned data. Refreshes started inside an
 observer run normally without another notification. Callers cannot veto a refresh.
 
+### Adjusting refreshed path edges
+
+The helper recomputes the path-edge (direction) byte of the refreshed tile and its eight neighbours.
+A feature that adds tile flags with a native edge rule it must narrow registers
+`TileRefreshBroker.TryRegisterEdgeAdjustment` with the same identity and activation rules. Enabled
+adjustments run directly after the original and before every observer, so observers see the final
+bytes. An adjustment may change only those nine path-edge bytes, deterministically from synchronized
+state and with equivalent activation on all peers. It must not start another refresh or change other
+simulation data. Vanilla's full path-edge rebuild does not call this helper; a consumer that needs its
+correction there too must cover that rebuild separately.
+
 Existing detour owners must remove their own tile-refresh detour when switching to the broker.
 Registration fails if the shared entry is already occupied or differs from the audited native
 image. Record the refusal and keep the feature dormant unless a legacy path can independently

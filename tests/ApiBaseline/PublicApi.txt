@@ -3581,6 +3581,7 @@ APIShared.Pathfinding.RouteTileRules | public static int ReadChanges(ref long cu
 APIShared.Pathfinding.RouteTileRules | public static long Version { get; }
 APIShared.Pathfinding.TileRefreshBroker | public static class APIShared.Pathfinding.TileRefreshBroker
 APIShared.Pathfinding.TileRefreshBroker | public static bool TryRegister(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.TileRefreshHandler post, out APIShared.Pathfinding.TileRefreshRegistration registration, out string reason)
+APIShared.Pathfinding.TileRefreshBroker | public static bool TryRegisterEdgeAdjustment(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.TileRefreshHandler adjust, out APIShared.Pathfinding.TileRefreshRegistration registration, out string reason)
 APIShared.Pathfinding.TileRefreshBroker | public static long CallbackFailures { get; }
 APIShared.Pathfinding.TileRefreshHandler | public delegate void APIShared.Pathfinding.TileRefreshHandler(int tileY, int tileId)
 APIShared.Pathfinding.TileRefreshRegistration | public sealed class APIShared.Pathfinding.TileRefreshRegistration : System.IDisposable
