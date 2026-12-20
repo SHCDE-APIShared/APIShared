@@ -26,6 +26,7 @@
   </ScrollViewer.Resources>
   <Grid Width="{Binding ViewportWidth, ElementName=SettingsViewport}">
   <StackPanel Margin="12,8,16,12">
+    <TextBlock Text="{Binding TrailCompatibility}" TextWrapping="Wrap" Foreground="#FFFFC375" FontSize="18"/>
     <TextBlock Text="{Binding WorkshopTitle}" FontSize="24" FontWeight="Bold" Foreground="#FFF2D48A" Margin="0,0,0,12"/>
     <TextBlock Text="{Binding PackageLabel}" Foreground="White" Margin="0,0,0,4"/>
     <DockPanel LastChildFill="True" Margin="0,0,0,10">

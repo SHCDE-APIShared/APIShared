@@ -3,13 +3,45 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.98.0",
+  "Version": "0.100.3",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.100.3",
+      "Changes": [
+        "Mods can now correct the path edges of refreshed tiles (TileRefreshBroker.TryRegisterEdgeAdjustment) and extend the AI's siege-task lists (AiGlobalTaskEvents.TryRegisterAdjustment) before other mods observe them."
+      ]
+    },
+    {
+      "Version": "0.100.2",
+      "Changes": [
+        "Keep locked Trail Maker values on personal reset. Avoid resending unchanged Coop settings and stop setup or launch when the transition cannot be sent."
+      ]
+    },
+    {
+      "Version": "0.100.1",
+      "Changes": [
+        "Reduce time spent checking required save data when many mods are active. Changes to required participants still invalidate the snapshot."
+      ]
+    },
+    {
+      "Version": "0.100.0",
+      "Changes": [
+        "Keep existing map settings by default, replace them with current settings or save without them.",
+        "Trail Maker shows Author, Host/Player and Default values. Only Author values are editable. Test missions use the same rules as regular play."
+      ]
+    },
+    {
+      "Version": "0.99.0",
+      "Changes": [
+        "Integrate ExtendedData support for Maps, Custom Trails, Coop packages, Lord data and Workshop uploads. Remove the standalone ExtendedData plugin when upgrading.",
+        "Choose Fixed, Host or Default on supported mod panels in the Trail Maker. Missing optional mods can be skipped during play and retained or removed when saving."
+      ]
+    },
     {
       "Version": "0.98.0",
       "Changes": [

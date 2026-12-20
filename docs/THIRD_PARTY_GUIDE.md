@@ -790,8 +790,7 @@ the underlying parser limits JSON nesting to 64 levels. There is no generic byte
 source-specific limits and authoritative host selection remain the caller's responsibility.
 The parser does not read files or apply gameplay settings.
 
-ExtendedData exposes its result types from ExtendedData.Core.dll through adapters
-to this implementation. Its Lord sidecar/snapshot limits and host-data rules apply.
+Use the public APIShared.Content models. The standalone ExtendedData assemblies are retired in 0.99.0.
 
 For bounded sidecars, `ModDataDocumentJson` centralizes document/namespace limits
 and strict caller-owned stream decoding. Runtime `ModDataAccess` reads current map
@@ -817,12 +816,8 @@ preserves dictionary and retained entry identities and the order of retained pla
 The codec does not register a provider, select files or apply settings. Calls are
 synchronous; callers own their documents and must coordinate concurrent access.
 
-ExtendedData's `ModSettingsDefinition`, `ModSettingsEntry` and `ModSettingsJson`
-are provided by ExtendedData.Core.dll as adapters, including observable mutations
-and entry aliases. Its filesystem `Read`/`WriteAtomic`, `.modtrail.json` selection,
-mission packages and Lord/host authority remain in ExtendedData. Shared application
-and cleanup live in APIShared; see the mission application section below.
-Offline consumers can use Content directly without loading either runtime assembly:
+APIShared owns file selection, authoring, package checks and host authority. Use the public Content types for detached mission documents.
+Offline consumers can use Content directly without loading the runtime assembly:
 
 ```csharp
 using APIShared.ModSettings;
@@ -3473,3 +3468,9 @@ Participants are ordered by priority, owner GUID and registration ID. Completion
 unwinds in reverse order. Callbacks run synchronously on the publisher thread.
 Declare the APIShared dependency that supplies this API. A registration failure
 reports unavailable support; features depending on the scope can stay dormant.
+
+### Trail Maker settings
+
+Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
+mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
+for grouping and the optional ITrailRuleMigration converter.

@@ -10,6 +10,7 @@ namespace APIShared
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
     [BepInDependency("scde.sc2-fog-of-war", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
+    [ModSettings.ExcludeFromSavegameModSettings]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class APISharedPlugin : BaseUnityPlugin
     {
@@ -19,7 +20,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.98.0";
+        public const string PluginVersion = "0.100.3";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -69,6 +70,8 @@ namespace APIShared
             // The Script Extender event roots this plugin's native initialization after BepInEx
             // destroys its short-lived manager object. Native process state is never torn down here.
             CrusaderLibrary.Instance.LibraryLoaded += OnLibraryLoaded;
+            if (ExtendedData.TrailIntegration.Available)
+                ExtendedData.ExtendedDataLaunchOriginApi.RegisterModeProvider();
         }
 
         // Each step is an independent error boundary (ApiSharedRuntime.RunNativeInitialization): a
@@ -261,6 +264,7 @@ namespace APIShared
                 }),
                 new NativeInitializationStep("effective unit-move observations", () => Units.UnitMoveRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("shared unit relocation metadata", () => Units.UnitRelocationRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("Map and Trail services", () => ExtendedData.TrailIntegration.Start(RuntimeLogger)),
                 // One summary of registrations and refusals after this frame's startup handlers.
                 new NativeInitializationStep("native site report", () =>
                     NativeSites.NativeSiteRegistry.ScheduleStartupReport(RuntimeLogger)));

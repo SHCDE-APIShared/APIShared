@@ -112,6 +112,10 @@ public sealed class WorkshopDiagnosticsTests
         Assert.AreEqual(WorkshopDiagnosticLevel.Error, logs[4].Level);
         Assert.AreEqual(WorkshopDiagnosticLevel.Info, logs[5].Level);
         Assert.AreEqual(WorkshopDiagnosticLevel.Info, logs[6].Level);
+        WorkshopDiagnostics.Outcome(Write, "externally-managed", true, 0);
+        WorkshopDiagnostics.Outcome(Write, "externally-managed", true, 1);
+        Assert.AreEqual(WorkshopDiagnosticLevel.Info, logs[7].Level);
+        Assert.AreEqual(WorkshopDiagnosticLevel.Error, logs[8].Level);
         StringAssert.Contains(logs[4].Text, "technicalErrors=1");
     }
 }

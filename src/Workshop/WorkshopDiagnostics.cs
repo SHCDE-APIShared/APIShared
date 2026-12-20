@@ -111,7 +111,7 @@ namespace APIShared.Workshop
         }
         internal static string NoChangesResult(bool blocked, int failures) => failures > 0 ? "failed" : blocked ? "blocked" : "current";
         internal static void Outcome(Action<WorkshopDiagnosticLevel, string> write, string result, bool blocked, int failures) =>
-            write(failures > 0 ? WorkshopDiagnosticLevel.Error : blocked ? WorkshopDiagnosticLevel.Warning : WorkshopDiagnosticLevel.Info,
+            write(failures > 0 ? WorkshopDiagnosticLevel.Error : blocked && result != "externally-managed" ? WorkshopDiagnosticLevel.Warning : WorkshopDiagnosticLevel.Info,
                 "Workshop startup result=" + result + "; blocked=" + blocked + "; technicalErrors=" + failures + ".");
     }
 }

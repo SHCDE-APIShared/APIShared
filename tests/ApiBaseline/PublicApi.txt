@@ -2252,6 +2252,8 @@ APIShared.ModSettings.IModSettingsWorkingSourceProvider | public void ApplyMany(
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public interface APIShared.ModSettings.INetworkModSettingsApplicationBackend
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public bool IsNetworkConfigurationClient { get; }
 APIShared.ModSettings.INetworkModSettingsApplicationBackend | public bool PrepareNetworkConfiguration()
+APIShared.ModSettings.ITrailRuleMigration | public interface APIShared.ModSettings.ITrailRuleMigration
+APIShared.ModSettings.ITrailRuleMigration | public void System_MigrateTrailRules(APIShared.ModSettings.MissionModSettingsEntry entry)
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static class APIShared.ModSettings.LobbyModSettingsPresetRegistration
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static APIShared.ModSettings.LobbyModSettingsPresetRegistration.PreparedExternalSettings PrepareExternalWorkingCopy(BepInEx.Logging.ManualLogSource log, string storageAssemblyLocation, string modName, string targetGuid, System.Version targetVersion, APIShared.ModSettings.PresetLobbyModSettingsViewModel viewModel)
 APIShared.ModSettings.LobbyModSettingsPresetRegistration | public static void AttachExternalView(object view, BepInEx.Logging.ManualLogSource log, string modName)
@@ -2812,6 +2814,13 @@ APIShared.ModSettings.ToolTipPresentation | public static float AutomaticFontSiz
 APIShared.ModSettings.ToolTipPresentation | public static float AutomaticMaximumWidth { get; }
 APIShared.ModSettings.ToolTipPresentation | public static float FontSize { get; }
 APIShared.ModSettings.ToolTipPresentation | public static float MaximumWidth { get; }
+APIShared.ModSettings.TrailRule | public static class APIShared.ModSettings.TrailRule
+APIShared.ModSettings.TrailRule | public static readonly Noesis.DependencyProperty InputProperty
+APIShared.ModSettings.TrailRule | public static readonly Noesis.DependencyProperty KeyProperty
+APIShared.ModSettings.TrailRule | public static string GetInput(Noesis.DependencyObject value)
+APIShared.ModSettings.TrailRule | public static string GetKey(Noesis.DependencyObject value)
+APIShared.ModSettings.TrailRule | public static void SetInput(Noesis.DependencyObject value, string key)
+APIShared.ModSettings.TrailRule | public static void SetKey(Noesis.DependencyObject value, string key)
 APIShared.Modifiers.ValueModifierBounds | public struct APIShared.Modifiers.ValueModifierBounds
 APIShared.Modifiers.ValueModifierBounds | public bool WasClamped { get; }
 APIShared.Modifiers.ValueModifierBounds | public decimal Maximum { get; }
@@ -3572,6 +3581,7 @@ APIShared.Pathfinding.RouteTileRules | public static int ReadChanges(ref long cu
 APIShared.Pathfinding.RouteTileRules | public static long Version { get; }
 APIShared.Pathfinding.TileRefreshBroker | public static class APIShared.Pathfinding.TileRefreshBroker
 APIShared.Pathfinding.TileRefreshBroker | public static bool TryRegister(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.TileRefreshHandler post, out APIShared.Pathfinding.TileRefreshRegistration registration, out string reason)
+APIShared.Pathfinding.TileRefreshBroker | public static bool TryRegisterEdgeAdjustment(string ownerGuid, string registrationId, int order, APIShared.Pathfinding.TileRefreshHandler adjust, out APIShared.Pathfinding.TileRefreshRegistration registration, out string reason)
 APIShared.Pathfinding.TileRefreshBroker | public static long CallbackFailures { get; }
 APIShared.Pathfinding.TileRefreshHandler | public delegate void APIShared.Pathfinding.TileRefreshHandler(int tileY, int tileId)
 APIShared.Pathfinding.TileRefreshRegistration | public sealed class APIShared.Pathfinding.TileRefreshRegistration : System.IDisposable
@@ -4943,6 +4953,7 @@ APIShared.UnitLookupFailure | Unavailable = 4
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static class APIShared.Units.AiMilitary.AiGlobalTaskEvents
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool IsAvailable { get; }
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool TryRegister(string ownerGuid, string id, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> before, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> after, out string reason)
+APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool TryRegisterAdjustment(string ownerGuid, string id, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> adjust, out string reason)
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public sealed class APIShared.Units.AiMilitary.AiGlobalTaskObservation
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public System.IntPtr NativeManager { get; }
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public bool OriginalCompleted { get; }

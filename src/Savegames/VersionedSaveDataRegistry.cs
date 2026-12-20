@@ -139,19 +139,20 @@ namespace APIShared.Savegames
         {
             var original = prepared.RegistrationIdentity as Slot[];
             if (original == null) return false;
+            // Registration is append-only. WithAdded publishes a new sorted array,
+            // and scope and atomic membership are immutable for each slot.
+            if (ReferenceEquals(original, slots)) return true;
+
+            // A callback may register an unrelated handler. Only a new in-scope
+            // obligation changes this transaction. Cache the verified list under sync.
             int remaining = 0;
             foreach (Slot prior in original)
                 if (prior.RequireAtomicWrite && prior.Writes(prepared.Context)) remaining++;
             foreach (Slot current in slots)
-            {
-                if (!current.RequireAtomicWrite || !current.Writes(prepared.Context)) continue;
-                bool found = false;
-                foreach (Slot prior in original)
-                    if (ReferenceEquals(prior, current)) { found = true; break; }
-                if (!found) return false;
-                remaining--;
-            }
-            return remaining == 0;
+                if (current.RequireAtomicWrite && current.Writes(prepared.Context)) remaining--;
+            if (remaining != 0) return false;
+            prepared.RegistrationIdentity = slots;
+            return true;
         }
 
         internal void EndAtomicSave(AtomicSnapshot prepared)

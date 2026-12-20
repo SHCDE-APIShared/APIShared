@@ -142,7 +142,9 @@ authored maps use confirmed deterministic load data. See the
 [roles, order, ownership and persistence contracts](AI_MILITARY.md).
 
 `AiStrategicOrderEvents` and `AiGlobalTaskEvents` share process-owned native
-observations with diagnostic consumers without competing hooks. `MeleeAttackPointEvents`
+observations with diagnostic consumers without competing hooks;
+`AiGlobalTaskEvents.TryRegisterAdjustment` lets mods extend the freshly built
+siege-task lists deterministically before observers see them. `MeleeAttackPointEvents`
 observes the native melee approach result of executed group building orders.
 See [AI military observations](AI_MILITARY.md#observing-melee-building-orders).
 `AiRaidAdmission` lets several mods enable the same audited additional raid
@@ -577,7 +579,7 @@ Member-level documentation is also shipped as `APIShared.xml` beside the DLL.
 | Route tile rules | [Rules and rule sets](../src/Pathfinding/Routes/RouteTileRules.cs) | Passive registry; route engines read effects and the change journal ([section](#route-tile-rules)) | [Hazard tiles](../examples/ThirdPartyMod/RouteTileRulesExample.cs) |
 | Coarse reachability | [PathReachability](../src/Pathfinding/Reachability/PathReachability.cs) | Query through Script Extender path components, no hook ([section](#reachability-and-line-of-sight)) | [Guide](PATHFINDING_RULES.md#asking-whether-a-place-is-reachable) |
 | Path-component refresh | [PathComponentRefresh](../src/Pathfinding/Reachability/PathComponentRefresh.cs) | Synchronous native refresh in an active world under the engine monitor (0.61.0) | [Guide](THIRD_PARTY_GUIDE.md#refreshing-path-components) |
-| Tile-refresh notification | [TileRefreshBroker](../src/Pathfinding/Reachability/TileRefreshBroker.cs) | Ordered Post observations of Vanilla's tile-refresh helper through one process-owned hook | [Guide](PATHFINDING_RULES.md#observing-the-native-tile-refresh) |
+| Tile-refresh notification | [TileRefreshBroker](../src/Pathfinding/Reachability/TileRefreshBroker.cs) | Ordered Post observations of Vanilla's tile-refresh helper through one process-owned hook, plus edge adjustments that run first and may correct the nine refreshed path-edge bytes | [Guide](PATHFINDING_RULES.md#observing-the-native-tile-refresh) |
 | Terrain cell edits | [TerrainCellEditBroker](../src/World/TerrainCellEditBroker.cs) | Ordered before/after-observed-write observations of the cells the native tile-type and clear brushes write, through two process-owned stubs | [Guide](WORLD_MUTATIONS.md#observing-terrain-cell-edits) |
 | Optional ground portals | [GroundPortals](../src/Pathfinding/Reachability/GroundPortals.cs) | Mission-scoped directed ground transitions with opt-in native integration ([guide](PATHFINDING_RULES.md#optional-ground-portals)) |
 | Native path-component results | [PclReachabilityBroker](../src/Pathfinding/Reachability/PclReachabilityBroker.cs) | Original result followed by ordered transforms and final observers, with audited boolean dispatcher and opt-in dispatcher-callee scopes | [Guide](PATHFINDING_RULES.md#transforming-the-native-path-component-result) |
@@ -1562,3 +1564,9 @@ without Pathfinding and can be disabled for troubleshooting; changes require a
 restart and consumers cannot override the choice. See [startup protection
 switches](NATIVE_COMPATIBILITY.md#local-startup-protection-switches) for persistence,
 mission editability, compatibility and installation semantics.
+
+### Trail Maker settings
+
+Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
+mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
+for grouping and the optional ITrailRuleMigration converter.

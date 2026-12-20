@@ -167,7 +167,8 @@ namespace APIShared.Units.AiMilitary.Native
         private static void OnTaskBuild(IntPtr manager, int owner, int target)
         {
             var observers = AiGlobalTaskEvents.Snapshot;
-            long invocation = observers.Length == 0 ? 0 : AiGlobalTaskEvents.NextInvocation();
+            var adjustments = AiGlobalTaskEvents.Adjustments;
+            long invocation = observers.Length == 0 && adjustments.Length == 0 ? 0 : AiGlobalTaskEvents.NextInvocation();
             if (observers.Length != 0) AiGlobalTaskEvents.Publish(observers, true,
                 new AiGlobalTaskObservation(invocation, manager, owner, target, false));
             lastTaskOwner = lastTaskTarget = 0; taskEpoch++;
@@ -176,6 +177,9 @@ namespace APIShared.Units.AiMilitary.Native
             {
                 tasks.Original(manager, owner, target); completed = true;
                 lastTaskOwner = owner; lastTaskTarget = target;
+                // Adjustments complete the published lists before any after observer reads them.
+                if (adjustments.Length != 0) AiGlobalTaskEvents.Adjust(adjustments,
+                    new AiGlobalTaskObservation(invocation, manager, owner, target, true));
             }
             finally
             {

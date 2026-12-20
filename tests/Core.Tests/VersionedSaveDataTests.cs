@@ -238,6 +238,86 @@ public partial class VersionedSaveDataTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AtomicCaptureChecksLateRegistrationAgainstItsActualScope(bool required)
+    {
+        var extender = new FakeExtender();
+        var context = new VersionedSaveContext(true, false, "test.sav");
+        var first = extender.Registration("first", 1, 1, new[] { "state" }, writer =>
+        {
+            var late = extender.Registration("late", 1, 1, new[] { "state" }, _ => true);
+            late.RequireAtomicWrite = required;
+            extender.Register(late);
+            writer.Write("state", new byte[] { 1 });
+            return true;
+        });
+        first.RequireAtomicWrite = true;
+        var mod = extender.Register(first);
+        if (required)
+        {
+            Assert.ThrowsExactly<InvalidDataException>(() => extender.Registry.BeginAtomicSave(context));
+            return;
+        }
+        var frozen = extender.Registry.BeginAtomicSave(context);
+        try
+        {
+            CollectionAssert.AreEqual(frozen.Records["first"], extender.Save(mod));
+            VersionedSaveDataRegistry.RequireAtomicDelivered(frozen);
+        }
+        finally { extender.Registry.EndAtomicSave(frozen); }
+    }
+
+    [TestMethod]
+    [DataRow(1, 20000)]
+    [DataRow(10, 20000)]
+    [DataRow(50, 20000)]
+    [DataRow(100, 20000)]
+    [DataRow(200, 20000)]
+    [DataRow(50, 200000)]
+    [DataRow(50, 2000000)]
+    public void AtomicSaveScalesAcrossParticipants(int count, int totalBytes)
+    {
+        var extender = new FakeExtender();
+        var context = new VersionedSaveContext(true, false, "test.sav");
+        var mods = new List<FakeExtender.Mod>();
+        var payload = new byte[totalBytes / count];
+        int captures = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var registration = extender.Registration("owner." + i, 1, 1, new[] { "state" }, writer =>
+            {
+                captures++;
+                writer.Write("state", payload);
+                return true;
+            });
+            registration.RequireAtomicWrite = true;
+            mods.Add(extender.Register(registration));
+        }
+
+        void SaveAll()
+        {
+            var snapshot = extender.Registry.BeginAtomicSave(context);
+            try
+            {
+                foreach (var mod in mods) extender.Save(mod);
+                VersionedSaveDataRegistry.RequireAtomicDelivered(snapshot);
+            }
+            finally { extender.Registry.EndAtomicSave(snapshot); }
+        }
+
+        SaveAll();
+        const int rounds = 20;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (int round = 0; round < rounds; round++) SaveAll();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        timer.Stop();
+        Assert.AreEqual((rounds + 1) * count, captures);
+        Console.WriteLine($"Participants={count}, payload={totalBytes}, mean={timer.Elapsed.TotalMilliseconds / rounds:F4} ms, allocated={allocated / rounds} bytes");
+    }
+
+    [TestMethod]
     public void RequiredAtomicRecordFreezesOnceAndArchiveMustActuallyRequestIt()
     {
         var extender = new FakeExtender();

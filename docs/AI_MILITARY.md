@@ -168,6 +168,15 @@ exception-isolated observations at shared process-owned boundaries. Their before
 after pair has an invocation ID and completion state; observers cannot cancel,
 rewrite or replay native work. Consumers must not hook the same native entries.
 
+`AiGlobalTaskEvents.TryRegisterAdjustment` is the one exception for the siege-task
+lists: an adjustment runs after the native builder returned normally and before every
+after observer, ordered by owner and ID, on the simulation thread of the AI tick.
+It may extend or correct the freshly built lists of the observed owner and
+target through a native layout it validated itself. Every peer builds the lists in the
+same tick, so an adjustment must depend only on synchronized state, must not call back
+into AI decisions and must leave the lists valid if it fails. After observers then see
+the adjusted lists.
+
 ### Observing melee building orders
 
 Register with `MeleeAttackPointEvents.TryRegister` during `LibraryLoaded` after
