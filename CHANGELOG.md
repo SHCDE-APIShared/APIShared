@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Siege-task list adjustments in 0.100.3
+
+- `AiGlobalTaskEvents.TryRegisterAdjustment` lets a mod extend the AI's freshly built siege-task lists after the native builder and before every observer, on the simulation thread. Observers and the original builder are unchanged. See [AI military observations](docs/AI_MILITARY.md).
+
+### Tile refresh edge adjustments in 0.100.3
+
+- `TileRefreshBroker.TryRegisterEdgeAdjustment` lets a mod correct the direction bytes of a refreshed 3x3 tile area. Adjustments run before every observer, in registration order, under the same engine-monitor contract; observers are unchanged. See [Adjusting refreshed path edges](docs/PATHFINDING_RULES.md#adjusting-refreshed-path-edges).
+
 ### Trail Maker and custom Coop Trails in 0.100.2
 
 - Resetting to personal settings keeps locked mission defaults and host values consistent with the preview and test launch.

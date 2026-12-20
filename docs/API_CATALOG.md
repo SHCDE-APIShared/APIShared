@@ -142,7 +142,9 @@ authored maps use confirmed deterministic load data. See the
 [roles, order, ownership and persistence contracts](AI_MILITARY.md).
 
 `AiStrategicOrderEvents` and `AiGlobalTaskEvents` share process-owned native
-observations with diagnostic consumers without competing hooks. `MeleeAttackPointEvents`
+observations with diagnostic consumers without competing hooks;
+`AiGlobalTaskEvents.TryRegisterAdjustment` lets mods extend the freshly built
+siege-task lists deterministically before observers see them. `MeleeAttackPointEvents`
 observes the native melee approach result of executed group building orders.
 See [AI military observations](AI_MILITARY.md#observing-melee-building-orders).
 `AiRaidAdmission` lets several mods enable the same audited additional raid

@@ -4953,6 +4953,7 @@ APIShared.UnitLookupFailure | Unavailable = 4
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static class APIShared.Units.AiMilitary.AiGlobalTaskEvents
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool IsAvailable { get; }
 APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool TryRegister(string ownerGuid, string id, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> before, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> after, out string reason)
+APIShared.Units.AiMilitary.AiGlobalTaskEvents | public static bool TryRegisterAdjustment(string ownerGuid, string id, System.Action<APIShared.Units.AiMilitary.AiGlobalTaskObservation> adjust, out string reason)
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public sealed class APIShared.Units.AiMilitary.AiGlobalTaskObservation
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public System.IntPtr NativeManager { get; }
 APIShared.Units.AiMilitary.AiGlobalTaskObservation | public bool OriginalCompleted { get; }

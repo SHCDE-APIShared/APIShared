@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.100.2",
+  "Version": "0.100.3",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.100.3",
+      "Changes": [
+        "Mods can now correct the path edges of refreshed tiles (TileRefreshBroker.TryRegisterEdgeAdjustment) and extend the AI's siege-task lists (AiGlobalTaskEvents.TryRegisterAdjustment) before other mods observe them."
+      ]
+    },
     {
       "Version": "0.100.2",
       "Changes": [
