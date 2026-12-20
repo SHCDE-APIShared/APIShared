@@ -17,55 +17,78 @@ namespace ExtendedData.Core
         private const int MakerSectionDirectorySize = 4036;
 
         internal static void SaveMakerMission(string destination, Action<string> writeMission,
-            IReadOnlyList<TrailLordSlot> slots)
+            IReadOnlyList<TrailLordSlot> slots, ModSettingsDefinition settings)
         {
             string target = Path.GetFullPath(destination);
             string stage = Path.Combine(Path.GetDirectoryName(target), "." + Guid.NewGuid().ToString("N") + ".trail");
-            string backup = Path.ChangeExtension(stage, ".backup");
-            bool preserveBackup = false;
+            string lords = TrailLordRequirements.SidecarPath(stage);
+            string rules = MissionLoader.GetTrailModSettingsPath(stage);
             try
             {
+                if (settings != null) File.WriteAllText(rules, ModSettingsJson.Serialize(settings), new UTF8Encoding(false));
                 writeMission(stage);
                 if (!File.Exists(stage))
                     throw new IOException("The game did not write the Trail mission: " + target);
                 ValidateMakerOutput(File.ReadAllBytes(stage));
-                string sidecar = TrailLordRequirements.SidecarPath(stage);
                 TrailLordRequirements.Create(stage, slots).Write(stage);
 
-                bool replacing = File.Exists(target);
-                if (replacing)
-                {
-                    File.Copy(target, backup);
-                    APIShared.Internal.AtomicFileReplacement.Replace(stage, target);
-                }
-                else File.Move(stage, target);
+                // Settings are the last write. A failed replacement or removal must also
+                // restore the mission and its digest-bound Lord requirements.
+                var undo = new Stack<(string Target, string Backup)>();
                 try
                 {
-                    string sidecarTarget = TrailLordRequirements.SidecarPath(target);
-                    if (File.Exists(sidecarTarget)) APIShared.Internal.AtomicFileReplacement.Replace(sidecar, sidecarTarget);
-                    else File.Move(sidecar, sidecarTarget);
+                    Install(stage, target);
+                    Install(lords, TrailLordRequirements.SidecarPath(target));
+                    string destinationRules = MissionLoader.GetTrailModSettingsPath(target);
+                    if (settings != null) APIShared.Internal.AtomicFileReplacement.Replace(rules, destinationRules);
+                    else if (File.Exists(destinationRules)) File.Delete(destinationRules);
                 }
                 catch (Exception publicationError)
                 {
+                    var errors = new List<Exception> { publicationError };
+                    while (undo.Count > 0)
+                    {
+                        var item = undo.Pop();
+                        try
+                        {
+                            if (item.Backup == null) File.Delete(item.Target);
+                            else APIShared.Internal.AtomicFileReplacement.Replace(item.Backup, item.Target);
+                        }
+                        catch (Exception recoveryError) { errors.Add(recoveryError); }
+                    }
+                    if (errors.Count > 1)
+                        throw new IOException("Could not fully restore the previous Trail. See recovery paths in inner errors.",
+                            new AggregateException(errors));
+                    throw;
+                }
+                foreach (var item in undo)
+                    if (item.Backup != null) DeleteSaveTemporary(item.Backup);
+
+                void Install(string source, string path)
+                {
+                    string backup = File.Exists(path) ? Path.ChangeExtension(stage, source == stage ? ".backup" : ".lords-backup") : null;
                     try
                     {
-                        if (replacing) APIShared.Internal.AtomicFileReplacement.Replace(backup, target);
-                        else File.Delete(target);
+                        if (backup == null) File.Move(source, path);
+                        else
+                        {
+                            File.Copy(path, backup);
+                            APIShared.Internal.AtomicFileReplacement.Replace(source, path);
+                        }
                     }
-                    catch (Exception recoveryError)
+                    catch
                     {
-                        preserveBackup = true;
-                        throw new IOException("Could not restore the previous Trail after a save error: " + backup,
-                            new AggregateException(publicationError, recoveryError));
+                        if (backup != null) DeleteSaveTemporary(backup);
+                        throw;
                     }
-                    throw;
+                    undo.Push((path, backup));
                 }
             }
             finally
             {
                 DeleteSaveTemporary(stage);
-                DeleteSaveTemporary(TrailLordRequirements.SidecarPath(stage));
-                if (!preserveBackup) DeleteSaveTemporary(backup);
+                DeleteSaveTemporary(lords);
+                DeleteSaveTemporary(rules);
             }
         }
 
@@ -199,7 +222,16 @@ namespace ExtendedData.Core
             return TrailContainer.ReadRestartData(trail);
         }
 
-        internal static void PublishExportCopies(string staging, string destination)
+        internal const string MediaExportMarker = "lordmedia.enabled";
+
+        internal static IEnumerable<string> ExportFiles(string root)
+        {
+            foreach (string pattern in new[] { "*.trail", "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix,
+                "Trail_Mission_*" + TrailLordRequirements.Suffix, MediaExportMarker })
+                foreach (string file in Directory.GetFiles(root, pattern)) yield return file;
+        }
+
+        internal static void PublishExportCopies(string staging, string destination, Action publishMedia)
         {
             // The caller creates staging inside the destination so both sets use same-volume renames.
             string backup = Path.Combine(staging, "previous");
@@ -208,18 +240,19 @@ namespace ExtendedData.Core
             bool preserveBackup = false;
             try
             {
-                foreach (string target in Directory.GetFiles(destination, "*.trail"))
+                foreach (string target in ExportFiles(destination))
                 {
                     string previous = Path.Combine(backup, Path.GetFileName(target));
                     File.Move(target, previous);
                     rollback.Push((previous, target));
                 }
-                foreach (string source in Directory.GetFiles(staging, "*.trail"))
+                foreach (string source in ExportFiles(staging))
                 {
                     string target = Path.Combine(destination, Path.GetFileName(source));
                     File.Move(source, target);
                     rollback.Push((target, source));
                 }
+                publishMedia();
             }
             catch (Exception publicationError)
             {
@@ -245,7 +278,7 @@ namespace ExtendedData.Core
                     // The caller reports cleanup failures if the staging directory is still occupied.
                     try
                     {
-                        foreach (string previous in Directory.GetFiles(backup, "*.trail"))
+                        foreach (string previous in ExportFiles(backup))
                             File.Delete(previous);
                         Directory.Delete(backup);
                     }

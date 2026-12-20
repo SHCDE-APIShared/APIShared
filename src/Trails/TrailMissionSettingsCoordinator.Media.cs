@@ -10,7 +10,7 @@ namespace ExtendedData
 {
     internal sealed partial class TrailMissionSettingsCoordinator
     {
-        private const string MediaExportMarker = "lordmedia.enabled";
+        private const string MediaExportMarker = Core.TrailAuthoringSetup.MediaExportMarker;
         private CheckBox lordMediaExportCheckbox;
         private static bool IsMakerMediaEnabled() => File.Exists(Path.Combine(ConfigSettings.GetUserTrailMakerPath(), MediaExportMarker));
         private static void SetMakerMediaEnabled(bool enabled) => SetMediaExportMarker(ConfigSettings.GetUserTrailMakerPath(), enabled);

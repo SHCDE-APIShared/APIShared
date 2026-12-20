@@ -1158,6 +1158,7 @@ namespace ExtendedData
                 MissingModSaveChoice.Choice[] choices, bool include)
             {
                 ModSettingsDefinition document = null;
+                string fullTrailPath;
                 try
                 {
                     // Vanilla unloads and rebuilds the editor inside the original save call.
@@ -1166,8 +1167,7 @@ namespace ExtendedData
                     MissingModSaveChoice.Merge(document, original, choices);
                     string[] mentionedMods = document.Mods.Keys.ToArray();
                     APIShared.Internal.DevDiag.Log(() => "Captured Trail mod settings before save; mentioned=[" + string.Join(", ", mentionedMods) + "].");
-                    // A null override suppresses old sidecars during nested export.
-                    capturedDocumentsByTrailPath[IOPath.GetFullPath(trailPath)] = include ? document : null;
+                    fullTrailPath = IOPath.GetFullPath(trailPath);
                 }
                 catch (Exception exception)
                 {
@@ -1184,7 +1184,6 @@ namespace ExtendedData
                         restartInfo, out string lordRequirementsWarning);
                 if (savedLordRequirements == null)
                 {
-                    capturedDocumentsByTrailPath.Remove(IOPath.GetFullPath(trailPath));
                     ShowTrailMakerSaveFailure(lordRequirementsWarning);
                     return;
                 }
@@ -1196,13 +1195,14 @@ namespace ExtendedData
                 {
                     setup.starting_gamespeed = ConfigSettings.Default_GameSpeed;
                     setup.autosave = TrailAuthoringSetup.AutoSaveOff;
-                    TrailAuthoringSetup.SaveMakerMission(trailPath,
+                    // A null override suppresses old sidecars during nested export.
+                    capturedDocumentsByTrailPath[fullTrailPath] = include ? document : null;
+                    TrailAuthoringSetup.SaveMakerMission(fullTrailPath,
                         stage => saveCustomTrailMapOriginal(self, mapPath, mapName, stage, restartInfo),
-                        savedLordRequirements);
+                        savedLordRequirements, include ? document : null);
                 }
                 catch (Exception exception)
                 {
-                    capturedDocumentsByTrailPath.Remove(IOPath.GetFullPath(trailPath));
                     TrailLog.Error(log, "ExtendedData/trail-maker-save",
                         $"Could not save Trail mission [{trailPath}]: {exception}");
                     ShowTrailMakerSaveFailure(exception.Message);
@@ -1210,6 +1210,7 @@ namespace ExtendedData
                 }
                 finally
                 {
+                    capturedDocumentsByTrailPath.Remove(fullTrailPath);
                     setup.starting_gamespeed = speed;
                     setup.autosave = autoSave;
                 }
@@ -1220,20 +1221,16 @@ namespace ExtendedData
                         throw new FileNotFoundException("The game did not create the expected Trail mission.", trailPath);
                     if (include)
                     {
-                        ModSettingsJson.WriteAtomic(sidecar, document);
                         originalMakerSettings = CloneDocument(document);
                         workingSourceContextId = "trail:" + IOPath.GetFullPath(sidecar);
                         trailSource.Set(document, workingSourceContextId);
                     }
                     else
                     {
-                        if (File.Exists(sidecar))
-                            File.Delete(sidecar);
                         originalMakerSettings = null;
                         trailSource.Clear();
                     }
                     SourcesChanged?.Invoke();
-                    capturedDocumentsByTrailPath.Remove(IOPath.GetFullPath(trailPath));
                     DebugLogHelper.LogInfo(
                         log,
                         include
@@ -1627,7 +1624,14 @@ namespace ExtendedData
                         InvokeUploadFailure(mapTitle, terminalFailure);
                         return;
                     }
-                    try { CopyLordPresentationSources(source, destination); }
+                    // Coop staging already copied and verified the nested media.
+                    // Root-level markers can be remnants of a previous normal export.
+                    try
+                    {
+                        if (!File.Exists(IOPath.Combine(destination, "cooptrail.json")) ||
+                            !Directory.Exists(IOPath.Combine(destination, CoopTrailMakerSourceDirectory)))
+                            CopyLordPresentationSources(source, destination);
+                    }
                     catch (Exception error)
                     {
                         TrailLog.Error(log, "trail-lord-upload-media", error.ToString());
@@ -2114,11 +2118,7 @@ namespace ExtendedData
                     }
                     else
                     {
-                        ExportPlayableTrailCopies(self, destination);
-                        ExportSidecars(destination);
-                        WriteLordRequirements(destination, makerRoot, makerRequirements);
-                        TrailLordMediaStore.Publish(makerRequirements.Values.SelectMany(x => x).Select(x => x.Presentation), destination);
-                        SetMediaExportMarker(destination, IsMakerMediaEnabled());
+                        ExportPlayableTrailCopies(self, destination, makerRoot, makerRequirements);
                         RemoveCoopPackage(destination);
                     }
                     CoopPackageExported?.Invoke();
@@ -2134,7 +2134,8 @@ namespace ExtendedData
                 }
             }
 
-            private void ExportPlayableTrailCopies(FRONT_ManageTrail self, string destination)
+            private void ExportPlayableTrailCopies(FRONT_ManageTrail self, string destination, string makerRoot,
+                IReadOnlyDictionary<string, IReadOnlyList<TrailLordSlot>> makerRequirements)
             {
                 string staging = IOPath.Combine(destination, ".trail-export-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(staging);
@@ -2142,13 +2143,17 @@ namespace ExtendedData
                 {
                     exportOriginal(self, staging);
                     TrailAuthoringSetup.NeutralizeExportCopies(staging, ConfigSettings.Default_GameSpeed);
-                    TrailAuthoringSetup.PublishExportCopies(staging, destination);
+                    ExportSidecars(staging);
+                    WriteLordRequirements(staging, makerRoot, makerRequirements);
+                    SetMediaExportMarker(staging, IsMakerMediaEnabled());
+                    TrailAuthoringSetup.PublishExportCopies(staging, destination, () =>
+                        TrailLordMediaStore.Publish(makerRequirements.Values.SelectMany(x => x).Select(x => x.Presentation), destination));
                 }
                 finally
                 {
                     TryFileOperation("remove temporary Trail export files", () =>
                     {
-                        foreach (string trail in Directory.GetFiles(staging, "*.trail"))
+                        foreach (string trail in TrailAuthoringSetup.ExportFiles(staging))
                             File.Delete(trail);
                         Directory.Delete(staging);
                     });

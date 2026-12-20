@@ -46,16 +46,22 @@ namespace ExtendedData.Core
                         string.Join(", ", group.Select(item => item.RootPath)));
                     continue;
                 }
-                // Roots are supplied local-first, as in the full package catalog.
-                try
+                // The fingerprint covers gameplay, not editable sources. Prefer the
+                // local replica only when it actually contains Maker missions.
+                foreach (var candidate in group)
                 {
-                    string source = GetSourceDirectory(first.RootPath);
-                    int count = Directory.EnumerateFiles(source, "*.trail").Count();
-                    if (count > 0) sources.Add(new CoopTrailMakerSource(first, localRoot, count));
-                }
-                catch (Exception exception)
-                {
-                    error?.Invoke("Ignored Coop Trail Maker source [" + first.RootPath + "]: " + exception.Message);
+                    try
+                    {
+                        string source = GetSourceDirectory(candidate.RootPath);
+                        int count = Directory.EnumerateFiles(source, "*.trail").Count();
+                        if (count == 0) continue;
+                        sources.Add(new CoopTrailMakerSource(candidate, localRoot, count));
+                        break;
+                    }
+                    catch (Exception exception)
+                    {
+                        error?.Invoke("Ignored Coop Trail Maker source [" + candidate.RootPath + "]: " + exception.Message);
+                    }
                 }
             }
             return sources.OrderBy(item => item.Manifest.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();

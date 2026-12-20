@@ -139,6 +139,25 @@ namespace APIShared.Internal
             }
         }
 
+        // Failed cleanup can leave recoverable exports next to live content.
+        // Match only the temporary directory names produced by our publishers.
+        internal static bool IsTemporaryExportDirectory(string path)
+        {
+            string name = Path.GetFileName(path);
+            int split = name.Length - 32;
+            if (split <= 0 || !Guid.TryParseExact(name.Substring(split), "N", out _)) return false;
+            switch (name.Substring(0, split))
+            {
+                case ".CoopMissions.old-":
+                case ".TrailMakerSource.old-":
+                case ".trail-export-":
+                case ".lordmedia-stage-":
+                case ".lordmedia-old-":
+                    return true;
+                default: return false;
+            }
+        }
+
         private static void CollectJsonFiles(string root, string directory, List<string> files)
         {
             RejectReparsePoint(directory, "Custom Trail source directory");
@@ -150,6 +169,7 @@ namespace APIShared.Internal
             }
             foreach (string child in Directory.GetDirectories(directory))
             {
+                if (directory == root && IsTemporaryExportDirectory(child)) continue;
                 string fullPath = Path.GetFullPath(child);
                 if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("A Custom Trail source path escapes its root directory.");

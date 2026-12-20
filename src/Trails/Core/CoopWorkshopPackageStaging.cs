@@ -70,11 +70,14 @@ namespace ExtendedData.Core
             bool includeModSettings,
             ref int copiedModSettings)
         {
+            bool atRoot = string.Equals(source, sourceRoot, StringComparison.OrdinalIgnoreCase);
+            bool nestedMaker = atRoot && Directory.Exists(Path.Combine(source, CoopTrailPackagePublication.TrailMakerSourceDirectory));
             foreach (string file in Directory.GetFiles(source))
             {
                 EnsureNotReparsePoint(file, "Coop package file");
-                bool sourceRootFile = string.Equals(source, sourceRoot, StringComparison.OrdinalIgnoreCase);
-                if (sourceRootFile && string.Equals(Path.GetFileName(file), metadataFileName, StringComparison.OrdinalIgnoreCase))
+                if (nestedMaker && string.Equals(Path.GetFileName(file), TrailAuthoringSetup.MediaExportMarker, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (atRoot && string.Equals(Path.GetFileName(file), metadataFileName, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (file.EndsWith(".modjson", StringComparison.OrdinalIgnoreCase))
                     continue;
@@ -90,6 +93,11 @@ namespace ExtendedData.Core
 
             foreach (string directory in Directory.GetDirectories(source))
             {
+                if (atRoot && APIShared.Internal.WorkshopUploadStaging.IsTemporaryExportDirectory(directory)) continue;
+                // Current packages keep shared media under CoopMissions. Root media
+                // belongs to a previous normal export or a legacy root-level Maker.
+                if (nestedMaker && string.Equals(Path.GetFileName(directory), TrailLordMediaStore.DirectoryName, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 EnsureSafeDirectory(directory, "Coop package directory");
                 string childDestination = Path.Combine(destination, Path.GetFileName(directory));
                 Directory.CreateDirectory(childDestination);
