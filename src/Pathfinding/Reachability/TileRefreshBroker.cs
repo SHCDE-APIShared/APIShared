@@ -85,7 +85,10 @@ namespace APIShared.Pathfinding
         private readonly OrderedActivationSet<TileRefreshRegistration> registrations;
         private readonly Action<TileRefreshRegistration, Exception> reportFailure;
         private long failures;
+        // A refresh started by an observer still gets its edge adjustments; one started by an adjustment
+        // (forbidden by contract) gets neither, so a misbehaving adjustment cannot recurse.
         [ThreadStatic] private static bool notifying;
+        [ThreadStatic] private static bool adjusting;
 
         internal TileRefreshRegistry(Action ensureInstalled, Action<bool> setDemand,
             Action<TileRefreshRegistration, Exception> reportFailure)
@@ -123,12 +126,16 @@ namespace APIShared.Pathfinding
         {
             TileRefreshRegistration[] snapshot = registrations.Active;
             original(manager, tileY, tileId);
-            if (snapshot.Length == 0 || notifying) return;
+            if (snapshot.Length == 0 || adjusting) return;
+            bool notify = !notifying;
             notifying = true;
             try
             {
                 // Edge adjustments first, so observers see the final path-edge bytes; same snapshot order otherwise.
                 for (int pass = 0; pass < 2; pass++)
+                {
+                    if (pass == 1 && !notify) break;
+                    adjusting = pass == 0;
                     foreach (TileRefreshRegistration registration in snapshot)
                     {
                         if (registration.AdjustsEdges != (pass == 0)) continue;
@@ -141,8 +148,13 @@ namespace APIShared.Pathfinding
                             catch { /* Diagnostics must not interrupt simulation. */ }
                         }
                     }
+                }
             }
-            finally { notifying = false; }
+            finally
+            {
+                adjusting = false;
+                if (notify) notifying = false;
+            }
         }
     }
 }

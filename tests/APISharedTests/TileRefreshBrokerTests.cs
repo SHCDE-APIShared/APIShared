@@ -91,6 +91,27 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void RefreshStartedByObserverKeepsEdgeAdjustments()
+        {
+            var trace = new List<string>();
+            var registry = new TileRefreshRegistry(() => { }, _ => { }, (_, __) => { });
+            void Original(IntPtr _, int y, int tile) => trace.Add($"original:{tile}");
+            Assert.IsTrue(registry.TryRegister("adj", "edges", 0, (_, tile) => trace.Add($"adjust:{tile}"), true, out var adjust, out _));
+            Assert.IsTrue(registry.TryRegister("obs", "nested", 0, (_, tile) =>
+            {
+                trace.Add($"observer:{tile}");
+                if (tile == 1) registry.Invoke(IntPtr.Zero, 0, 2, Original);
+            }, false, out var observer, out _));
+            adjust.SetEnabled(true);
+            observer.SetEnabled(true);
+            registry.Invoke(IntPtr.Zero, 0, 1, Original);
+            CollectionAssert.AreEqual(new[] { "original:1", "adjust:1", "observer:1", "original:2", "adjust:2" }, trace);
+            trace.Clear();
+            registry.Invoke(IntPtr.Zero, 0, 3, Original);
+            CollectionAssert.AreEqual(new[] { "original:3", "adjust:3", "observer:3" }, trace);
+        }
+
+        [TestMethod]
         public void EdgeAdjustmentsRunBeforeEveryObserverAndShareIsolation()
         {
             var trace = new List<string>();

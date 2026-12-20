@@ -8,7 +8,7 @@
 
 ### Tile refresh edge adjustments in 0.100.3
 
-- `TileRefreshBroker.TryRegisterEdgeAdjustment` lets a mod correct the direction bytes of a refreshed 3x3 tile area. Adjustments run before every observer, in registration order, under the same engine-monitor contract; observers are unchanged. See [Adjusting refreshed path edges](docs/PATHFINDING_RULES.md#adjusting-refreshed-path-edges).
+- `TileRefreshBroker.TryRegisterEdgeAdjustment` lets a mod correct the direction bytes of a refreshed 3x3 tile area. Adjustments run before every observer, ordered among themselves like observers, under the same engine-monitor contract; observers are unchanged. A refresh started inside an observer still receives its edge adjustments. See [Adjusting refreshed path edges](docs/PATHFINDING_RULES.md#adjusting-refreshed-path-edges).
 
 ### Trail Maker and custom Coop Trails in 0.100.2
 

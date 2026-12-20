@@ -151,7 +151,8 @@ from future dispatches. Already captured callbacks on the native caller's thread
 Observers are ordered by integer priority, ordinal owner GUID, then ordinal registration ID.
 They run after the original, without thread dispatch or replay. Keep callbacks short and
 deterministic, and restrict changes to consumer-owned data. Refreshes started inside an
-observer run normally without another notification. Callers cannot veto a refresh.
+observer run normally, including edge adjustments, without another observer notification. Callers cannot
+veto a refresh.
 
 ### Adjusting refreshed path edges
 
