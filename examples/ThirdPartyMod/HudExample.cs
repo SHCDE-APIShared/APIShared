@@ -33,6 +33,11 @@ namespace ThirdPartyMod
             return registration;
         }
 
+        // Register once. On HUD creation call overlay.Attach(context.Hud, freshContent).
+        // Call Show/Hide from the button command and Detach at mission end.
+        internal static HudOverlay RegisterOverlay(string ownerGuid, Action<string> log) =>
+            HudOverlay.Register(ownerGuid, "summary", 300, () => "Summary", state => log(state.ToString()));
+
         internal static void RegisterSideButtons(ModApiClient client, Action<string> log)
         {
             if (!client.TryGetHudExtrasButtons(out var buttons, out var diagnostic)) { log(diagnostic.Reason); return; }

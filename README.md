@@ -47,6 +47,10 @@ Saved mission restrictions and fixed creator rules remain in force. See
 
 License: MIT.
 
+## Bottom-left HUD panels in 0.101.0
+
+Compatible panels stack above the goods or objectives window and leave room for the buttons on the left. If there is no room to open another panel, a local chat message asks you to close one first. If a panel grows too large, it hides temporarily. When you reduce the available screen space, the most recently opened panels give way first. Hidden panels return automatically when they fit.
+
 ## Saving active orders in 0.100.1
 
 Required save records share a snapshot. Registration checks now scale better with many active mods. See the [save contract](docs/SAVE_DATA.md#capturing-active-simulation-work) for handling orders, progress and reservations.

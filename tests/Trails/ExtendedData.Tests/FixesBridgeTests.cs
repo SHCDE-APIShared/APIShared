@@ -37,7 +37,7 @@ internal static class FixesBridgeTests
         bool ambiguous=false;try{FixesLordPreferencesBridge.ResolveLordType("legacy","a");}catch(InvalidDataException){ambiguous=true;}
         if(!ambiguous)throw new Exception("Legacy ambiguous type guessed.");
         var defaults=(InitializedPreferences)TypedPreferenceSnapshotCodec.Restore(typeof(InitializedPreferences),"{\"Nested\":{\"Value\":7}}");
-        if(defaults.Added!=123 || defaults.Nested.Retained!=42 || defaults.Nested.Value!=7 || InitializedPreferences.Shared.Value!=0)throw new Exception("Nested constructor defaults lost.");
+        if(defaults.Added!=123 || defaults.Nested.Retained!=42 || defaults.Nested.Value!=7 || InitializedPreferences.SharedDefaults.Value!=0)throw new Exception("Nested constructor defaults lost.");
         bool tinyLoss=false;try{TypedPreferenceSnapshotCodec.Restore(typeof(FloatPreferences),"{\"Value\":1.234567891e-29}");}catch(InvalidDataException){tinyLoss=true;}
         if(!tinyLoss)throw new Exception("Subdecimal float rounding accepted.");
     }
@@ -245,7 +245,7 @@ internal static class FixesBridgeTests
         // Keep the external dictionary boundary clean for subsequent tests.
         plugin.CustomLordPreferences.Clear(); Fixes.Config.Preferences.Reset();
     }
-    public sealed class InitializedPreferences { public int Added{get;set;}=123; public static readonly NestedPreferences Shared=new NestedPreferences{Retained=42}; public NestedPreferences Nested{get;set;}=Shared; }
+    public sealed class InitializedPreferences { public int Added{get;set;}=123; public static readonly NestedPreferences SharedDefaults=new NestedPreferences{Retained=42}; public NestedPreferences Nested{get;set;}=SharedDefaults; }
     public sealed class NestedPreferences { public int Retained{get;set;}=10; public int Value{get;set;} }
     public sealed class FloatPreferences { public float Value{get;set;} }
     private sealed class FaultingDictionary : System.Collections.IDictionary

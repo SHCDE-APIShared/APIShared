@@ -3868,6 +3868,19 @@ APIShared.Presentation.ChevronPaint | public bool TryReplace(UnityEngine.Sprite 
 APIShared.Presentation.ChevronPaint | public int File { get; }
 APIShared.Presentation.ChevronPaint | public int Image { get; }
 APIShared.Presentation.ChevronPaint | public string ClaimedBy { get; }
+APIShared.Presentation.HudOverlay | public sealed class APIShared.Presentation.HudOverlay
+APIShared.Presentation.HudOverlay | public APIShared.Presentation.HudOverlayState State { get; }
+APIShared.Presentation.HudOverlay | public Noesis.Canvas Attach(Noesis.FrameworkElement sideHost, Noesis.FrameworkElement content)
+APIShared.Presentation.HudOverlay | public bool IsOpen { get; }
+APIShared.Presentation.HudOverlay | public static APIShared.Presentation.HudOverlay Register(string ownerGuid, string overlayId, int order, System.Func<string> displayName, System.Action<APIShared.Presentation.HudOverlayState> onLayout = null)
+APIShared.Presentation.HudOverlay | public void Detach()
+APIShared.Presentation.HudOverlay | public void Hide()
+APIShared.Presentation.HudOverlay | public void SetShowWhileHudHidden(bool enabled)
+APIShared.Presentation.HudOverlay | public void Show(bool empty = false)
+APIShared.Presentation.HudOverlayState | public enum APIShared.Presentation.HudOverlayState : int
+APIShared.Presentation.HudOverlayState | Closed = 0
+APIShared.Presentation.HudOverlayState | Hidden = 1
+APIShared.Presentation.HudOverlayState | Visible = 2
 APIShared.Presentation.ITroopActionButtonRegistration | public interface APIShared.Presentation.ITroopActionButtonRegistration
 APIShared.Presentation.ITroopActionButtonRegistration | public void RequestButtonRefresh()
 APIShared.Presentation.ITroopActionButtonRegistration | public void SetEnabled(bool enabled)

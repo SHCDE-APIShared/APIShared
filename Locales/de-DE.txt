@@ -465,3 +465,7 @@ EditorSave.None=Keine speichern
 Trail.Rule.Author=Autor
 Trail.Rule.Standard=Standard
 Trail.Rule.Player=Host/Spieler
+Overlay.Goods=Warenübersicht
+Overlay.Objectives=Missionsziele
+Overlay.Rejected=Kein Platz für {Name}. Bitte schließe zuerst eine andere Anzeige.
+Overlay.Suspended={Name} wird vorübergehend ausgeblendet, bis wieder Platz ist.

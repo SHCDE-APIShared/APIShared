@@ -651,6 +651,10 @@ Default popups use the shared dark-and-gold template with 14 logical units of te
 
 <a id="vanilla-troop-action-slots-and-overflow"></a>
 
+## Bottom-left overlays
+
+[HudOverlay](../src/Presentation/HudExtras/HudOverlays.cs) coordinates measured panels above goods and objectives. See [side-HUD overlays](THIRD_PARTY_GUIDE.md#side-hud-overlays) for admission, visibility and lifetime.
+
 ## Vanilla troop-action slots and pages
 
 `APIShared.Presentation.TroopActionHud.TryRegisterButton` registers a process-lived

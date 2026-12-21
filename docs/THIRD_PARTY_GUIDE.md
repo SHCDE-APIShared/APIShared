@@ -1681,6 +1681,26 @@ units become readable, including when the selected IDs and types stay the same.
 
 ### Side-HUD overlays
 
+On Unity after startup, call `HudOverlay.Register` once with your GUID, stable ID,
+order and localized name provider. See [HudExample](../examples/ThirdPartyMod/HudExample.cs).
+On each HUD creation attach unparented content using the current side-button host.
+Use the returned Canvas for related menus only. Call `Show()` for admission after
+measurement, or `Show(empty: true)` to arm an empty panel. Keep rendering data
+changes while hidden so size changes can restore the panel. Collapsed or empty
+content needs no slot. Use `Hide()` to cancel and `Detach()` at mission end.
+Register a layout callback to invalidate hover geometry after moves and close
+transient menus on suppression. Defer any further layout edits to a later UI pass.
+
+Goods or objectives occupy the bottom. Increasing order, then ordinal owner and ID,
+determine panel positions above them. Panels start at the left edge unless they
+share vertical space with the side buttons. Full-width panels can move above
+the button strip. Failed admission closes the new request.
+Growth suspends the growing panel, viewport shrink suspends newer panels first.
+A local notice explains each conflict. Suspended panels return automatically.
+`SetShowWhileHudHidden(true)` opts into the HUD-mode exception below.
+Direct changes by unrelated mods can only be observed after the write.
+
+
 With APIShared 0.37.0 or later, call `APIShared.Presentation.SideHudVisibility.TryGetState` with the current
 `MainViewModel` on the Unity thread. An overlay can opt into staying visible for
 `HiddenByHudMode`. This state requires an active in-game view, the Vanilla HUD
@@ -1691,7 +1711,7 @@ the game menu and mission-over screens report `Hidden`. If the query returns
 Read once when attaching the overlay, then refresh on `PropertyChanged` for
 `Show_InGame`, `Show_InGameUI`, `Show_HUD_Extras`, `Show_HUD_Briefing`,
 `Show_HUD_IngameMenu` and `Show_HUD_MissionOver`. Reattach the subscription when
-the view changes. Overlay activation, popup conflicts and session cleanup belong
+the view changes. For unmanaged panels, activation, popup conflicts and session cleanup belong
 to the consumer. Registered side-HUD buttons keep their existing visibility rules.
 
 ### Vanilla action-field registration

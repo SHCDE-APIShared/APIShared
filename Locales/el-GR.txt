@@ -465,3 +465,7 @@ EditorSave.None=Save without settings
 Trail.Rule.Author=Author
 Trail.Rule.Standard=Default
 Trail.Rule.Player=Host/Player
+Overlay.Goods=Goods
+Overlay.Objectives=Objectives
+Overlay.Rejected=No room for {Name}. Close another panel first.
+Overlay.Suspended={Name} is hidden until there is enough room again.
