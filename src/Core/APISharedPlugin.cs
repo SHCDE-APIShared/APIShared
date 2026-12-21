@@ -20,7 +20,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.101.0";
+        public const string PluginVersion = "0.102.0";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -192,6 +192,8 @@ namespace APIShared
                     Units.AiMilitary.Native.MeleeAttackPointNative.Configure(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("unit variant values", () => Units.UnitVariantValuesRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production state", () => Economy.WorkerProductionStateRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("shared function detours", () =>
+                    NativeSites.SharedDetours.Bind(context.Region, hash, RuntimeLogger)),
                 new NativeInitializationStep("native API publication", () => runtime.Initialize(
                     context.ModuleHandle.ToInt64(),
                     context.Memory,

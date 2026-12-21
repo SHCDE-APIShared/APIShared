@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Shared native function entries in 0.102.0
+
+- Mods can share an audited entry with ordered callbacks, vetoes, result edits,
+  reverse cleanup and coordinated group activation. See [supported signatures and diagnostics](docs/NATIVE_SITES.md#shared-function-entries).
+
 ### Siege-task list adjustments in 0.100.3
 
 - `AiGlobalTaskEvents.TryRegisterAdjustment` lets a mod extend the AI's freshly built siege-task lists after the native builder and before every observer, on the simulation thread. Observers and the original builder are unchanged. See [AI military observations](docs/AI_MILITARY.md).

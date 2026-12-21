@@ -451,6 +451,16 @@ this repository is sufficient; no maintainer workspace or AI assistant is requir
 
 ## Declaring native hook sites
 
+For an audited free function entry matching a supported signature, use
+[shared function entries](NATIVE_SITES.md#shared-function-entries). Import
+`APIShared.NativeSites` and call `ApiShared.ForMod(guid).TryRegisterGroup(...)`
+synchronously in LibraryLoaded. APIShared owns the physical registration on success.
+Do not register a second span or install a private detour at that entry. Inspect
+the returned reason on refusal and keep the affected feature inactive. Set the
+minimum APIShared version to 0.102.0. Use GetDiagnostics() to inspect refused groups.
+
+For other native integrations the following rules apply.
+
 Prefer a shared APIShared service; use the registry for hooks APIShared doesn't cover
 yet. Where a service exists (for example market price queries), subscribe to it instead
 of hooking. If your mod detours, patches or validates bytes of CrusaderDE.dll that no
