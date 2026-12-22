@@ -339,8 +339,8 @@ Successful creation switches stores to schema 2 permanently for that world's his
 even after lots drain or are discarded. Ordinary unenrolled checkpoints keep their
 exact version-1/reader-1 or version-2/reader-2 envelopes and verification rules.
 
-Ordinary public registration remains current version 2 and does not join a writer
-cohort. An explicit owner-bound `client.CriticalSaves.TryEnroll` with
+Ordinary registration uses 1/1 or 2/2 without stockpile goods and 4/4 with them.
+It does not join a writer cohort. An explicit owner-bound `client.CriticalSaves.TryEnroll` with
 `RequiresNativeStorage = true` before the first storage registration/world instead
 requests the process-lifetime protected cohort. A false enrollment leaves the
 ordinary default unchanged; accepted enrollment is permanent. Missing or failed
@@ -676,18 +676,24 @@ private actor/stock consistency and player authorization.
 `TryRegisterStockpileGood` registers a good that occupies whole goods-yard
 sectors (building type 10, one 2x2 sector per building record). A sector holds
 one stockpile good of one owner and never native goods at the same time; its
-capacity is the registered `StackSize` (1 to 1000). `Look` chooses the fixed
-native art of a claimed sector: `EmptyPad` (default), `VanillaPile(good[, level])`
-as a fixed placeholder, or `VanillaFill(good)`, a vanilla pile that follows the
-claimed quantity. For `VanillaFill` the native level is the claimed quantity divided by
-the registered `StackSize`, rounded up and mapped onto that good's native levels
-(planks 2, hops 3, stone 4, iron 6, pitch 7, wheat 9, ale 14, flour 16; another good
-falls back to `EmptyPad`). An exchange that crosses a level boundary rewrites only the
-marker's MAX field (the native display level); claim and quantity are unchanged. The look is stored in the
-`STK1` catalog, so a world without the mod, and vanilla, shows a pile of matching
-height instead of an empty pad. Registration happens during Unity startup before the first
-world, is refused after protected-save enrollment and installs the separate
-cohort `Economy.NativeStorage.Stockpile` (native `0xBD490`) once.
+capacity is the registered `StackSize` (1 to 1000). `Look` chooses the native
+appearance of a claimed sector. `EmptyPad` is the default, `VanillaPile(good[, level])`
+uses a fixed pile, and `VanillaFill(good)` follows the claimed quantity. For a positive
+claim, the fill level is `ceil(quantity * nativeLevels / StackSize)`, capped at the
+native full level. For example, stone has `eGoods` ID 4 and 48 levels. A claim of
+12 units with `StackSize = 24` shows level 24. Supported **goods IDs** are planks
+(2), hops (3), stone (4), iron (6), pitch (7), wheat (9), ale (14) and flour (16).
+Other goods fall back to `EmptyPad`.
+When an exchange crosses a fill level, the marker update sets MAX to the new
+visual code and writes zero to RES, which is already zero for a visible marker.
+The exchange updates the claimed quantity under the same ownership and capacity
+rules.
+
+Register during Unity startup before the first world. For protected saves, first
+enroll with `RequiresNativeStorage = true` **before any storage registration**.
+If enrollment fails, stop before registering goods that require protection.
+The first stockpile registration installs `Economy.NativeStorage.Stockpile`
+(native `0xBD490`) once.
 
 ```csharp
 var options = new NativeStockpileGoodOptions { StackSize = 48 };
@@ -721,30 +727,41 @@ losses and markers without a saved claim (orphans) are released.
 its stores schema; it adds no schema version. Stockpile catalog entries carry their
 stack size and look inline, and a tagged claim section
 (`STK1`) follows the schema body exactly when the catalog holds a stockpile good.
-Because an older reader cannot read that section, such a record declares **record
-version 4 with minimum reader 4**: an older build (ordinary reader 2, or the protected
-reader 3) reports `TooNew`, stays passive and writes the original bytes back unchanged.
-Worlds without a stockpile good keep their byte-identical 1/1 or 2/2 record. A record
-that carries the section under a lower version or reader floor is refused (blocked,
-bytes kept). The ordinary reader reads versions 1 to 4 but keeps a protected (version
-3) record `TooNew`/passive as before, and the protected cohort writes stockpile data as record 5/5.
+The version pairs below give the record version and minimum reader version.
+The catalog determines the format even when all stockpile goods are empty.
 
-**Vanilla and missing mods** (measured in game, SE 2.14.1). Loaded with APIShared but
-without the registering mod, the claims stay dormant with their quantities, and the
-sectors stay closed to native goods. Loaded in vanilla (without APIShared), the marker
-does not block every native intake path: the finders respect AGG, but vanilla's
-start-goods delivery filled both marked sectors with wood within the first minute.
-If such a session is saved, the next load with APIShared releases the orphan markers
-and **the custom quantities are lost**; the sectors are ordinary native sectors again.
+| Storage mode | Without stockpile goods | With stockpile goods |
+| --- | --- | --- |
+| Ordinary | 1/1 or 2/2 | 4/4 |
+| Protected | 3/3 | 5/5 with `critical-cohort` |
 
-**Single player and editor only.** The record is not part of
-`MultiplayerResyncData`, so a resynced peer could not restore claims. Registration
+A protected reader keeps ordinary 4/4 records passive. An ordinary reader keeps
+protected 3/3 and 5/5 records passive. In either case it reports `TooNew` and
+preserves the original bytes on save. Reopen with the matching mode and, for
+protected records, the matching participants. There is no automatic conversion.
+Older readers 2 and 3 cannot activate either stockpile format. A section with an
+invalid lower version or reader floor is blocked with its bytes retained.
+
+Early development builds that read 4/4 but predate `VanillaFill` cannot activate
+claims using that look. They retain the original bytes. Use a build supporting
+the saved look to restore the stockpile.
+
+**Vanilla and missing mods.** With APIShared present and the registering mod absent,
+claims stay dormant with their saved quantities and looks. The sectors stay closed
+to native goods. Without APIShared, the native renderer draws the saved graphic
+for as long as the native marker is intact. In a game test with SE 2.14.1, the native
+finders respected AGG, but start-goods delivery filled both marked sectors with
+wood within the first minute. If such a session is saved, the next load with
+APIShared releases any remaining orphan markers and the custom quantities are lost.
+
+**Single player and editor only.** Multiplayer repair covers ordinary Granary and
+Armory allocations but cannot restore stockpile claims. Registration
 succeeds, but in a multiplayer world every sector path (observation, finders, free
 space, quantities, stock and both exchanges) refuses with a reason, maintenance and
 activation write no marker, and a multiplayer world that loads saved claims stays
 blocked (its record bytes are kept).
 
-**Not supported:** multiplayer, cargo, typed import, retirement, protected saves, HUD,
+**Not supported:** multiplayer, cargo, typed import, retirement, HUD,
 AI, ally transfers and custom art. These paths refuse the stockpile kind.
 
 ## Public limits
