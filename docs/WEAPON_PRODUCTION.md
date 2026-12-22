@@ -136,10 +136,30 @@ the yield or route, only the new stored-output Tanner capability is unavailable.
 Legacy Tanner recipes remain
 available under their existing compatibility rules.
 
-Stored-output workshops currently support confirmed offline and editor worlds.
-Real multiplayer is rejected before launch/activation because native worker repair
-and private storage repair have not been qualified as one state transfer. Matching
-catalogue hashes alone do not establish that guarantee.
+Stored-output workshops support confirmed offline and editor worlds and
+multiplayer worlds with ordinary Armory storage, synchronized saves and the
+same admitted resync cohort on all peers. The Chore 56 and 57 extensions
+repair worker and workshop rows. The NativeStorage provider prepares its
+pooled allocations and ledger, including transaction receipts. A stored-output world
+uses one prepared storage and workshop candidate before the first production
+tick. In this repair format, the host sends the workshop and worker rows with
+the storage allocations and ledger. Preparation compares the selected output
+against the candidate ledger's active Armory catalogue and checks the native
+custody against the host's witness. The same commit publishes the prepared
+wire rows, managed batches and storage state under the engine monitor.
+
+The custody check distinguishes a paid manufacturing batch, a buffered local
+product and issued cargo. One workshop can retain buffered output while its
+worker delivers another piece. These have separate batches. The commit restores
+the ledger sequence and the production state without entering the delivery or
+ingredient charge paths. A missing or recycled destination remains a native
+search case. External production cargo and stockpile claims retain their
+separate storage contracts.
+
+The multiplayer arrival callback gets permission for its exact worker, workshop
+and bound mission under the engine monitor. The delivery engine rechecks that
+permission before publishing a receipt and consuming one cargo item. Public
+wallet and storage calls continue to use their existing mutation scopes.
 
 ### Stored-output persistence
 
@@ -154,6 +174,12 @@ workshop state and both pooled-storage entries are frozen under the same engine
 monitor. The save succeeds only after the matching archive records and native I/O
 are verified; failed or stale captures preserve the previous destination file.
 Reentrant custom mutations are refused while that checkpoint is frozen.
+For multiplayer saves the lobby agrees on the workshop record and the storage
+ledger/allocation fingerprint. Each peer loads its own archive. Before
+activating production, APIShared checks the prepared storage against the
+selected checkpoint and the new native world, then publishes workshop rows and
+storage under the same engine monitor. A different checkpoint or an unsupported
+protected storage format stops admission before the first production tick.
 
 ### Adopt an already-paid legacy manufacturing charge
 

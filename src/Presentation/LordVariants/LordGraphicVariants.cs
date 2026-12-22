@@ -96,6 +96,25 @@ namespace APIShared.Presentation
             return copy;
         }
 
+        /// <summary>Returns a copy of this package that draws only units marked as the given troop variant
+        /// (<see cref="APIShared.Units.UnitCatalog"/>), whoever owns them. Lord selection no longer applies to the copy.</summary>
+        /// <remarks>Variant packages win over lord packages for the units they match. Only unit body sprites are drawn;
+        /// unit files need team-colour masks as usual.</remarks>
+        public LordVariantPackage WithUnitVariant(string ownerGuid, string variantId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerGuid)) throw new ArgumentException("An owner GUID is required.", nameof(ownerGuid));
+            if (string.IsNullOrWhiteSpace(variantId)) throw new ArgumentException("A variant ID is required.", nameof(variantId));
+            var copy = (LordVariantPackage)MemberwiseClone();
+            copy.UnitVariantOwner = ownerGuid; copy.UnitVariantId = variantId;
+            return copy;
+        }
+
+        /// <summary>Owner GUID of the troop variant this package is bound to, or null for a lord or tile package.</summary>
+        public string UnitVariantOwner { get; private set; }
+        /// <summary>Variant ID of the troop variant this package is bound to, or null.</summary>
+        public string UnitVariantId { get; private set; }
+        internal bool IsUnitVariant => UnitVariantOwner != null;
+
         internal Func<WorldWallCorner, int> WallCornerOwner { get; private set; }
         internal Func<WorldTileInfo, bool> TileMatches { get; }
 
@@ -163,10 +182,16 @@ namespace APIShared.Presentation
         /// Loads and registers lord variant packages from a folder: the folder itself when it contains
         /// <c>package.json</c>, otherwise each subfolder that does. A package holds
         /// one subfolder per graphics group, named like the Script Extender's groups (e.g. <c>tile_churches</c>), with
-        /// <c>atlas.png</c>, <c>atlas.json</c> and optionally the team-colour mask <c>atlas_m.png</c>. Unit groups
+        /// <c>atlas.png</c>, <c>atlas.json</c> and optionally the team-colour mask <c>atlas_m.png</c>. Each image may
+        /// instead be a block-compressed DDS (<c>atlas.dds</c>, <c>atlas_m.dds</c>: BC1, BC3 or BC7, rows stored
+        /// bottom-up, straight alpha, size divisible by 4) loaded through the Script Extender. The DDS wins when both
+        /// exist, per slot; atlas and mask are chosen together, so when no mask fits the preferred atlas the PNG atlas
+        /// beside it is tried next and the first combination of the same size wins; see docs/LORD_GRAPHIC_VARIANTS.md. Unit groups
         /// (<c>body_*</c>) without a mask are skipped with a warning; other groups whose file the game draws with team
         /// colour (for example <c>anim_windmill</c>) need the mask too and are noted without one, and a mask beside a
-        /// group drawn without team colour is ignored with a note. Unity main thread only.
+        /// group drawn without team colour is ignored with a note. The loaded atlases and masks keep no CPU pixel copy
+        /// (<c>isReadable == false</c>, so <c>GetPixel</c> throws on them): a paint observer that needs their pixels
+        /// reads the bound textures back from the GPU, or decodes the source PNG itself. Unity main thread only.
         /// </summary>
         /// <param name="ownerGuid">Your plugin GUID.</param>
         /// <param name="folder">Absolute folder path.</param>

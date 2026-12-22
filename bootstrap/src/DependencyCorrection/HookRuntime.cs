@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using APIShared.ScriptExtenderFixes;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
@@ -20,6 +21,7 @@ namespace APIShared.DependencyBootstrap
         private static PairActivation activation;
         private static ILHook chainHook;
         private static readonly Func<bool> validateActivationPair = ValidateActivationPair;
+        private const string WinX64_5_4_23_4 = "A64AC503266928D4A939821FBA912B0510BA4AF50A9649072F0C408146ABAD63";
         public const string CoreHash = "8255B28902886085C578B9E427D3073C97002DB85176D2090CDEDA90EF14CE70";
 
         // Reached only through the listener after Chainloader ready, never from Finish.
@@ -29,7 +31,7 @@ namespace APIShared.DependencyBootstrap
             if (chainHook != null) return;
             activation = PairActivation.Prepare();
             var assembly = typeof(BepInEx.Bootstrap.Chainloader).Assembly;
-            if (!HashMatches(assembly.Location, CoreHash)) { EarlyPluginActivation.Unavailable("Unsupported Chainloader binary."); ProbeTrace.Warning("unknown BepInEx binary"); return; }
+            if (!SupportedChainloader(assembly.Location)) { EarlyPluginActivation.Unavailable("Unsupported Chainloader binary."); ProbeTrace.Warning("unknown BepInEx binary"); return; }
             var type = typeof(BepInEx.Bootstrap.Chainloader);
             var loaded = type.GetField("_loaded", BindingFlags.NonPublic | BindingFlags.Static);
             if (loaded == null || (bool)loaded.GetValue(null)) { EarlyPluginActivation.Unavailable("Chainloader already ran or its contract changed."); ProbeTrace.Warning("Chainloader already ran or contract changed"); return; }
@@ -43,6 +45,7 @@ namespace APIShared.DependencyBootstrap
                 GC.KeepAlive(compiled);
             }
             chainHook = new ILHook(method, ModifyChainloader);
+            ProjectileEventCorrection.Register();
         }
 
         private static bool Calls(Instruction instruction, string type, string name)
@@ -180,11 +183,14 @@ namespace APIShared.DependencyBootstrap
 
         private static bool ValidateActivationPair() => activation != null && activation.IsAccepted();
 
-        private static bool HashMatches(string path, string expected)
+        private static bool SupportedChainloader(string path)
         {
             using (var stream = File.OpenRead(path))
             using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") == expected;
+                {
+                    string digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                    return digest == CoreHash || digest == WinX64_5_4_23_4;
+                }
         }
     }
 }

@@ -40,6 +40,35 @@ namespace APIShared.ModSettings
         /// <summary>Snapshot of owned GUIDs, including endpoints whose cleanup failed and must be retried.</summary>
         public IReadOnlyList<string> ActiveModGuids => Array.AsReadOnly(active.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray());
 
+        // Customize opens the selected read-only Coop mission. Exiting and entering it
+        // again would broadcast the personal settings and immediately undo that broadcast.
+        // Fall back to full application when a participant or its selection has changed.
+        internal bool TryOpenCoopDraft(Dictionary<string, IModSettingsPresetEndpoint> participants)
+        {
+            if (changing || !hasPreparedContext || MissionSessionId.HasValue || active.Count == 0 ||
+                active.Count != participants.Count) return false;
+            var models = new List<PresetLobbyModSettingsViewModel>(active.Count);
+            foreach (var item in active)
+            {
+                if (!participants.TryGetValue(item.Key, out var current) || !ReferenceEquals(current, item.Value) ||
+                    !(current is PresetLobbyModSettingsViewModel model) || !model.IsMissionPresetSelected ||
+                    model.MissionPresetEditable) return false;
+                models.Add(model);
+            }
+            changing = true;
+            try
+            {
+                foreach (var model in models) model.SetCoopDraftEditable(true);
+                return true;
+            }
+            catch
+            {
+                foreach (var model in models) model.SetCoopDraftEditable(false);
+                throw;
+            }
+            finally { changing = false; }
+        }
+
         /// <summary>Actual lifecycle session confirmed by the caller, or null while only prepared or after cleanup.</summary>
         public long? MissionSessionId { get; private set; }
 

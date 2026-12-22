@@ -15,6 +15,8 @@ namespace APIShared.ModSettings
     /// <summary>Materializes and applies settings snapshots with the existing role and application-backend rules.</summary>
     internal sealed partial class LobbyPresetController
     {
+        partial void ProtectTrailFields(Dictionary<PresetPropertyAccessor, byte[]> prepared);
+
         public void LoadPreset(PublishedModSettingsPreset preset)
         {
             if (preset == null || !publishedPresets.Contains(preset))
@@ -68,6 +70,7 @@ namespace APIShared.ModSettings
                     }
                     prepared[property] = (byte[])bytes.Clone();
                 }
+            ProtectTrailFields(prepared);
             ValidatePersonalCommit(prepared.Keys, host);
             var before = owner.SettingsApplicationBackend == null ? null : CopyConfigurationValues(owner.SettingsApplicationBackend.ReadDesiredValues());
             bool personalChanged = false;
@@ -167,6 +170,7 @@ namespace APIShared.ModSettings
 
             // The stored copy reads the live values back, so a substituted default or a
             // rejected value is recorded as it now is; the preset then counts as modified.
+            ProtectTrailFields(prepared);
             ValidatePersonalCommit(prepared.Keys, host);
             var before = owner.SettingsApplicationBackend == null ? null : CopyConfigurationValues(owner.SettingsApplicationBackend.ReadDesiredValues());
             bool personalChanged = false;

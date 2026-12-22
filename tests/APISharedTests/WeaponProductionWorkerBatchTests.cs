@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -21,6 +22,30 @@ namespace APISharedTests
     {
         private const int UnitId = 51, HomeId = 12;
         private const uint UnitGlobalId = 0xF0000001, HomeGlobalId = 0x80000002;
+
+        [TestMethod]
+        public void WorkshopRepairRejectsDifferentCustodyAndPublishesOnlyWhenCommitted()
+        {
+            var storage = new NativeStorageState();
+            byte[] host = WeaponProductionRuntime.CaptureWorkshopRepair(storage);
+            IntPtr wire = WeaponProductionRuntime.WorkerWireAddress + UnitId * WeaponProductionRuntime.WorkerWireBytes;
+            byte original = Marshal.ReadByte(wire);
+            try
+            {
+                Marshal.WriteByte(wire, 0x5A);
+                byte[] invalid = (byte[])host.Clone();
+                invalid[0] ^= 0x01;
+                Assert.ThrowsExactly<InvalidDataException>(() => WeaponProductionRuntime.PrepareWorkshopRepair(invalid, storage));
+                Assert.ThrowsExactly<InvalidDataException>(() => WeaponProductionRuntime.PrepareWorkshopRepair(host, null));
+                Assert.AreEqual((byte)0x5A, Marshal.ReadByte(wire));
+
+                Action publish = WeaponProductionRuntime.PrepareWorkshopRepair(host, storage);
+                Assert.AreEqual((byte)0x5A, Marshal.ReadByte(wire));
+                publish();
+                Assert.AreEqual((byte)0, Marshal.ReadByte(wire));
+            }
+            finally { Marshal.WriteByte(wire, original); }
+        }
 
         private sealed class Actors : IDisposable
         {

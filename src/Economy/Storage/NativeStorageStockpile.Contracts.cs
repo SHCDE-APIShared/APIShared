@@ -35,9 +35,9 @@ namespace APIShared.Economy
             StockpileMarker.TryVanillaPileCode(nativeGood, level, out int code) ? new NativeStockpileLook(code) : EmptyPad;
         /// <summary>A vanilla pile of a native good that follows the claimed quantity. Multiply the
         /// fraction of the stack occupied by the number of native levels, round up and cap at the
-        /// full level. Supported goods are planks 2, hops 3, stone 4, iron 6, pitch 7, wheat 9,
-        /// ale 14 and flour 16. The marker is updated whenever the level changes. Another good
-        /// returns <see cref="EmptyPad"/>.</summary>
+        /// full level. For example, stone (eGoods ID 4) has 48 levels. The marker changes
+        /// when the level changes. Supported goods are planks, hops, stone, iron, pitch,
+        /// wheat, ale and flour. Other goods return <see cref="EmptyPad"/>.</summary>
         /// <param name="nativeGood">Native eGoods index.</param>
         public static NativeStockpileLook VanillaFill(int nativeGood) =>
             StockpileMarker.PileLevels(nativeGood) > 0 ? new NativeStockpileLook(StockpileMarker.FillLookBase + nativeGood) : EmptyPad;
@@ -112,8 +112,8 @@ namespace APIShared.Economy
     /// All methods require the caller to hold the real engine monitor and a confirmed known
     /// world. Mutations additionally need new positive owner sequences (the owner sequence stream
     /// is shared with pooled goods). Retained identical retries return AlreadyApplied; changed
-    /// intents Conflict. Cargo, typed import, retirement, protected saves, ally transfers, AI and
-    /// HUD are not supported for stockpile goods. Goods in a demolished, destroyed or captured
+    /// intents Conflict. Cargo, typed import, retirement, ally transfers, AI and HUD are
+    /// not supported for stockpile goods. Goods in a demolished, destroyed or captured
     /// stockpile are lost as with native goods.</remarks>
     public sealed class NativeStockpileGood
     {
@@ -175,13 +175,16 @@ namespace APIShared.Economy
         /// <summary>Registers an owner-local stockpile good (printable ASCII ID, 1 to 64 characters)
         /// during initialized Unity startup before loading a world. The first registration installs
         /// the separate stockpile hook cohort (Economy.NativeStorage.Stockpile, native 0xBD490) and
-        /// requires the shared pooled-storage cohort with its AddGood adapter. Refused after
-        /// protected-save enrollment, for a duplicate ID (pooled or stockpile) and for invalid options.</summary>
+        /// requires the shared pooled-storage cohort with its AddGood adapter. For protected saves,
+        /// enroll with RequiresNativeStorage enabled before the first storage registration.
+        /// Duplicate IDs (pooled or stockpile) and invalid options are refused.</summary>
         /// <remarks>Stockpile goods always consume whole sectors; there is no capacity opt-out. A
         /// good that should not use stockpile space belongs in the plain goods ledger instead.
         /// Registration also succeeds for a later multiplayer session, but every sector path then
         /// refuses (single player and editor only). The stockpile data is an optional section of
-        /// the one storage record schema; it adds no record version.</remarks>
+        /// the shared stores schema. A stockpile catalog requires record/minimum reader 4/4
+        /// in ordinary mode or 5/5 in protected mode. Each mode preserves stockpile records
+        /// from the other mode without activating them.</remarks>
         public bool TryRegisterStockpileGood(string goodId, NativeStockpileGoodOptions options,
             out NativeStockpileGood good, out string reason) =>
             NativeStorageRuntime.Instance.TryRegisterStockpile(owner, goodId, options, out good, out reason);

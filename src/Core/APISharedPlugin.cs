@@ -10,6 +10,7 @@ namespace APIShared
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
     [BepInDependency("scde.sc2-fog-of-war", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
+    [ModSettings.ExcludeFromSavegameModSettings]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class APISharedPlugin : BaseUnityPlugin
     {
@@ -19,7 +20,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.87.0";
+        public const string PluginVersion = "0.101.0";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -27,6 +28,9 @@ namespace APIShared
         private void Awake()
         {
             Internal.DebugLogHelper.InitializeDiagnostics(Config, Logger);
+            StartupFixSettings.Initialize(Config);
+            // Before any mod can install a suspending RedBird detour (deadlock safety net; never throws).
+            RedBirdThreadPatchPrelink.EnsureBound(RuntimeLogger);
             ModSettings.ModSettingsApplication.InitializeJournalStorage(RuntimeLogger);
             var migrationLog = RuntimeLogger;
             ModSettings.ModSettingsMigration.ReportProblem = text => NativeApiLog.Error(migrationLog, text);
@@ -46,6 +50,7 @@ namespace APIShared
             try { Presentation.UiWorkRuntime.Initialize(RuntimeLogger); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Shared Unity work initialization failed: " + error); }
             ScriptExtenderFixes.LobbyMismatchRuntime.Initialize(RuntimeLogger);
+            ScriptExtenderFixes.NestedModWarning.Initialize(RuntimeLogger);
             Presentation.BuildingTooltipPresentation.Initialize(RuntimeLogger);
             // Logging only: unit-settled SE subscriptions start with the first consumer registration.
             Units.UnitSettledEvents.Initialize(RuntimeLogger);
@@ -65,6 +70,8 @@ namespace APIShared
             // The Script Extender event roots this plugin's native initialization after BepInEx
             // destroys its short-lived manager object. Native process state is never torn down here.
             CrusaderLibrary.Instance.LibraryLoaded += OnLibraryLoaded;
+            if (ExtendedData.TrailIntegration.Available)
+                ExtendedData.ExtendedDataLaunchOriginApi.RegisterModeProvider();
         }
 
         // Each step is an independent error boundary (ApiSharedRuntime.RunNativeInitialization): a
@@ -115,8 +122,18 @@ namespace APIShared
                 }),
                 new NativeInitializationStep("quarry pile placement", () => Buildings.QuarryPilePlacement.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("path-component refresh", () => Pathfinding.PathComponentRefresh.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("shared player command entries", () => Units.NativePlayerCommands.Initialize(context, hash)),
+                new NativeInitializationStep("shared route build entries", () => Pathfinding.NativeRouteBuilds.Initialize(context, hash)),
+                new NativeInitializationStep("gate topology entries", () => Pathfinding.NativeGateTopology.Initialize(context, hash)),
+                new NativeInitializationStep("ladder lifecycle entries", () => Pathfinding.NativeLadderLifecycle.Initialize(context, hash)),
+                new NativeInitializationStep("rally placement context", () => Units.RallyPointPlacement.Initialize(context, hash)),
                 new NativeInitializationStep("tile-refresh observations", () => Pathfinding.TileRefreshNative.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("region-search capacity protection", () => StartupFixSettings.Current.InstallRegionSearchProtection(
+                    () => Pathfinding.RegionSearchCapacityNative.Initialize(context, hash, RuntimeLogger),
+                    () => NativeApiLog.Info(RuntimeLogger, "Region-search capacity protection disabled by startup configuration; Vanilla search retained until restart."))),
                 new NativeInitializationStep("path-component result transformations", () => Pathfinding.PclReachabilityNative.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("ground portal queries", () => Pathfinding.GroundPortalNative.Initialize(context, hash)),
+                new NativeInitializationStep("dry ladder continuations", () => Pathfinding.GroundPortalMixedNative.Initialize(context, hash)),
                 new NativeInitializationStep("human construction transactions", () => Buildings.HumanConstructionRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("Vanilla Lord message references", () => Presentation.VanillaLordMessages.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("Lord message presentation protocol", () => Presentation.LordMessageRuntime.InitializeNative(hash)),
@@ -146,6 +163,7 @@ namespace APIShared
                 new NativeInitializationStep("Assassin attack control", () => AssassinAttackControlAPI.Initialize(
                     context.ModuleHandle, context.Region, hash, RuntimeLogger)),
                 new NativeInitializationStep("visible map rendering", () => Presentation.VisibleMapRenderEvents.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("radar presentation", () => Presentation.RadarPresentation.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("mapper selection camera", () => Presentation.MapperSelectionCameraEvents.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production bonus", () => Economy.WorkerProductionBonusNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production output roles", () => Economy.WorkerProductionOutputNativeRuntime.Initialize(context, hash, RuntimeLogger)),
@@ -166,11 +184,13 @@ namespace APIShared
                 new NativeInitializationStep("enemy building proximity", () => Buildings.EnemyProximityPolicies.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native peace-time state", () => Simulation.PeaceTimeState.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("attack target rules", () => Units.AttackTargetRuleNative.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit orders", () => Units.UnitOrderNative.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("effective unit-move Original owner", () => Units.AiMilitary.Orders.AiMilitaryOrderBroker.InitializeUnitMove(RuntimeLogger, hash)),
                 new NativeInitializationStep("military AI assignment", () =>
                     Units.AiMilitary.AiMilitaryService.Instance.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("melee attack point observation", () =>
                     Units.AiMilitary.Native.MeleeAttackPointNative.Configure(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("unit variant values", () => Units.UnitVariantValuesRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production state", () => Economy.WorkerProductionStateRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native API publication", () => runtime.Initialize(
                     context.ModuleHandle.ToInt64(),
@@ -190,6 +210,12 @@ namespace APIShared
                 new NativeInitializationStep("native notification identity", () => Presentation.NotificationNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native simulation ticks", () => Simulation.SimulationTickEvents.Initialize(context, RuntimeLogger)),
                 new NativeInitializationStep("native storage context", () => Economy.NativeStorageNativeRuntime.Initialize(context, hash, RuntimeLogger)),
+                // Validation only; the three ration spans are written on the first food registration.
+                new NativeInitializationStep("registered ration foods", () =>
+                {
+                    Economy.FoodRationsRuntime.Initialize(RuntimeLogger);
+                    Economy.FoodRationsNativeRuntime.Initialize(context, hash, RuntimeLogger);
+                }),
                 // Validates and retains BD490 only; the first stockpile registration installs it.
                 new NativeInitializationStep("native stockpile context", () => Economy.NativeStockpileNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native custom-goods wallet", () => Economy.GoodsWalletNative.Initialize(hash, RuntimeLogger)),
@@ -224,9 +250,21 @@ namespace APIShared
                 new NativeInitializationStep("interpolate event reuse", () => ScriptExtenderFixes.InterpolateEventReuseRuntime.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("lobby preset sharing", () => ModSettings.PresetShareService.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("multiplayer resync data channel", () => Multiplayer.MultiplayerResyncDataRuntime.Initialize(RuntimeLogger)),
+                new NativeInitializationStep("AI military resync", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterResync()),
+                new NativeInitializationStep("human construction payment resync", () => Buildings.HumanConstructionCosts.RegisterResync()),
+                new NativeInitializationStep("unit identity resync", () => Units.UnitIdentityRuntime.Instance.RegisterResync()),
+                new NativeInitializationStep("market price resync", () => Economy.MarketPriceModifiers.RegisterResync()),
+                new NativeInitializationStep("AutoTrade permission resync", () => Economy.AutoTrade.RegisterResync()),
+                new NativeInitializationStep("private storage resync", () => Economy.NativeStorageRuntime.Instance.RegisterResync()),
                 new NativeInitializationStep("effective world-mutation observations", () => WorldMutations.WorldMutationRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("building variants", () =>
+                {
+                    Buildings.Variants.BuildingVariants.Initialize();
+                    Buildings.Variants.BuildingVariants.EnsureRuntime();
+                }),
                 new NativeInitializationStep("effective unit-move observations", () => Units.UnitMoveRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("shared unit relocation metadata", () => Units.UnitRelocationRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("Map and Trail services", () => ExtendedData.TrailIntegration.Start(RuntimeLogger)),
                 // One summary of registrations and refusals after this frame's startup handlers.
                 new NativeInitializationStep("native site report", () =>
                     NativeSites.NativeSiteRegistry.ScheduleStartupReport(RuntimeLogger)));

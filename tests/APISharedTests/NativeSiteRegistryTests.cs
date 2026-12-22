@@ -224,6 +224,11 @@ namespace APISharedTests
             MsAssert.IsTrue(reserved.All(r => r.OwnerGuid == "Consumer.Timing" && r.Length == 4 && r.Mode == NativeSiteMode.Exclusive));
             MsAssert.IsFalse(runtime.TryGetGatehouseTiming("Consumer.Other", out IGatehouseTimingCapability other, out _) &&
                 other.TryApply(new GatehouseTimingSettings(true, 1, 5, 10, 15), out _), "the capability layer still refuses a second owner");
+            MsAssert.IsTrue(((IGatehouseTimingRelease)timing).TryReleaseTiming(out _));
+            MsAssert.IsFalse(runtime.NativeOwnership.Registrations.Any(r => r.CapabilityId == NativeCapabilityIds.GatehouseTiming));
+            MsAssert.IsTrue(runtime.TryGetGatehouseTiming("Consumer.Other", out other, out _));
+            MsAssert.IsTrue(other.TryApply(new GatehouseTimingSettings(true, 1, 5, 10, 15), out _));
+            MsAssert.IsFalse(((IGatehouseTimingRelease)timing).TryReleaseTiming(out _));
         }
 
         [TestMethod]

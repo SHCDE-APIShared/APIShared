@@ -16,9 +16,9 @@ namespace APIShared.Economy
         internal const int MaximumStockpileSectorsPerExchange = 64;
         // Stockpile data is an optional section of the one storage schema, not a new schema:
         // the stores entry keeps schema 1 (no cargo) or 2 (cargo) and appends the stockpile
-        // section only when the catalog holds a stockpile good. Such a record declares 4/4 so
-        // older readers report TooNew; worlds without one stay byte-identical at 1/1 or 2/2,
-        // and the protected cohort stays 3/3 (it refuses stockpile data).
+        // section only when the catalog holds a stockpile good. With this section the ordinary
+        // writer uses 4/4 and the protected writer uses 5/5. Without it their formats
+        // remain 1/1 or 2/2 and 3/3 respectively.
         private volatile StockpileTable stockpile = StockpileTable.Empty;
         private PreparedStockpileChange activeStockpilePlan;
 
@@ -26,6 +26,10 @@ namespace APIShared.Economy
         // Record version that marks a stores entry carrying the STK1 section. Older readers
         // (reader 2 and the protected reader 3) then report TooNew and keep the bytes.
         internal const int StockpileRecordVersion = 4;
+        // The protected writer's container: 3/3 without the stockpile section, 5/5 with it. Both
+        // the ordinary reader (4) and an older protected reader (3) report 5 TooNew and keep it.
+        internal const int ProtectedRecordVersion = 3, ProtectedStockpileRecordVersion = 5;
+        internal int ProtectedContainerVersion => HasStockpileCatalog ? ProtectedStockpileRecordVersion : ProtectedRecordVersion;
         // Version/minimum reader this state needs: 4/4 with the stockpile section, else the stores schema.
         internal int RecordVersion => HasStockpileCatalog ? StockpileRecordVersion : StoresSchema;
         // Whether the restored stores bytes carried the STK1 section (before current registrations).

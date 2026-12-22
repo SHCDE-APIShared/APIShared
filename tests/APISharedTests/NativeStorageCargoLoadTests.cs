@@ -1,13 +1,20 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using APIShared;
 using APIShared.GameModes;
 using APIShared.Economy;
 using APIShared.Goods;
 using APIShared.Savegames;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using RedBird.Core.Memory;
+using SHCDESE.API;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 
 namespace APISharedTests
 {
@@ -16,6 +23,219 @@ namespace APISharedTests
     [TestClass, DoNotParallelize]
     public sealed partial class NativeStorageCargoLoadTests
     {
+        [TestMethod]
+        public void WorkshopArchiveFingerprintFollowsReceiptsEvenWhenPhysicalStockIsEmpty()
+        {
+            var state = State(false, out var good, StoragePool.Armory);
+            var prepared = new NativeStoragePreparedLoad();
+            void Load(int version)
+            {
+                state.Capture(out byte[] ledger, out byte[] stores);
+                var entries = new Dictionary<string, byte[]> { ["ledger"] = ledger, ["stores"] = stores };
+                prepared.Prepare(state.GetRegistrations(), new VersionedSaveLoad(VersionedSaveLoadStatus.Restored,
+                    VersionedSaveLoadSource.MultiplayerSave, "workshop.msv", version, version, entries, 0, ""));
+            }
+
+            Load(1);
+            string original = prepared.WorkshopFingerprint;
+            Assert.AreEqual(64, original.Length);
+            var destination = new NativeStorageProbe(true, 20, 300, 1, StoragePool.Armory, 0, 50);
+            Assert.AreEqual(GoodsTransactionStatus.Applied, state.PrepareExchange(good, 1, destination, 1, 0,
+                out var credit, out string reason), reason);
+            using (credit) credit.Publish();
+            Assert.AreEqual(GoodsTransactionStatus.Applied, state.PrepareExchange(good, 2, destination, -1, 0,
+                out var debit, out reason), reason);
+            using (debit) debit.Publish();
+            Assert.IsFalse(state.HasRows);
+
+            Load(1);
+            Assert.AreNotEqual(original, prepared.WorkshopFingerprint);
+            Assert.AreEqual(2L, prepared.State.GetLastSequence(good.OwnerGuid));
+            Load(3);
+            Assert.IsNull(prepared.WorkshopFingerprint, "A protected envelope cannot supply the ordinary co-op checkpoint.");
+
+            Assert.IsTrue(state.TryRegisterStockpile(new CustomGoodId("owner", "wax"), 48, out reason), reason);
+            Assert.AreEqual(NativeStorageState.StockpileRecordVersion, state.RecordVersion);
+            Load(state.RecordVersion);
+            Assert.IsNotNull(prepared.WorkshopFingerprint);
+            Assert.IsTrue(NativeStorageRuntime.IsMultiplayerWorkshopState(prepared.State));
+        }
+
+        [TestMethod]
+        public unsafe void JointStorageRepairPublishesNeitherOwnerUntilWorkshopCustodyPassesAndCommits()
+        {
+            const BindingFlags storageFields = BindingFlags.Instance | BindingFlags.NonPublic;
+            var demand = new List<bool>();
+            using (var actors = new WorkshopRepairActors())
+            using (var fixture = new RuntimeBinding(false, cargo: false, demandSink: demand.Add, goodPool: StoragePool.Armory))
+            lock (fixture.Gate)
+            {
+                fixture.RefreshMode(multiplayer: true);
+                var definition = new WeaponProductionOptionDefinition(eStructs.STRUCT_FLETCHERS_WORKSHOP,
+                    eGoods.STORED_BOWS, eGoods.STORED_SWORDS, "Test repair", 1, 60).WithStoredOutput(fixture.StoredGood);
+                var option = new WeaponProductionOption(new WeaponProductionOptionId("fixture", "repair"), definition, false);
+                var catalog = WeaponProductionCatalog.Compile(new[] { new WeaponProductionRegistration(option) }, _ => true);
+                Assert.IsTrue(catalog.HasStoredOutputs);
+                var capture = typeof(NativeStorageRuntime).GetMethod("CaptureStorageRepair", storageFields);
+                var prepare = typeof(NativeStorageRuntime).GetMethod("PrepareStorageRepair", storageFields);
+                var commit = typeof(NativeStorageRuntime).GetMethod("CommitStorageRepair", storageFields);
+                var world = fixture.BoundWorld;
+                int baselinePublications = demand.Count;
+                try
+                {
+                    WeaponProductionRuntime.BeginWorld(catalog);
+                    Assert.IsTrue(WeaponProductionRuntime.Activate(true, out string reason), reason);
+                    actors.PublishRows(catalog.IndexOf(option.Id));
+                    var hostStorage = fixture.CurrentState;
+                    Assert.AreEqual(GoodsTransactionStatus.Applied, hostStorage.PrepareExchange(fixture.Good, 1,
+                        actors.Destination, 1, 0, out var credit, out reason), reason);
+                    using (credit) credit.Publish();
+                    Assert.AreEqual(GoodsTransactionStatus.Applied, hostStorage.PrepareExchange(fixture.Good, 2,
+                        actors.Destination, -1, 0, out var debit, out reason), reason);
+                    using (debit) debit.Publish();
+                    Assert.IsFalse(hostStorage.HasRows);
+                    byte[] host = (byte[])capture.Invoke(fixture.Runtime, null);
+                    // This fixture has no native host role. The pre-repair client snapshot
+                    // must force transfer and must never prepare as a host checkpoint.
+                    var comparison = typeof(NativeStorageRuntime).GetMethod("CaptureStorageRepairForTransfer", storageFields);
+                    actors.Cargo = 2;
+                    byte[] localComparison = (byte[])comparison.Invoke(fixture.Runtime, null);
+                    Assert.AreNotEqual(host[0], localComparison[0]);
+                    Assert.IsInstanceOfType<InvalidDataException>(Assert.ThrowsExactly<TargetInvocationException>(() =>
+                        prepare.Invoke(fixture.Runtime, new object[] { new ReadOnlyMemory<byte>(localComparison) })).InnerException);
+
+                    // This is the client's managed drift. The native cargo bytes must
+                    // still independently match what the payload witnesses.
+                    var localStorage = State(false, out var localGood, StoragePool.Armory);
+                    Assert.AreEqual(fixture.Good, localGood);
+                    typeof(NativeStorageRuntime).GetField("state", storageFields).SetValue(fixture.Runtime, localStorage);
+                    WeaponProductionRuntime.ReadWorkerWire(2, new byte[WeaponProductionRuntime.WorkerWireBytes]);
+                    Assert.IsFalse(WeaponProductionRuntime.TryGetWorkerBatch(2, 202, out _, out _, out _, out _));
+                    actors.Cargo = 2;
+
+                    var refusal = Assert.ThrowsExactly<TargetInvocationException>(() =>
+                        prepare.Invoke(fixture.Runtime, new object[] { new ReadOnlyMemory<byte>(host) }));
+                    Assert.IsInstanceOfType<InvalidDataException>(refusal.InnerException);
+                    StringAssert.Contains(refusal.InnerException.Message, "custody");
+                    Assert.AreSame(localStorage, fixture.CurrentState);
+                    Assert.AreEqual(0L, fixture.CurrentState.GetLastSequence(fixture.Good.OwnerGuid));
+                    Assert.AreSame(world, fixture.BoundWorld);
+                    Assert.AreEqual(baselinePublications, demand.Count);
+                    Assert.IsFalse(WeaponProductionRuntime.TryGetWorkerBatch(2, 202, out _, out _, out _, out _));
+                    Assert.AreEqual((short)2, actors.Cargo);
+
+                    actors.Cargo = 1;
+                    object prepared = prepare.Invoke(fixture.Runtime, new object[] { new ReadOnlyMemory<byte>(host) });
+                    Assert.AreSame(localStorage, fixture.CurrentState);
+                    Assert.AreEqual(baselinePublications, demand.Count);
+                    Assert.IsFalse(WeaponProductionRuntime.TryGetWorkerBatch(2, 202, out _, out _, out _, out _));
+                    commit.Invoke(fixture.Runtime, new[] { prepared });
+                    Assert.AreNotSame(localStorage, fixture.CurrentState);
+                    Assert.AreSame(world, fixture.BoundWorld);
+                    Assert.AreEqual(baselinePublications + 1, demand.Count);
+                    Assert.IsTrue(WeaponProductionRuntime.TryGetWorkerBatch(2, 202, out var output, out int home,
+                        out uint homeGlobalId, out bool issued));
+                    Assert.AreSame(option, output);
+                    Assert.AreEqual(1, home);
+                    Assert.AreEqual(100u, homeGlobalId);
+                    Assert.IsTrue(issued);
+                    Assert.AreEqual((short)1, actors.Cargo, "Repair must not consume or reissue the native item.");
+                    Assert.IsTrue(WeaponProductionRuntime.TryGetWorkerBatch(3, 203, out _, out _, out _, out bool oldWorkerIssued));
+                    Assert.IsFalse(oldWorkerIssued, "A former worker's paid progress remains attached to that worker.");
+
+                    var storage = fixture.CurrentState;
+                    Assert.AreEqual(2L, storage.GetLastSequence(fixture.Good.OwnerGuid));
+                    var delivery = new NativeStorageDeliveryEngine(new ReceiptWallet(fixture.Gate, world));
+                    Assert.IsTrue(delivery.TryDeliver(storage, fixture.Good, world, actors.Destination, actors.Carrier,
+                        out _, out reason), reason);
+                    Assert.IsFalse(delivery.TryDeliver(storage, fixture.Good, world, actors.Destination, actors.Carrier,
+                        out _, out _));
+                    Assert.AreEqual((short)0, actors.Cargo);
+                    Assert.AreEqual(1, storage.GetQuantity(fixture.Good, actors.Destination));
+                    Assert.AreEqual(3L, storage.GetLastSequence(fixture.Good.OwnerGuid));
+                }
+                finally { WeaponProductionRuntime.EndWorld(); }
+            }
+        }
+
+        private sealed unsafe class WorkshopRepairActors : IDisposable
+        {
+            private readonly IntPtr memory = Marshal.AllocHGlobal(sizeof(GameBuilding) + 3 * sizeof(GameUnit));
+            private readonly FieldInfo buildings = typeof(GameBuildingManagerAPI).GetField("_lazy", BindingFlags.Static | BindingFlags.NonPublic);
+            private readonly FieldInfo units = typeof(GameUnitManagerAPI).GetField("_lazy", BindingFlags.Static | BindingFlags.NonPublic);
+            private readonly object originalBuildings, originalUnits;
+            private GameUnit* Workers => (GameUnit*)(memory + sizeof(GameBuilding));
+            internal NativeStorageProbe Destination => new NativeStorageProbe(true, 20, 300, 1, StoragePool.Armory, 0, 50);
+            internal NativeStorageDeliveryActor Carrier => new NativeStorageDeliveryActor(
+                Workers + 1, 2, 202, (GameBuilding*)memory, 1, 100);
+            internal short Cargo
+            {
+                get => *(short*)((byte*)(Workers + 1) + NativeStorageDeliveryEngine.CargoOffset);
+                set => *(short*)((byte*)(Workers + 1) + NativeStorageDeliveryEngine.CargoOffset) = value;
+            }
+
+            internal WorkshopRepairActors()
+            {
+                originalBuildings = buildings.GetValue(null);
+                originalUnits = units.GetValue(null);
+                try
+                {
+                    using (var prototype = new NativeStorageDeliveryTests.ActorBuffer())
+                    {
+                        *(GameBuilding*)memory = *prototype.Home;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            Workers[i] = *prototype.Worker;
+                            Workers[i].r_GlobalId = (uint)(201 + i);
+                            Workers[i].r_LinkedProductionBuildingId = 1;
+                        }
+                    }
+                    Cargo = 1;
+                    var buildingManager = (GameBuildingManagerAPI)FormatterServices.GetUninitializedObject(typeof(GameBuildingManagerAPI));
+                    var unitManager = (GameUnitManagerAPI)FormatterServices.GetUninitializedObject(typeof(GameUnitManagerAPI));
+                    typeof(GameBuildingManagerAPI).GetField("_buildingArray", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .SetValue(buildingManager, new SimpleNativeArray<GameBuilding>((byte*)memory, 1));
+                    typeof(GameUnitManagerAPI).GetField("_unitArray", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .SetValue(unitManager, new SimpleNativeArray<GameUnit>((byte*)Workers, 3));
+                    buildings.SetValue(null, new Lazy<GameBuildingManagerAPI>(() => buildingManager));
+                    units.SetValue(null, new Lazy<GameUnitManagerAPI>(() => unitManager));
+                }
+                catch { Dispose(); throw; }
+            }
+
+            internal void PublishRows(int recipe)
+            {
+                for (ushort id = 1; id <= 3; id++)
+                {
+                    var worker = new byte[WeaponProductionRuntime.WorkerWireBytes];
+                    BinaryPrimitives.WriteUInt16LittleEndian(worker, id);
+                    BinaryPrimitives.WriteUInt32LittleEndian(worker.AsSpan(2), (uint)(200 + id));
+                    BinaryPrimitives.WriteUInt16LittleEndian(worker.AsSpan(6), 1);
+                    BinaryPrimitives.WriteUInt32LittleEndian(worker.AsSpan(8), 100);
+                    worker[12] = (byte)recipe;
+                    BinaryPrimitives.WriteUInt16LittleEndian(worker.AsSpan(13), 1);
+                    BinaryPrimitives.WriteInt32LittleEndian(worker.AsSpan(15), 160);
+                    worker[19] = id == 2 ? (byte)5 : (byte)1; // HasTick and, for worker 2, Cargo.
+                    WeaponProductionRuntime.ReadWorkerWire(id, worker);
+                }
+                var building = new byte[WeaponProductionRuntime.BuildingWireBytes];
+                BinaryPrimitives.WriteUInt16LittleEndian(building, 1);
+                BinaryPrimitives.WriteUInt32LittleEndian(building.AsSpan(2), 100);
+                BinaryPrimitives.WriteUInt16LittleEndian(building.AsSpan(6), (ushort)eStructs.STRUCT_FLETCHERS_WORKSHOP);
+                building[8] = building[9] = (byte)recipe;
+                BinaryPrimitives.WriteUInt16LittleEndian(building.AsSpan(10), 1);
+                BinaryPrimitives.WriteUInt32LittleEndian(building.AsSpan(12), 201);
+                WeaponProductionRuntime.ReadBuildingWire(1, building);
+            }
+
+            public void Dispose()
+            {
+                buildings.SetValue(null, originalBuildings);
+                units.SetValue(null, originalUnits);
+                Marshal.FreeHGlobal(memory);
+            }
+        }
+
         [TestMethod]
         public void LostSharedWrapperImmediatelyClosesWorldAndRefusesNewExchanges()
         {
@@ -265,11 +485,11 @@ namespace APISharedTests
                         if (id == "causal-storage") { Save = save; load = read; }
                         return true;
                     }, _ => { }, _ => { });
-                    var registration = new VersionedSaveDataRegistration("causal.storage", "causal-storage", protectedStorage ? 3 : 4, 1,
+                    var registration = new VersionedSaveDataRegistration("causal.storage", "causal-storage", protectedStorage ? 5 : 4, 1,
                         protectedStorage ? new[] { "ledger", "stores", NativeStorageProductionSave.CriticalMarkerEntry } : new[] { "ledger", "stores" },
                         writer => { Captures++; return capture(writer); }, loaded)
                         { Scope = VersionedSaveScope.SaveGamesAndMaps, SimulationRelevant = protectedStorage || retirementOnly, Prepared = prepared,
-                          PassiveVersions = protectedStorage ? null : new[] { 3 } };   // as the actual descriptor (#196)
+                          PassiveVersions = new[] { protectedStorage ? 4 : 3 } };   // as the actual descriptor (#196)
                     Assert.IsTrue(Registry.TryRegister(registration, out Handle, out string reason), reason);
                     typeof(NativeStorageRuntime).GetField("saveHandle", Fields).SetValue(Runtime, Handle);
                     if (protectedStorage)
@@ -708,8 +928,8 @@ namespace APISharedTests
                 var registration = fixture.Runtime.CreateSaveRegistration(critical);
                 Assert.AreEqual(APISharedPlugin.PluginGuid, registration.OwnerGuid);
                 Assert.AreEqual(NativeStorageProductionSave.RecordIdentifier, registration.SaveDataIdentifier);
-                // #196: the stockpile section is record 4/4; the protected descriptor stays 3.
-                Assert.AreEqual(critical ? 3 : 4, registration.CurrentVersion);
+                // #196: the stockpile section is record 4/4, with protection 5/5.
+                Assert.AreEqual(critical ? 5 : 4, registration.CurrentVersion);
                 Assert.AreEqual(1, registration.MinimumReaderVersion);
                 CollectionAssert.AreEquivalent(critical ? new[] { "ledger", "stores", NativeStorageProductionSave.CriticalMarkerEntry } :
                     new[] { "ledger", "stores" }, new List<string>(registration.KnownEntries));

@@ -112,6 +112,16 @@ HunterTargetPolicies.TryRegister(pluginGuid, "own-chickens-only",
   fast and deterministic. `IsSimulationQuery` is false for one local query Vanilla runs only
   for the selected Hunter's idle speech; change simulation state only when it is true.
 
+### Custom selection
+
+Before ranking, staging a fallback or taking a free corpse, call
+`HunterTargetPolicies.AllowsChoice(ownerGuid, hunterId, candidateId, candidateType)`.
+The call asks other owners for vetoes with `IsSimulationQuery` false. It grants no hunting
+permission. A custom search can probe candidates outside Vanilla's normal live query.
+Never consume resources or increment simulation counters in these probes. For corpses also
+check with `corpse: true` to consult the independent `TryRegisterCorpsePolicy` rules.
+Revalidate the target and hunter before use. Nested probes are refused.
+
 ## Meat per animal
 
 Vanilla gives a Hunter the same base of 6 meat for every animal, before its bonus. Give a
@@ -127,6 +137,8 @@ HunterMeatYieldEvents.TryRegister(pluginGuid, "meat", yield =>
 - The base ranges from 0 through 1000; Vanilla's bonus is added to it afterwards.
 - Handlers run in order on the simulation thread when the Hunter takes the meat from his hut.
   They must decide identically on every multiplayer peer.
+- `HunterGlobalId` and `CorpseGlobalId` identify the Hunter and the butchered animal. Every animal yields
+  once, so a mod can key its own by-product to `CorpseGlobalId`. The animal is usually gone by then.
 - APIShared remembers which animal each Hunter butchered and keeps that record in saves. A
   yield whose animal is unknown, for example in a save written before this record existed,
   keeps Vanilla's base and raises no event.

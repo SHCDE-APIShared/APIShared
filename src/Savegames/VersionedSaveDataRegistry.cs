@@ -139,19 +139,20 @@ namespace APIShared.Savegames
         {
             var original = prepared.RegistrationIdentity as Slot[];
             if (original == null) return false;
+            // Registration is append-only. WithAdded publishes a new sorted array,
+            // and scope and atomic membership are immutable for each slot.
+            if (ReferenceEquals(original, slots)) return true;
+
+            // A callback may register an unrelated handler. Only a new in-scope
+            // obligation changes this transaction. Cache the verified list under sync.
             int remaining = 0;
             foreach (Slot prior in original)
                 if (prior.RequireAtomicWrite && prior.Writes(prepared.Context)) remaining++;
             foreach (Slot current in slots)
-            {
-                if (!current.RequireAtomicWrite || !current.Writes(prepared.Context)) continue;
-                bool found = false;
-                foreach (Slot prior in original)
-                    if (ReferenceEquals(prior, current)) { found = true; break; }
-                if (!found) return false;
-                remaining--;
-            }
-            return remaining == 0;
+                if (current.RequireAtomicWrite && current.Writes(prepared.Context)) remaining--;
+            if (remaining != 0) return false;
+            prepared.RegistrationIdentity = slots;
+            return true;
         }
 
         internal void EndAtomicSave(AtomicSnapshot prepared)
@@ -185,6 +186,23 @@ namespace APIShared.Savegames
             get { return GetSimulationRecords(false); }
         }
         internal List<KeyValuePair<string, string>> MapSimulationRecords => GetSimulationRecords(true);
+
+        internal VersionedSaveDataHandle FindSimulationRecord(string owner, string identifier)
+        {
+            lock (sync)
+                foreach (Slot slot in slots)
+                    if (slot.SimulationRelevant && slot.Owner == owner &&
+                        string.Equals(slot.Identifier, identifier, StringComparison.OrdinalIgnoreCase))
+                        return slot.Handle;
+            return null;
+        }
+
+        internal HashSet<string> RegisteredRecordIdentifiers()
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            lock (sync) foreach (Slot slot in slots) result.Add(slot.Identifier);
+            return result;
+        }
         private List<KeyValuePair<string, string>> GetSimulationRecords(bool map)
         {
             Slot[] snapshot;
@@ -302,6 +320,39 @@ namespace APIShared.Savegames
             }
         }
 
+        internal void SetMultiplayerSaveOverlay(string owner, string identifier, byte[] bytes, long missionSessionId)
+        {
+            lock (sync)
+            {
+                if (!windowOpen || windowSource != VersionedSaveLoadSource.MultiplayerSave || missionSessionId <= 0 ||
+                    windowMissionSessionId != missionSessionId)
+                    throw new InvalidOperationException("The host record does not belong to this multiplayer archive load.");
+                foreach (Slot slot in slots)
+                {
+                    if (slot.Owner != owner || slot.Identifier != identifier) continue;
+                    if (slot.Prepared == null || slot.PreparedOutcome != null || slot.MultiplayerOverlay != null ||
+                        slot.PreparedSource != null || slot.CriticalSource != null || slot.RequireAtomicWrite)
+                        throw new InvalidOperationException("The host record's early load callback is unavailable.");
+                    slot.MultiplayerOverlay = (byte[])bytes.Clone();
+                    return;
+                }
+                throw new InvalidOperationException("The host record has no matching registered local loader.");
+            }
+        }
+
+        internal bool IsMultiplayerSaveOverlayPrepared(string owner, string identifier, long missionSessionId)
+        {
+            lock (sync)
+            {
+                if (!windowOpen || missionSessionId <= 0 || windowMissionSessionId != missionSessionId) return false;
+                foreach (Slot slot in slots)
+                    if (slot.Owner == owner && slot.Identifier == identifier)
+                        return slot.MultiplayerOverlay != null && !slot.PreparedFailed &&
+                            slot.PreparedOutcome?.Load.Status == VersionedSaveLoadStatus.Restored;
+                return false;
+            }
+        }
+
         // Called only after the entire early archive read. Missing entries are now known to be absent.
         // Non-opt-in registrations retain their previous migration/callback timing in EndLoad.
         internal void PrepareLoad()
@@ -324,7 +375,7 @@ namespace APIShared.Savegames
                 {
                     if (!windowOpen || generation != currentGeneration) return;
                     if (slot.Prepared == null || slot.PreparedOutcome != null) continue;
-                    bytes = slot.Pending;
+                    bytes = slot.MultiplayerOverlay ?? slot.Pending;
                 }
                 Outcome outcome = Read(slot, bytes, source, file, missionSessionId);
                 // Only explicitly tracked sources allocate/hash origin metadata. Read's
@@ -379,6 +430,7 @@ namespace APIShared.Savegames
         {
             Slot[] snapshot;
             byte[][] pending;
+            bool[] overlaid;
             Outcome[] prepared;
             long loadGeneration;
             long missionSessionId;
@@ -390,10 +442,13 @@ namespace APIShared.Savegames
                 windowOpen = false;
                 snapshot = slots;
                 pending = new byte[snapshot.Length][];
+                overlaid = new bool[snapshot.Length];
                 prepared = new Outcome[snapshot.Length];
                 for (int i = 0; i < snapshot.Length; i++)
                 {
                     pending[i] = snapshot[i].Pending; snapshot[i].Pending = null;
+                    overlaid[i] = snapshot[i].MultiplayerOverlay != null;
+                    snapshot[i].MultiplayerOverlay = null;
                     prepared[i] = snapshot[i].PreparedOutcome;
                 }
                 loadGeneration = generation; deliveringLoadGeneration = loadGeneration;
@@ -413,7 +468,8 @@ namespace APIShared.Savegames
                 lock (sync)
                 {
                     if (generation != loadGeneration) return; // A newer load or unload owns the state now.
-                    slot.LoadedBytes = outcome.LoadedBytes;
+                    // Passive fallback belongs to the archive on this peer, never to the session overlay.
+                    slot.LoadedBytes = overlaid[i] ? pending[i] : outcome.LoadedBytes;
                     slot.KeepLoaded = outcome.Keep || slot.PreparedFailed;
                     slot.Unknown = outcome.Unknown;
                     slot.Handle.SetKeepsLoaded(slot.KeepLoaded);
@@ -730,7 +786,8 @@ namespace APIShared.Savegames
                 Legacy = registration.LegacyReader;
                 SimulationRelevant = registration.SimulationRelevant;
                 RequireAtomicWrite = registration.RequireAtomicWrite;
-                Handle = new VersionedSaveDataHandle(Owner, Identifier);
+                Handle = new VersionedSaveDataHandle(Owner, Identifier)
+                { RequiresMatchingMultiplayerSave = registration.RequireMatchingMultiplayerSave };
             }
 
             internal readonly string Owner, Identifier;
@@ -750,6 +807,7 @@ namespace APIShared.Savegames
 
             // Guarded by the registry lock.
             internal byte[] Pending;
+            internal byte[] MultiplayerOverlay;
             internal Outcome PreparedOutcome;
             internal bool PreparedFailed;
             internal VersionedSavePreparedSource PreparedSource;
@@ -777,6 +835,7 @@ namespace APIShared.Savegames
                 }
                 PreparedOutcome = null;
                 PreparedFailed = false;
+                MultiplayerOverlay = null;
                 LoadedBytes = null;
                 KeepLoaded = false;
                 Unknown = null;

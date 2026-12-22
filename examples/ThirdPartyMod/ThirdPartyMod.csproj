@@ -32,6 +32,7 @@
   <ItemGroup>
     <Compile Include="SettingsSearchExample.cs"/>
     <Compile Include="RecruitmentAreaExample.cs" />
+    <Compile Include="BuildingVariantExample.cs" />
     <Compile Include="UiWorkExample.cs" />
     <Compile Include="StatisticsExample.cs"/>
     <Compile Include="NativeFieldExample.cs" />
@@ -43,10 +44,12 @@
     <Compile Include="SoundExample.cs" />
     <Compile Include="UnitVoiceExample.cs" />
     <Compile Include="UnitIdentityExample.cs" />
+    <Compile Include="UnitCatalogExample.cs" />
     <Compile Include="LordMessageExample.cs" />
     <Compile Include="PopularityExample.cs" />
     <Compile Include="BuildingTooltipExample.cs" />
     <Compile Include="PathfindingReplacementExample.cs" />
+    <Compile Include="TribeCommandExample.cs" />
     <Compile Include="SaveDataExample.cs" />
     <Compile Include="CustomGoodsExample.cs" />
     <Compile Include="GoodsWalletExample.cs" />

@@ -77,6 +77,8 @@ namespace APIShared.Buildings
         public Func<bool> AcceptsOwnerRequests { get; set; }
         /// <summary>Allows an owner request to target all living buildings of the selected building's type.</summary>
         public bool AllowSameTypeOwnerRequests { get; set; }
+        /// <summary>Restrict both the anchor and each same-type owner request to original buildings.</summary>
+        public bool OriginalBuildingsOnly { get; set; }
     }
 
     /// <summary>A registered per-building value table: small values per building identity, changed by the
@@ -108,6 +110,7 @@ namespace APIShared.Buildings
             RegistrationId = registration.RegistrationId;
             AcceptsOwnerRequests = registration.AcceptsOwnerRequests;
             AllowSameTypeOwnerRequests = registration.AllowSameTypeOwnerRequests;
+            OriginalBuildingsOnly = registration.OriginalBuildingsOnly;
             types = new HashSet<eStructs>(registration.BuildingTypes);
             values = new BuildingStateValue[registration.Values.Count];
             for (int i = 0; i < values.Length; i++) values[i] = registration.Values[i];
@@ -117,6 +120,7 @@ namespace APIShared.Buildings
         internal BuildingStateMemory Memory { get; }
         internal Func<bool> AcceptsOwnerRequests { get; }
         internal bool AllowSameTypeOwnerRequests { get; }
+        internal bool OriginalBuildingsOnly { get; }
         internal bool LoadedSinceStart;
 
         /// <summary>The registering plugin's GUID.</summary>

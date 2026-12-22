@@ -7,6 +7,56 @@ namespace APIShared.Core.Tests;
 public partial class VersionedSaveDataTests
 {
     [TestMethod]
+    public void ConfirmedMultiplayerSaveOverlayIsOwnedAndReachesOnlyItsArchiveGeneration()
+    {
+        var extender = new FakeExtender();
+        VersionedSaveLoad early = null;
+        var registration = extender.Registration("Known.HostRecord", 1, 1, new[] { "state" }, _ => false);
+        registration.Prepared = load => early = load;
+        var mod = extender.Register(registration);
+        byte[] Record(byte value) => VersionedSaveRecordCodec.Encode(1, 1,
+            new Dictionary<string, byte[]> { ["state"] = new byte[] { value } });
+        byte[] original = Record(7), overlay = Record(9);
+        extender.Registry.BeginLoad(VersionedSaveLoadSource.MultiplayerSave, "local.sav", 17);
+        mod.Load(original);
+        Assert.ThrowsExactly<InvalidOperationException>(() => extender.Registry.SetMultiplayerSaveOverlay("owner", mod.Identifier, overlay, 16));
+        extender.Registry.SetMultiplayerSaveOverlay("owner", mod.Identifier, overlay, 17);
+        Array.Clear(overlay, 0, overlay.Length);
+        mod.Load(original); // Duplicate Extender delivery cannot replace the owned overlay.
+        extender.Registry.PrepareLoad();
+        Assert.AreEqual((byte)9, early.Entries["state"][0]);
+        extender.Registry.EndLoad();
+        Assert.AreEqual((byte)9, mod.Loads.Single().Entries["state"][0]);
+
+        extender.Registry.BeginLoad(VersionedSaveLoadSource.SaveGame, "local.sav", 18);
+        Assert.ThrowsExactly<InvalidOperationException>(() => extender.Registry.SetMultiplayerSaveOverlay("owner", mod.Identifier, Record(8), 18));
+        mod.Load(original);
+        extender.Registry.PrepareLoad();
+        extender.Registry.EndLoad();
+        Assert.AreEqual((byte)7, early.Entries["state"][0]);
+        Assert.AreEqual((byte)7, mod.Loads.Last().Entries["state"][0]);
+    }
+
+    [TestMethod]
+    public void RejectedHostOverlayKeepsTheOriginalLocalRecordForPassiveSaving()
+    {
+        var extender = new FakeExtender();
+        var registration = extender.Registration("Known.HostRecord", 1, 1, new[] { "state" }, _ => false);
+        registration.Prepared = _ => throw new InvalidDataException("The candidate cannot restore this world.");
+        var mod = extender.Register(registration);
+        byte[] Record(byte value) => VersionedSaveRecordCodec.Encode(1, 1,
+            new Dictionary<string, byte[]> { ["state"] = new byte[] { value } });
+        var original = Record(7);
+        extender.Registry.BeginLoad(VersionedSaveLoadSource.MultiplayerSave, "local.sav", 17);
+        mod.Load(original);
+        extender.Registry.SetMultiplayerSaveOverlay("owner", mod.Identifier, Record(9), 17);
+        extender.Registry.PrepareLoad();
+        Assert.IsFalse(extender.Registry.IsMultiplayerSaveOverlayPrepared("owner", mod.Identifier, 17));
+        extender.Registry.EndLoad();
+        CollectionAssert.AreEqual(original, extender.Save(mod));
+    }
+
+    [TestMethod]
     public void RequiredAtomicPreparationPublishesItsRecursionGuardBeforeConsumerCapture()
     {
         var extender = new FakeExtender();
@@ -185,6 +235,86 @@ public partial class VersionedSaveDataTests
         CollectionAssert.AreEqual(new byte[]{2},early[1].Entries["value"]);
         CollectionAssert.AreEqual(new byte[]{2},mod.Loads.Single().Entries["value"]);
         Assert.AreEqual(101L,early[0].MissionSessionId);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AtomicCaptureChecksLateRegistrationAgainstItsActualScope(bool required)
+    {
+        var extender = new FakeExtender();
+        var context = new VersionedSaveContext(true, false, "test.sav");
+        var first = extender.Registration("first", 1, 1, new[] { "state" }, writer =>
+        {
+            var late = extender.Registration("late", 1, 1, new[] { "state" }, _ => true);
+            late.RequireAtomicWrite = required;
+            extender.Register(late);
+            writer.Write("state", new byte[] { 1 });
+            return true;
+        });
+        first.RequireAtomicWrite = true;
+        var mod = extender.Register(first);
+        if (required)
+        {
+            Assert.ThrowsExactly<InvalidDataException>(() => extender.Registry.BeginAtomicSave(context));
+            return;
+        }
+        var frozen = extender.Registry.BeginAtomicSave(context);
+        try
+        {
+            CollectionAssert.AreEqual(frozen.Records["first"], extender.Save(mod));
+            VersionedSaveDataRegistry.RequireAtomicDelivered(frozen);
+        }
+        finally { extender.Registry.EndAtomicSave(frozen); }
+    }
+
+    [TestMethod]
+    [DataRow(1, 20000)]
+    [DataRow(10, 20000)]
+    [DataRow(50, 20000)]
+    [DataRow(100, 20000)]
+    [DataRow(200, 20000)]
+    [DataRow(50, 200000)]
+    [DataRow(50, 2000000)]
+    public void AtomicSaveScalesAcrossParticipants(int count, int totalBytes)
+    {
+        var extender = new FakeExtender();
+        var context = new VersionedSaveContext(true, false, "test.sav");
+        var mods = new List<FakeExtender.Mod>();
+        var payload = new byte[totalBytes / count];
+        int captures = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var registration = extender.Registration("owner." + i, 1, 1, new[] { "state" }, writer =>
+            {
+                captures++;
+                writer.Write("state", payload);
+                return true;
+            });
+            registration.RequireAtomicWrite = true;
+            mods.Add(extender.Register(registration));
+        }
+
+        void SaveAll()
+        {
+            var snapshot = extender.Registry.BeginAtomicSave(context);
+            try
+            {
+                foreach (var mod in mods) extender.Save(mod);
+                VersionedSaveDataRegistry.RequireAtomicDelivered(snapshot);
+            }
+            finally { extender.Registry.EndAtomicSave(snapshot); }
+        }
+
+        SaveAll();
+        const int rounds = 20;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (int round = 0; round < rounds; round++) SaveAll();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        timer.Stop();
+        Assert.AreEqual((rounds + 1) * count, captures);
+        Console.WriteLine($"Participants={count}, payload={totalBytes}, mean={timer.Elapsed.TotalMilliseconds / rounds:F4} ms, allocated={allocated / rounds} bytes");
     }
 
     [TestMethod]

@@ -91,6 +91,68 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void RefreshStartedByObserverKeepsEdgeAdjustments()
+        {
+            var trace = new List<string>();
+            var registry = new TileRefreshRegistry(() => { }, _ => { }, (_, __) => { });
+            void Original(IntPtr _, int y, int tile) => trace.Add($"original:{tile}");
+            Assert.IsTrue(registry.TryRegister("adj", "edges", 0, (_, tile) => trace.Add($"adjust:{tile}"), true, out var adjust, out _));
+            Assert.IsTrue(registry.TryRegister("obs", "nested", 0, (_, tile) =>
+            {
+                trace.Add($"observer:{tile}");
+                if (tile == 1) registry.Invoke(IntPtr.Zero, 0, 2, Original);
+            }, false, out var observer, out _));
+            adjust.SetEnabled(true);
+            observer.SetEnabled(true);
+            registry.Invoke(IntPtr.Zero, 0, 1, Original);
+            CollectionAssert.AreEqual(new[] { "original:1", "adjust:1", "observer:1", "original:2", "adjust:2" }, trace);
+            trace.Clear();
+            registry.Invoke(IntPtr.Zero, 0, 3, Original);
+            CollectionAssert.AreEqual(new[] { "original:3", "adjust:3", "observer:3" }, trace);
+        }
+
+        [TestMethod]
+        public void EdgeAdjustmentsRunBeforeEveryObserverAndShareIsolation()
+        {
+            var trace = new List<string>();
+            int reports = 0;
+            var registry = new TileRefreshRegistry(() => { }, _ => { }, (_, __) => reports++);
+            void Original(IntPtr _, int y, int tile) => trace.Add("original");
+            // A low order number on an observer does not move it ahead of a higher-ordered adjustment.
+            Assert.IsTrue(registry.TryRegister("obs", "first", -5, (_, __) => trace.Add("observer"), false, out var observer, out _));
+            Assert.IsTrue(registry.TryRegister("adj", "late", 9, (_, __) => trace.Add("adjust-late"), true, out var late, out _));
+            Assert.IsTrue(registry.TryRegister("adj", "early", 1, (y, tile) =>
+            {
+                trace.Add($"adjust-early:{y}/{tile}");
+                registry.Invoke(IntPtr.Zero, 0, 0, Original);
+                throw new InvalidOperationException("adjustment");
+            }, true, out var early, out _));
+            // Adjustments and observers share one identity space.
+            Assert.IsFalse(registry.TryRegister("adj", "late", 0, (_, __) => { }, false, out _, out _));
+            observer.SetEnabled(true);
+            late.SetEnabled(true);
+            early.SetEnabled(true);
+            registry.Invoke(IntPtr.Zero, 4, 77, Original);
+            CollectionAssert.AreEqual(new[] { "original", "adjust-early:4/77", "original", "adjust-late", "observer" }, trace);
+            Assert.AreEqual(1, reports);
+            Assert.AreEqual(1L, registry.CallbackFailures);
+
+            // The two-pass dispatch itself allocates nothing (counting callbacks, warm registry).
+            int adjusted = 0, observed = 0;
+            var quiet = new TileRefreshRegistry(() => { }, _ => { }, (_, __) => { });
+            Assert.IsTrue(quiet.TryRegister("q", "adjust", 0, (_, __) => adjusted++, true, out var quietAdjust, out _));
+            Assert.IsTrue(quiet.TryRegister("q", "observe", 0, (_, __) => observed++, false, out var quietObserve, out _));
+            quietAdjust.SetEnabled(true);
+            quietObserve.SetEnabled(true);
+            for (int i = 0; i < 2000; i++) quiet.Invoke(IntPtr.Zero, 0, 0, NoOp);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20000; i++) quiet.Invoke(IntPtr.Zero, 0, 0, NoOp);
+            Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before, "Managed dispatcher allocations with adjustments");
+            Assert.AreEqual(22000, adjusted);
+            Assert.AreEqual(22000, observed);
+        }
+
+        [TestMethod]
         public void InstallationRefusalDoesNotPublishARegistration()
         {
             var registry = new TileRefreshRegistry(() => throw new InvalidOperationException("foreign owner"),

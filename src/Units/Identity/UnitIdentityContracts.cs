@@ -44,6 +44,12 @@ namespace APIShared.Units
         /// <remarks>Allocation-free lookup without the engine lock. The list contains only this registered variant, including pending
         /// recruits. It grants no native liveness, thread or gameplay authority; revalidate exact live identity before simulation work.</remarks>
         public IReadOnlyList<UnitIdentitySnapshot> GetMembers() => runtime.Members(Definition);
+        /// <summary>Sets this variant's own values (its type row); null properties keep the carrier's values.</summary>
+        /// <remarks>The values are copied. Set them during startup, identically on every peer. A later call replaces the row.</remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        public bool TrySetValues(UnitVariantValues values, out string reason) => UnitVariantValuesRuntime.Set(Definition, values, out reason);
+        /// <summary>A copy of this variant's values, or null when none were set.</summary>
+        public UnitVariantValues GetValues() => UnitVariantValuesRuntime.Get(Definition.Owner, Definition.Id);
     }
 
     /// <summary>Owner-bound registration and lock-free presentation reads for shared troop variant identities.</summary>
@@ -54,7 +60,8 @@ namespace APIShared.Units
         /// <summary>Registers during initialized Unity startup, before a native world exists. IDs and owners accept 1–128 nonblank characters.</summary>
         /// <remarks>Registrations last for the process, reject duplicate owner/ID pairs and accept carrier values 0–65535. Register
         /// unconditionally on every simulation peer. First registration starts lifecycle, marked-unit reconciliation and one versioned
-        /// simulation-relevant SaveGamesAndMaps record. Existing consumer save formats are not imported automatically. Check every result.</remarks>
+        /// simulation-relevant SaveGamesAndMaps record. APIShared repairs this registry during an admitted native multiplayer resync.
+        /// Existing consumer save formats are not imported automatically. Check every result.</remarks>
         public bool TryRegisterVariant(string variantId, int nativeType, out UnitVariantRegistration registration, out string reason) =>
             UnitIdentityRuntime.Instance.Register(owner, variantId, nativeType, out registration, out reason);
         /// <summary>Whether a valid identity snapshot is published for the current native world. Lock-free and nonmutating.</summary>
@@ -65,6 +72,7 @@ namespace APIShared.Units
         /// <summary>Reads this owner's exact current native identity while the caller holds the engine monitor.</summary>
         /// <remarks>Use for simulation decisions. Applies this native world's staged identity restore first, then revalidates liveness,
         /// GlobalId, carrier and pending transformation; no native pointer escapes and no gameplay command is issued.
+        /// During native multiplayer repair, only an authenticated Chore already executing under the engine monitor can use this query.
         /// A successful read is no purchase/command authorization and remains valid only within the caller's protected boundary.</remarks>
         public bool TryGetLive(int unitId, uint globalId, out UnitIdentitySnapshot identity) =>
             UnitIdentityRuntime.Instance.TryGetLive(owner, unitId, globalId, out identity);

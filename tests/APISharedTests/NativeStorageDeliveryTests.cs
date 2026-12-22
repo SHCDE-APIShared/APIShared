@@ -88,6 +88,43 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void RestoredReceiptSequenceAndOneCarriedItemAllowExactlyOneNewDeliveryPerPeer()
+        {
+            var hostState = new NativeStorageState();
+            var good = Register(hostState);
+            using (var actor = new ActorBuffer())
+            {
+                Assert.AreEqual(GoodsTransactionStatus.Applied, hostState.PrepareExchange(
+                    good, 1, actor.Destination, 1, 0, out var initial, out string reason), reason);
+                using (initial) initial.Publish();
+            }
+            hostState.Capture(out byte[] goods, out byte[] stores);
+            Assert.IsTrue(NativeStorageState.TryRestore(hostState.GetRegistrations(), goods, stores,
+                out NativeStorageState clientState, out string restoreReason), restoreReason);
+
+            foreach (var state in new[] { hostState, clientState })
+            {
+                var backend = new Backend();
+                var delivery = new NativeStorageDeliveryEngine(backend);
+                using (var actor = new ActorBuffer())
+                lock (backend.EngineMonitor)
+                {
+                    actor.Cargo = 1;
+                    Assert.AreEqual(1L, state.GetLastSequence(good.OwnerGuid));
+                    Assert.IsTrue(delivery.TryDeliver(state, good, backend.CurrentWorld, actor.Destination,
+                        actor.Actor, out _, out string reason), reason);
+                    Assert.IsFalse(delivery.TryDeliver(state, good, backend.CurrentWorld, actor.Destination,
+                        actor.Actor, out _, out _));
+                    Assert.AreEqual((short)0, actor.Cargo);
+                    Assert.AreEqual(2, state.GetQuantity(good, actor.Destination));
+                    Assert.AreEqual(2L, state.GetLastSequence(good.OwnerGuid));
+                }
+            }
+            hostState.Capture(out goods, out stores);
+            Equal(goods, stores, clientState);
+        }
+
+        [TestMethod]
         public void StockpileCapacityCannotOpenAfterRevocationBeforeStartupPublication()
         {
             var capacity = new StockpileCapacityPublication();
@@ -226,6 +263,31 @@ namespace APISharedTests
                 short original = actor.Cargo;
                 Assert.IsFalse(engine.TryDeliver(state, good, backend.CurrentWorld, actor.Destination, actor.Actor, out _, out _));
                 Assert.AreEqual(original, actor.Cargo); Assert.AreEqual((ushort)0xA55A, actor.Adjacent);
+                Equal(goods, stores, state);
+            }
+        }
+
+        [TestMethod]
+        public void MissingOrStaleWorkshopAuthorityDoesNotPublishThroughTheWallet()
+        {
+            var state = new NativeStorageState();
+            var good = Register(state);
+            state.Capture(out byte[] goods, out byte[] stores);
+            var backend = new Backend { Allowed = false };
+            var delivery = new NativeStorageDeliveryEngine(backend);
+            using (var actor = new ActorBuffer())
+            lock (backend.EngineMonitor)
+            {
+                Assert.IsFalse(delivery.TryDeliver(state, good, backend.CurrentWorld, actor.Destination, actor.Actor,
+                    out _, out _));
+
+                // Even when the broad wallet path is permitted, a stale explicit workshop
+                // authorization must fail closed instead of falling back to that path.
+                backend.Allowed = true;
+                var previous = new NativeStorageRuntime.WorkshopDeliveryAuthority(backend.EngineMonitor, new object(), actor.Actor);
+                Assert.IsFalse(delivery.TryDeliver(state, good, backend.CurrentWorld, actor.Destination, actor.Actor,
+                    out _, out _, authority: previous));
+                Assert.AreEqual((short)2, actor.Cargo);
                 Equal(goods, stores, state);
             }
         }

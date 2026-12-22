@@ -161,12 +161,14 @@ namespace APIShared.Economy
         // protected reader 3 report it TooNew and keep its bytes. The ordinary descriptor
         // reads 1..4 but still treats protected3 as not readable (TooNew/passive), exactly
         // as the former reader2 descriptor did.
+        // The protected descriptor reads 1..3 and 5 (protected with the stockpile section). An
+        // ordinary 4/4 record carries no cohort marker, so it stays TooNew/passive there.
         internal VersionedSaveDataRegistration CreateSaveRegistration(bool critical) =>
             new VersionedSaveDataRegistration(APISharedPlugin.PluginGuid, NativeStorageProductionSave.RecordIdentifier,
-                critical ? 3 : NativeStorageState.StockpileRecordVersion, 1,
+                critical ? NativeStorageState.ProtectedStockpileRecordVersion : NativeStorageState.StockpileRecordVersion, 1,
                 critical ? new[] { "ledger", "stores", NativeStorageProductionSave.CriticalMarkerEntry } : new[] { "ledger", "stores" }, Capture, Loaded)
             { Scope = VersionedSaveScope.SaveGamesAndMaps, SimulationRelevant = true, Prepared = Prepare,
-              PassiveVersions = critical ? null : new[] { 3 } };
+              PassiveVersions = new[] { critical ? NativeStorageState.StockpileRecordVersion : NativeStorageState.ProtectedRecordVersion } };
 
         private bool EnsureInitialized(out string reason)
         {
@@ -283,6 +285,8 @@ namespace APIShared.Economy
                 return Block(reason = "The original storage cohort record must remain passive.");
             if (blocked) { reason = failure ?? "The native-storage record is blocked."; return false; }
             if (ReferenceEquals(world, boundWorld) && state != null) return true;
+            if (clock.Context.Mode.IsRealMultiplayer && WeaponProductionRuntime.RequiresMultiplayerWorkshopRestore)
+            { reason = "The loaded workshop and storage are awaiting joint publication."; return false; }
             if (current == null || staged == null || stagedSession == 0 || stagedSession != current.Mission ||
                 stagedSession != (MissionLifecycleService.ActiveContext?.SessionId ?? 0))
             { reason = "The matching storage archive is not prepared yet."; return false; }
@@ -302,7 +306,10 @@ namespace APIShared.Economy
             }
             if (criticalPreparedSource != null)
             {
-                if (candidate.HasStockpileData) return Block(reason = "Protected native storage cannot carry stockpile-sector data.");
+                // Planned and validated before the lease; a refused lease leaves no marker behind.
+                if (!TryActivateStockpile(prepared.Absent, candidate, out NativeStorageState activated,
+                    out StockpileMarkerWrite[] markerWrites, out reason)) return false;
+                if (!ReferenceEquals(world, MissionLifecycleService.NativeWorld)) { reason = "World replacement interrupted storage activation."; return false; }
                 lock (importSync)
                 {
                     if (HasPendingImports || !ReferenceEquals(preparedLoad, prepared) || !ReferenceEquals(staged, pending) ||
@@ -314,9 +321,13 @@ namespace APIShared.Economy
                         archiveOrigin, createdOrigin, world, current.Mission, out var lease, out reason)) return false;
                     using (lease)
                     {
-                        state = candidate; Volatile.Write(ref boundWorld, world); staged = null;
+                        // Raw marker stores only: every address and value was validated above.
+                        if (markerWrites.Length != 0) StockpileAccess.Store(markerWrites);
+                        state = activated; Volatile.Write(ref boundWorld, world); staged = null;
                     }
                 }
+                if (markerWrites.Length != 0) StockpileAccess.Refresh(markerWrites);
+                candidate = activated;
             }
             else
             {
@@ -395,6 +406,27 @@ namespace APIShared.Economy
             if (!state.TryGetBalance(good, player, out balance)) { reason = "The good or player is unavailable."; return false; }
             reason = string.Empty; return true;
         }
+
+        // At the raw boundary the new world is not yet bound. Read only the matching staged
+        // archive and count only stock on unchanged live storage identities.
+        internal bool TryPeekRestoredStock(CustomGoodId good, long missionSession, int player, out int quantity)
+        {
+            quantity = 0;
+            if (!CapacityReady || blocked || HasPendingImports || engine == null || !Monitor.IsEntered(engine) ||
+                missionSession <= 0 || missionSession != MissionLifecycleService.ExecutingSessionId ||
+                stagedSession != missionSession || staged == null) return false;
+            foreach (var row in staged.RowsForGood(good))
+            {
+                if (row.Player != player || row.Kind != StoragePool.Granary) continue;
+                var probe = readProbe(row.Slot);
+                if (probe.IsLive && probe.GlobalId == row.GlobalId && probe.PlayerId == player && probe.Kind == row.Kind)
+                    quantity += row.Quantity;
+            }
+            return true;
+        }
+
+        internal ReadOnlySpan<NativeStorageState.Row> ObserveGoodRows(CustomGoodId good) =>
+            EnsureWorld(out _, out _) ? state.RowsForGood(good) : default;
 
         internal bool TryGetQuantity(NativeStoredGood good, NativeStorageSnapshot expected, out int quantity, out string reason)
         {

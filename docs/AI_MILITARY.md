@@ -79,6 +79,20 @@ contribution. Registration can succeed before the native backend is available.
 
 The melee profile admits tunnelers to the ordinary swordsman raid slot when the
 native type table would reject them. The lord's AIC still chooses recruitment.
+While the rule is active, a raid entry for a tunneler whose lord has no
+Tunneler's Guild is skipped and the raid recruitment pass continues with the next
+entry. The game would otherwise end the pass there, so the lord's other raid
+units were not recruited. Garrison, siege and supplemental moat recruitment,
+other unit types and missions without an active rule keep the game's behavior.
+The recruitment hook returns through the existing Fixes horse-purchasing hook
+when it starts at the adjacent continuation.
+The same hook also serves troop variants from lord files: a garrison, raid, siege
+or moat digger entry that names a variant with `UnitVariantValues.RecruitBuilding`
+is recruited without the carrier's native building (barracks, mercenary post,
+Bedouin palisade) while the AI player owns a living building of that variant.
+Two more hooks do the same for bodyguards and economy protection troops. The building becomes
+the recruitment building of that entry; this needs no `AiRaidAdmission` rule and
+is not used in real multiplayer.
 Existing AI military admission recognizes the profile while it is active.
 Several consumers can request the same audited combination. Any enabled
 contribution is sufficient locally, and all peers must have an enabled
@@ -154,6 +168,15 @@ exception-isolated observations at shared process-owned boundaries. Their before
 after pair has an invocation ID and completion state; observers cannot cancel,
 rewrite or replay native work. Consumers must not hook the same native entries.
 
+`AiGlobalTaskEvents.TryRegisterAdjustment` is the one exception for the siege-task
+lists: an adjustment runs after the native builder returned normally and before every
+after observer, ordered by owner and ID, on the simulation thread of the AI tick.
+It may extend or correct the freshly built lists of the observed owner and
+target through a native layout it validated itself. Every peer builds the lists in the
+same tick, so an adjustment must depend only on synchronized state, must not call back
+into AI decisions and must leave the lists valid if it fails. After observers then see
+the adjusted lists.
+
 ### Observing melee building orders
 
 Register with `MeleeAttackPointEvents.TryRegister` during `LibraryLoaded` after
@@ -225,6 +248,25 @@ when the host has no records. Admission binds roster, map, AIV/settings and each
 peer's whole selected file; the native phase accepts only the immutable confirmed
 ticket and unchanged local file. This supplements existing save readiness rather
 than assuming the ordinary map-header CRC covers appended mod records.
+
+## Multiplayer repair
+
+The military service registers a host-authoritative record after the shared
+resync channel initializes. During Vanilla repair it suspends assignment work.
+Order observation admits an Ally order already selected for execution at the
+start boundary and stays suspended for the subsequent repair transfers.
+The provider prepares a replacement for the tracked units,
+private protection, additional quota markers, engineering history, order ledger
+and pending work. Pending work keeps its queue order and native-tick wait budget.
+
+Preparation checks relevant identities and the quota mirror against the
+repaired native world. Publication does not repeat detach, quarantine, native
+orders or resource changes. The provider does not change the local save or the
+native player-slot mapping. A recorded Idle order remains distinct from an
+unobserved order. This provider participates in Vanilla repair. In admitted
+multiplayer worlds, APIShared also compares its semantic digest at 200-tick
+checkpoints and logs the record if peers disagree. This diagnostic can run
+independently of Vanilla's repair. It issues no repair command.
 
 ## Verification
 

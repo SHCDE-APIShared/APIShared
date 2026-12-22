@@ -35,7 +35,9 @@ namespace APIShared.DependencyBootstrap
         private static void Run(string[] args)
         {
             if (args.Length == 3 && args[1] == "pair") { PairContract.Read(args[2]); Console.WriteLine("PASS: built pair validated by runtime contract"); return; }
-            PairTests.Run(game); ContractTests.Run(game);
+            if (args.Length == 2 && args[1] == "projectiles") { ProjectileEventCorrectionTests.Run(); return; }
+            if (args.Length != 2) throw new ArgumentException("Supply the game directory and a temporary fixture directory.");
+            PairTests.Run(game, args[1]); ContractTests.Run(args[1]); ProjectileEventCorrectionTests.Run();
         }
     }
 
@@ -44,13 +46,13 @@ namespace APIShared.DependencyBootstrap
         private static MethodInfo Start => typeof(BepInEx.Bootstrap.Chainloader).GetMethod("Start");
         private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
 
-        internal static void Run(string game)
+        internal static void Run(string fixtureRoot)
         {
             TestLogging();
             TestEarlyEntry();
-            TestRemovedPlugin();
+            TestRemovedPlugin(fixtureRoot);
             EarlyPluginActivationTests.Run();
-            EarlyProviderTests.Run();
+            EarlyProviderTests.Run(Path.Combine(fixtureRoot, "early-providers"));
             var pluginInfo=(BepInEx.PluginInfo)Activator.CreateInstance(typeof(BepInEx.PluginInfo),true);
             var entryName=typeof(BepInEx.PluginInfo).GetProperty("TypeName",BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic);
             entryName.SetValue(pluginInfo,"Actual.Loader.Entry",null);
@@ -104,9 +106,9 @@ namespace APIShared.DependencyBootstrap
             });
         }
 
-        private static void TestRemovedPlugin()
+        private static void TestRemovedPlugin(string fixtureRoot)
         {
-            string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(fixtureRoot, "removed-plugin");
             var rootProperty = typeof(BepInEx.Paths).GetProperty("GameRootPath");
             var setter = rootProperty.GetSetMethod(true);
             object previousRoot = rootProperty.GetValue(null, null);

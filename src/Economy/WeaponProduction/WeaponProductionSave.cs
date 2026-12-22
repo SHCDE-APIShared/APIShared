@@ -49,11 +49,19 @@ namespace APIShared.Economy
         internal static string CombineDigest(string first, string second) =>
             SavedDigest(Encoding.UTF8.GetBytes("weapon-workshop/1\n" + first + "\n" + second));
 
-        internal static byte[] InspectSave(string path)
+        internal static byte[] InspectSave(string path) => InspectSave(path, false, out _, out _);
+
+        internal static byte[] InspectSave(string path, bool inspectWorkshopStorage,
+            out string storageFingerprint, out string storageError)
         {
+            storageFingerprint = string.Empty;
+            storageError = null;
             if (string.IsNullOrEmpty(path) || !MapArchive.TryLoad(path, out MapArchive archive)) return null;
             using (archive)
             {
+                if (inspectWorkshopStorage)
+                    try { storageFingerprint = NativeStorageRuntime.InspectMultiplayerWorkshopArchive(archive); }
+                    catch (InvalidDataException error) { storageError = error.Message; }
                 byte[] record = archive.TryReadBinaryFile("_SE_ModData_" + SaveIdentifier + ".msgpack", true);
                 if (record == null) return null;
                 var decoded = VersionedSaveRecordCodec.Decode(record, 2);
@@ -91,6 +99,8 @@ namespace APIShared.Economy
             if (preparedSave == null) return true;
             if (!MatchesSavedCatalog(preparedSave, frozen))
             { WorkerProductionWorldSafety.Fault("The saved weapon-workshop catalogue is unavailable or differs."); return false; }
+            if (RequiresMultiplayerWorkshopRestore && MissionLifecycleService.ActiveContext?.Mode.IsRealMultiplayer == true)
+                return true; // Publish with storage once the outer load has established the exact native world.
 
             ValidateSave(preparedSave, out int buildingCount, out int workerCount);
             int workerStart = SaveHeaderBytes + BuildingWireBytes * buildingCount;
@@ -124,9 +134,17 @@ namespace APIShared.Economy
             return true;
         }
 
-        internal static bool RestoreVerified(byte[] selected) => selected == null
+        internal static bool RestoreVerified(byte[] selected, bool deferred = false) => selected == null
             ? !failedPreparation && preparedSave == null
-            : !failedPreparation && restoredSave && preparedSave != null && preparedSave.AsSpan().SequenceEqual(selected);
+            : !failedPreparation && (deferred || restoredSave) && preparedSave != null && preparedSave.AsSpan().SequenceEqual(selected);
+
+        internal static void CompleteMultiplayerWorkshopRestore(long session, byte[] selected, string storageFingerprint)
+        {
+            if (!RestoreVerified(selected, deferred: true))
+                throw new InvalidDataException("The workshop rows differ from the selected peer checkpoint.");
+            NativeStorageRuntime.Instance.RestoreMultiplayerWorkshop(session, preparedSave, storageFingerprint);
+            restoredSave = true;
+        }
 
         private static void ResetSaveLoad()
         { preparedSave = null; failedPreparation = false; restoredSave = false; }
@@ -138,11 +156,23 @@ namespace APIShared.Economy
             frozenSaveVersion = SaveReaderVersion(frozen);
             frozenCaptureRequired = saveHandle != null || HasHudDemand;
             if (!HasHudDemand) return;
+            frozenSave = CaptureWorkshopRows(forRepair: HasStoredOutputDemand &&
+                MissionLifecycleService.NativeClock?.Context.Mode.IsRealMultiplayer == true);
+        }
+
+        internal static void ValidateFrozenMultiplayerWorkshop(NativeStorageState storage) =>
+            PrepareWorkshopLoad(frozenSave, storage);
+
+        private static byte[] CaptureWorkshopRows(bool forRepair = false)
+        {
             var savedBuildings = buildings.OrderBy(pair => pair.Key)
                 .Where(pair => TryBuilding(pair.Key, pair.Value.GlobalId, out _) &&
                     (pair.Value.Next != null || HasCurrentBatch(pair.Value))).ToArray();
-            var savedWorkers = workers.OrderBy(pair => pair.Key).Where(pair => IsBatchActorCurrent(pair.Value)).ToArray();
-            if (savedBuildings.Length == 0 && savedWorkers.Length == 0) return;
+            var savedWorkers = workers.OrderBy(pair => pair.Key)
+                .Where(pair => IsBatchActorCurrent(pair.Value) &&
+                    (!forRepair || pair.Value.Option.StoredOutput == null || pair.Value.Phase == BatchPhase.Cargo ||
+                     TryBuilding(pair.Value.BuildingId, pair.Value.BuildingGlobalId, out _))).ToArray();
+            if (savedBuildings.Length == 0 && savedWorkers.Length == 0) return null;
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream))
             {
@@ -162,9 +192,10 @@ namespace APIShared.Economy
                     WriteWorkerWire(pair.Key, workerRow);
                     writer.Write(workerRow);
                 }
-                frozenSave = stream.ToArray();
+                byte[] snapshot = stream.ToArray();
+                ValidateSave(snapshot, out _, out _);
+                return snapshot;
             }
-            ValidateSave(frozenSave, out _, out _);
         }
 
         private static int OptionIndex(WeaponProductionOption option)

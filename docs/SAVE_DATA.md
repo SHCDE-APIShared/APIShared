@@ -102,7 +102,9 @@ is permanent even if later shared-source startup fails; that process remains
 blocked until restart/reconfiguration. Enrollments and
 callbacks live for the process, with no unregister, `Dispose` or asynchronous
 cancellation. An enrolled save needs the qualified native writer and owned logical
-save context; enrollment alone cannot manufacture that context.
+save context; enrollment alone cannot manufacture that context. Enrollment is therefore
+refused when neither the normal/editor framework context nor the optional Script
+Extender provider is available.
 Every archived participant also needs a complete readable origin whose positive
 mission association matches the current native world. Zero or mismatched source
 session IDs refuse saving, including state-only cohorts.
@@ -376,10 +378,10 @@ and keep such data in a separate record. At most 64 registrations may declare it
 ([SavegameLoadCoordinator](../src/Savegames/SavegameLoadCoordinator.cs)) reads, on every
 player, that player's own copy of the selected save and takes the SHA-256 of each declared
 record's stored bytes (or notes that the record is absent or unreadable). Clients send their
-list with their readiness confirmation; the host compares each list with its own and releases
-the load only when every player's settings fingerprint and declared records match.
+list with their readiness confirmation; the host compares each list with its own. Known
+equivalent representations can share a comparison digest without altering the saved bytes.
 
-**What is not compared.** Undeclared records; mod settings (the agreement already brings
+**What is not compared.** The contents of undeclared records; mod settings (the agreement already brings
 every client's host settings to the saved values and compares their fingerprint); anything in
 memory, such as state of an earlier single-player mission or of the lobby; other saves; the
 rest of the save file, whose bytes can legitimately differ between players. Players can
@@ -387,21 +389,44 @@ therefore change settings and play single-player freely before loading a shared 
 save. Loading that save then replaces earlier state: the load reports each record with
 `Restored` or `NoRecord`, and kept entries of the earlier mission are dropped.
 
-**On a difference.** The load does not start. Every player sees an explanation naming the
+**On an advisory difference.** The host warns the lobby and continues preparation. The warning names the
 player, the mod (owner GUID) and the record, and whether the record differs, is missing on one
 side, is unreadable, or is declared by only one side (different mod versions). At most three
-differences are listed. A hash comparison detects differences only; it neither copies nor
-repairs data.
+differences are listed. The host writes one Error entry per differing declared record and peer,
+with local-only fingerprints and the expected correction. Construction payments are compared as
+receipts. Equivalent encodings are accepted. On supported native saves, readiness verifies which
+receipts the startup cleanup will discard, warns about that correction, and compares the remaining
+receipts. A difference that could change a refund blocks the start. An unreadable or unsupported
+native identity table cannot establish that a receipt is stale.
+Unrecognized mod record names produce a local warning, and their data
+continues through the ordinary local load path.
 
-**Protocol version.** The readiness packets carry protocol version 2. A player whose
-APIShared build speaks the first, unversioned protocol, or a later one, is named in a message
-saying the versions differ, and the load is blocked. A build that cannot read version-2
-packets cannot confirm either; the host's 60-second timeout then names the players that did
-not confirm.
+**Automatic repair after launch.** A mod can call `ResyncRegistration.TryAssociateSaveRecord`
+during startup when its automatic checkpoints compare the simulation state restored from a
+same-owner save registration and its repair replaces that state. If the peers agreed on an intact
+automatic resync service, readiness warns that an automatic correction is expected after launch.
+The repair still uses two complete divergent samples and a safe native decision point.
+
+**Authoritative records.** APIShared can align its AI military and AutoTrade records when
+their gameplay contents differ. The authenticated host supplies bounded record chunks under
+the current lobby attempt, and clients confirm their selected records together. Equal records
+need no transfer. A verified host AutoTrade record can replace a damaged client entry.
+An absent host AutoTrade record leaves permission unconfirmed and uses the existing native
+default behavior. An invalid authoritative host record rejects the selected attempt.
+AI data undergoes native identity checks before application. AutoTrade applies through its
+ordinary native completion boundary while retaining the local archive's provenance. Each
+player's original file and stored player slot remain intact.
+
+**Protocol version.** Save readiness uses protocol 5. Recognized older save proposals can
+receive a scoped cancellation in their own version. No mismatched version participates in a
+save launch. A later unknown save format retains only its version for the diagnostic, and
+peers that cannot interpret the proposal cannot confirm it. The separate map-readiness
+channel retains its own protocol 4 and its existing packet format.
 
 **Cost.** Nothing runs per tick. Per multiplayer load request, when at least one record is
-declared and another player is present, each player reads its save's mod data archive once
-and hashes the declared records. On an 8 MiB test save with a 256 KiB declared record this
+declared and another player is present, each player hashes the declared archive records.
+The host reads an agreed payload only when requested, except for the bounded AutoTrade
+permission check. On an 8 MiB test save with a 256 KiB declared record the digest pass
 took about 6 ms, against about 12 ms for the whole-file SHA-256 the agreement already takes
 twice per player (`SavegameReadinessProtocolTests`: warm file cache, .NET Framework test host,
 not the game's Mono runtime; not a frame-time measurement). Each declared record adds its
@@ -468,11 +493,12 @@ NativeStorage delays first state publication until this entire matching load pas
 has finished, even during reentrant Prepared/Loaded queries. Early unavailable
 results do not permanently block a valid in-progress load.
 
-NativeStorage's protected outer record is version 3 with minimum reader 3; its
+NativeStorage's protected outer record is version 3 with minimum reader 3 (5/5 once
+the catalog carries a stockpile good); its
 `ledger`/`stores` payloads retain stores schema 1 or 2. Reader 2 reports `TooNew`
 and retains the protected bytes. An ordinary record whose stores entry carries the
 stockpile section (`STK1`) is version 4 with minimum reader 4, so reader 2 and the
-protected reader 3 report it `TooNew` and keep its bytes; ordinary records without
+protected reader report it `TooNew` and keep its bytes; ordinary records without
 that section keep version 1/1 or 2/2. The ordinary descriptor reads 1 to 4 and still
 treats protected3 as `TooNew`/passive. Legacy records remain readable, including a markerless future record version with
 an older compatible minimum reader; unknown entries keep their existing retention.
@@ -703,8 +729,11 @@ under [Public limits](#public-limits).
 `VersionedSaveDataRegistration.RequireAtomicWrite` is additive and defaults to false.
 Register opted-in records after native initialization and inspect
 `VersionedSaveData.IsAtomicWriteAvailable`. It reports whether the protected writer
-and at least one archive context route are available. Registration also checks that
-there is a route for the declared scope and reports why it cannot register. The
+and the normal/editor save context are available, either through the framework producer
+or a bound optional Script Extender provider. Synchronized or Trail support alone does not
+qualify, because every scope also writes manual, quick and local autosaves. Registration
+reports why it cannot register; the feature then stays dormant and saves proceed without
+its records. The
 startup log identifies unavailable routes separately. A bound optional Script Extender
 provider is checked again on the actual call.
 
@@ -773,3 +802,27 @@ across peers. Prepare detached bytes in `Prepared`, apply only matching candidat
 and avoid applying them again or clearing them in later `Loaded`/mission-start callbacks.
 These events do not synchronize or authorize gameplay. A missing old record may explicitly
 restore empty metadata while leaving existing native state unchanged.
+
+## Capturing active simulation work
+
+Register required simulation state with both `SimulationRelevant` and
+`RequireAtomicWrite` once the route is available, before enabling the feature.
+Use the archive scope that owns the state. Keep the existing registration for
+the lifetime of the process. The registry checks the immutable registration
+list by identity and rechecks in-scope obligations when a callback adds a slot.
+
+The engine monitor covers a shared snapshot. Capture must be read-only and
+bounded even when paused, immediately after load or between two orders.
+Serialize the outstanding effect, original payment, stable object identities
+and elapsed simulation time. A replacement order takes ownership of all
+source-specific fields. For example, a construction request clears the siege
+unit identity even if the previous ammunition request has already completed.
+Use the same invariants for checkpoints and multiplayer repair.
+
+Stage by mission attempt and rebind process-local reservations once. Verify
+native ownership before acting on a restored link. Preserve elapsed time
+through an immediate second save. A successful empty capture explicitly
+clears completed work. Never substitute empty or previously loaded data for
+a failed required capture. Keep existing readers and migrate versioned changes
+explicitly. Test empty, active, cancelled, completed and replacement orders
+against uninterrupted execution, including the first subsequent action.

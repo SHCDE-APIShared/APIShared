@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -19,12 +20,16 @@ namespace APIShared.Units
     internal struct UnitIdentityProbe
     {
         internal bool Alive;
+        // Not dead, but not in the "alive" state either: a recruit changes from peasant to carrier through such states (the native
+        // transformation, 0x195D10), and a mark must survive those ticks.
+        internal bool Transient;
         internal uint GlobalId;
         internal int NativeType, TransformType;
         internal bool Matches(uint globalId, int carrier, int peasant, out bool pending)
         {
-            pending = Alive && GlobalId == globalId && globalId != 0 && NativeType == peasant && NativeType != carrier && TransformType == carrier;
-            return Alive && GlobalId == globalId && globalId != 0 && (NativeType == carrier || pending);
+            bool present = (Alive || Transient) && GlobalId == globalId && globalId != 0;
+            pending = present && NativeType == peasant && NativeType != carrier && TransformType == carrier;
+            return present && (NativeType == carrier || pending);
         }
     }
 
@@ -37,6 +42,14 @@ namespace APIShared.Units
         internal UnitIdentitySnapshot Snapshot => new UnitIdentitySnapshot(Owner, Variant, NativeType, UnitId, GlobalId, Pending);
     }
 
+    internal enum UnitIdentityRepairMode : byte
+    {
+        Active = 0,
+        Unreadable = 1,
+        TooNew = 2,
+        Unregistered = 3
+    }
+
     // Engine-independent identity state. Runtime serializes every write through the real engine monitor;
     // published views are never mutated, so presentation reads take no simulation lock. A single mark, unmark
     // or pending change publishes incrementally (UnitIdentityPublication); binding, restore and broad
@@ -45,6 +58,9 @@ namespace APIShared.Units
     internal sealed class UnitIdentityRegistry
     {
         internal const int MaximumMarks = 16384, MaximumBytes = 1048576;
+        internal const int MaximumRepairBytes = MaximumBytes + MaximumMarks + CatalogDigestBytes;
+        private const int CatalogDigestBytes = 32;
+        private const int SaveMagic = 0x31444955, RepairMagic = 0x31524955; // UID1 / UIR1
         private readonly Func<int, UnitIdentityProbe> read;
         private readonly Func<object> world;
         private readonly Func<bool> canMutate;
@@ -78,6 +94,8 @@ namespace APIShared.Units
             }
             return true;
         }
+        internal bool TryGetDefinition(string owner, string id, out UnitVariantDefinition definition) =>
+            definitions.TryGetValue(UnitVariantDefinition.KeyFor(owner, id), out definition);
         internal bool Register(string owner, string id, int type, out UnitVariantDefinition definition, out string reason)
         {
             definition = null;
@@ -89,8 +107,18 @@ namespace APIShared.Units
             reason = string.Empty; return true;
         }
 
-        internal static bool AllowsMutation(bool holdsMonitor, bool knownWorld, bool multiplayer, bool nativeTick, bool authenticatedChore) =>
-            holdsMonitor && knownWorld && (!multiplayer || nativeTick || authenticatedChore);
+        internal static bool AllowsMutation(bool holdsMonitor, bool knownWorld, bool multiplayer, bool nativeTick,
+            bool authenticatedChore, bool repairInProgress = false) =>
+            holdsMonitor && knownWorld && (!multiplayer || authenticatedChore || nativeTick && !repairInProgress);
+
+        internal static bool RepairHasActiveLedger(UnitIdentityRepairMode local, ReadOnlySpan<byte> host)
+        {
+            if (local == UnitIdentityRepairMode.Active && host.Length >= 8 + CatalogDigestBytes) return true;
+            if (local == UnitIdentityRepairMode.Unregistered && host.IsEmpty) return false;
+            if ((local == UnitIdentityRepairMode.Unreadable || local == UnitIdentityRepairMode.TooNew) &&
+                host.Length == 1 && host[0] == (byte)local) return false;
+            throw new InvalidDataException("Peers disagree on whether unit variant identities are available for repair.");
+        }
 
         private bool Admit(out string reason)
         {
@@ -191,13 +219,14 @@ namespace APIShared.Units
             encodedBytes -= RowBytes(old.Owner, old.Variant); marks.Remove(slot); PublishUnmark(definition.Key, slot); return true;
         }
 
+        // A null owner reads any owner's mark (UnitCatalog); owner-bound clients always pass their own GUID.
         internal bool TryGet(string owner, int slot, uint globalId, out UnitIdentitySnapshot identity)
         {
             identity = default;
             var snapshot = Volatile.Read(ref published);
             object current = world();
             if (current == null || !ReferenceEquals(snapshot.World, current) || globalId == 0 ||
-                !snapshot.TryGetMark(slot, out var found) || found.GlobalId != globalId || found.OwnerGuid != owner ||
+                !snapshot.TryGetMark(slot, out var found) || found.GlobalId != globalId || (owner != null && found.OwnerGuid != owner) ||
                 !ReferenceEquals(current, world())) return false;
             identity = found; return true;
         }
@@ -219,16 +248,18 @@ namespace APIShared.Units
                 return current != null && ReferenceEquals(snapshot.World, current) && ReferenceEquals(current, world());
             }
         }
-        internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition)
+        internal IReadOnlyList<UnitIdentitySnapshot> Members(UnitVariantDefinition definition) => PublishedMembers(definition.Key);
+        internal IReadOnlyList<UnitIdentitySnapshot> PublishedMembers(string key)
         {
             var snapshot = Volatile.Read(ref published);
             object current = world();
-            return current != null && ReferenceEquals(snapshot.World, current) && snapshot.TryGetMembers(definition.Key, out var result) &&
+            return current != null && ReferenceEquals(snapshot.World, current) && snapshot.TryGetMembers(key, out var result) &&
                 ReferenceEquals(current, world()) ? result : Empty;
         }
 
         internal void Clear()
         {
+            if (marks.Count > 0) { Interlocked.Increment(ref ClearsWithMarks); Interlocked.Add(ref MarksCleared, marks.Count); }
             marks.Clear(); boundWorld = null; stagedRestore = null; stagedSession = 0; encodedBytes = 8;
             ClearReservations();
             Publish();
@@ -271,14 +302,19 @@ namespace APIShared.Units
             ClearReservations();
             Publish();
         }
+        /// <summary>Counters for game tests (read by reflection): marks dropped by reconciliation, clears that dropped marks,
+        /// world changes seen by reconciliation, and the mark count at the last reconciliation.</summary>
+        internal static long ReconcileRemovals, ClearsWithMarks, MarksCleared, WorldChanges, LastMarkCount;
         internal void Reconcile()
         {
             object current = world();
-            if (current == null || !ReferenceEquals(current, boundWorld)) { if (boundWorld != null) Clear(); return; }
+            if (current == null || !ReferenceEquals(current, boundWorld)) { if (boundWorld != null) { Interlocked.Increment(ref WorldChanges); Clear(); } return; }
+            LastMarkCount = marks.Count;
             removed.Clear(); changedRows.Clear();
             foreach (var item in marks.Values)
             {
-                if (!read(item.UnitId).Matches(item.GlobalId, item.NativeType, peasant, out bool pending)) removed.Add(item.UnitId);
+                UnitIdentityProbe probe = read(item.UnitId);
+                if (!probe.Matches(item.GlobalId, item.NativeType, peasant, out bool pending)) { removed.Add(item.UnitId); Interlocked.Increment(ref ReconcileRemovals); }
                 else if (item.Pending != pending) { item.Pending = pending; changedRows.Add(item); }
             }
             if (removed.Count == 0 && changedRows.Count == 0) return;
@@ -293,16 +329,18 @@ namespace APIShared.Units
             changedRows.Clear();
         }
         // Complete rebuild. Only rows of a registered variant with its carrier are visible; others stay dormant.
-        private void Publish()
+        private void Publish() => Volatile.Write(ref published, BuildPublication(boundWorld, marks));
+
+        private UnitIdentityPublication BuildPublication(object current, Dictionary<int, UnitIdentityRow> rows)
         {
-            var visible = new List<KeyValuePair<string, UnitIdentitySnapshot>>(marks.Count);
-            foreach (var item in marks.Values)
+            var visible = new List<KeyValuePair<string, UnitIdentitySnapshot>>(rows.Count);
+            foreach (var item in rows.Values)
             {
                 string key = UnitVariantDefinition.KeyFor(item.Owner, item.Variant);
                 if (!definitions.TryGetValue(key, out var definition) || definition.NativeType != item.NativeType) continue;
                 visible.Add(new KeyValuePair<string, UnitIdentitySnapshot>(key, item.Snapshot));
             }
-            Volatile.Write(ref published, UnitIdentityPublication.Build(boundWorld, visible));
+            return UnitIdentityPublication.Build(current, visible);
         }
 
         // One visible row added or replaced at its slot. previousKey is the variant key of the row the slot
@@ -341,31 +379,125 @@ namespace APIShared.Units
             byte[] bytes = Encode();
             return ReferenceEquals(expected, world()) ? bytes : null;
         }
-        internal byte[] Encode()
+        internal byte[] CaptureRepair()
         {
-            var ordered = new List<UnitIdentityRow>(marks.Values);
+            object current = RequireRepairWorld();
+            var valid = new List<UnitIdentityRow>(marks.Count);
+            foreach (var item in marks.Values)
+                if (read(item.UnitId).Matches(item.GlobalId, item.NativeType, peasant, out bool pending))
+                    valid.Add(new UnitIdentityRow { Owner = item.Owner, Variant = item.Variant, NativeType = item.NativeType,
+                        UnitId = item.UnitId, GlobalId = item.GlobalId, Pending = pending });
+            if (!ReferenceEquals(current, world()))
+                throw new InvalidOperationException("The unit identity world changed during repair capture.");
+            return Encode(valid, CatalogDigest());
+        }
+
+        internal PreparedRepair PrepareRepair(byte[] bytes)
+        {
+            object current = RequireRepairWorld();
+            var restored = Decode(bytes, CatalogDigest());
+            var next = new Dictionary<int, UnitIdentityRow>(restored.Count);
+            int nextBytes = 8;
+            foreach (var item in restored)
+            {
+                if (!read(item.UnitId).Matches(item.GlobalId, item.NativeType, peasant, out bool pending) ||
+                    item.Pending != pending)
+                    throw new InvalidDataException("A host variant mark does not match the repaired unit at slot " + item.UnitId + ".");
+                next.Add(item.UnitId, item);
+                nextBytes += RowBytes(item.Owner, item.Variant);
+            }
+            if (nextBytes > MaximumBytes)
+                throw new InvalidDataException("Unit identity repair exceeds the saved byte limit.");
+            if (!ReferenceEquals(current, world()))
+                throw new InvalidOperationException("The unit identity world changed during repair preparation.");
+            return new PreparedRepair(next, nextBytes, BuildPublication(current, next));
+        }
+
+        private object RequireRepairWorld()
+        {
+            object current = world();
+            if (current == null || !ReferenceEquals(current, boundWorld) || stagedRestore != null || reservedRows != 0)
+                throw new InvalidOperationException("Unit identity repair requires a bound native world with no pending restore or acquisition.");
+            return current;
+        }
+
+        internal void CommitRepair(PreparedRepair prepared)
+        {
+            marks = prepared.Marks;
+            encodedBytes = prepared.EncodedBytes;
+            Volatile.Write(ref published, prepared.Publication);
+        }
+
+        internal sealed class PreparedRepair
+        {
+            internal PreparedRepair(Dictionary<int, UnitIdentityRow> marks, int encodedBytes, UnitIdentityPublication publication)
+            { Marks = marks; EncodedBytes = encodedBytes; Publication = publication; }
+
+            internal Dictionary<int, UnitIdentityRow> Marks { get; }
+            internal int EncodedBytes { get; }
+            internal UnitIdentityPublication Publication { get; }
+        }
+
+        private byte[] CatalogDigest()
+        {
+            var keys = new List<string>(definitions.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true)))
+            using (var hash = SHA256.Create())
+            {
+                foreach (string key in keys)
+                {
+                    writer.Write(key);
+                    writer.Write(definitions[key].NativeType);
+                }
+                writer.Flush();
+                return hash.ComputeHash(stream.GetBuffer(), 0, (int)stream.Length);
+            }
+        }
+
+        internal byte[] Encode() => Encode(new List<UnitIdentityRow>(marks.Values), catalogDigest: null);
+
+        private byte[] Encode(List<UnitIdentityRow> ordered, byte[] catalogDigest)
+        {
             ordered.Sort((a, b) => { int c = StringComparer.Ordinal.Compare(a.Owner, b.Owner); if (c != 0) return c;
                 c = StringComparer.Ordinal.Compare(a.Variant, b.Variant); return c != 0 ? c : a.UnitId.CompareTo(b.UnitId); });
-            using (var stream = new MemoryStream(encodedBytes))
+            bool repair = catalogDigest != null;
+            using (var stream = new MemoryStream(encodedBytes + (repair ? CatalogDigestBytes + ordered.Count : 0)))
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true)))
             {
-                writer.Write(0x31444955); writer.Write(ordered.Count);
+                writer.Write(repair ? RepairMagic : SaveMagic);
+                writer.Write(ordered.Count);
+                if (repair) writer.Write(catalogDigest);
                 foreach (var item in ordered)
-                { writer.Write(item.Owner); writer.Write(item.Variant); writer.Write(item.NativeType); writer.Write(item.UnitId); writer.Write(item.GlobalId); }
+                {
+                    writer.Write(item.Owner); writer.Write(item.Variant); writer.Write(item.NativeType); writer.Write(item.UnitId); writer.Write(item.GlobalId);
+                    if (repair) writer.Write(item.Pending);
+                }
                 writer.Flush();
-                if (stream.Length > MaximumBytes) throw new InvalidDataException("Identity payload exceeds 1 MiB.");
+                if (stream.Length > (repair ? MaximumRepairBytes : MaximumBytes))
+                    throw new InvalidDataException("Identity payload exceeds its byte limit.");
                 return stream.ToArray();
             }
         }
-        internal static IReadOnlyList<UnitIdentityRow> Decode(byte[] bytes)
+
+        internal static IReadOnlyList<UnitIdentityRow> Decode(byte[] bytes) => Decode(bytes, expectedCatalog: null);
+
+        private static IReadOnlyList<UnitIdentityRow> Decode(byte[] bytes, byte[] expectedCatalog)
         {
-            if (bytes == null || bytes.Length < 8 || bytes.Length > MaximumBytes) throw new InvalidDataException("Invalid identity payload length.");
+            bool repair = expectedCatalog != null;
+            int prefix = 8 + (repair ? CatalogDigestBytes : 0);
+            if (bytes == null || bytes.Length < prefix || bytes.Length > (repair ? MaximumRepairBytes : MaximumBytes))
+                throw new InvalidDataException("Invalid identity payload length.");
             using (var stream = new MemoryStream(bytes, false))
             using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true)))
             {
-                if (reader.ReadInt32() != 0x31444955) throw new InvalidDataException("Unsupported identity payload.");
+                if (reader.ReadInt32() != (repair ? RepairMagic : SaveMagic)) throw new InvalidDataException("Unsupported identity payload.");
                 int count = reader.ReadInt32();
-                if (count < 0 || count > MaximumMarks || count > (bytes.Length - 8) / 16) throw new InvalidDataException("Invalid identity count.");
+                if (count < 0 || count > MaximumMarks || count > (bytes.Length - prefix) / (repair ? 17 : 16))
+                    throw new InvalidDataException("Invalid identity count.");
+                if (repair && !reader.ReadBytes(CatalogDigestBytes).AsSpan().SequenceEqual(expectedCatalog))
+                    throw new InvalidDataException("The host unit variant catalog differs.");
                 var rows = new List<UnitIdentityRow>(count); var slots = new HashSet<int>();
                 for (int i = 0; i < count; i++)
                 {
@@ -373,6 +505,12 @@ namespace APIShared.Units
                         NativeType = reader.ReadInt32(), UnitId = reader.ReadInt32(), GlobalId = reader.ReadUInt32() };
                     if (!ValidText(item.Owner) || !ValidText(item.Variant) || item.NativeType < 0 || item.NativeType > ushort.MaxValue ||
                         item.UnitId <= 0 || item.GlobalId == 0 || !slots.Add(item.UnitId)) throw new InvalidDataException("Invalid or duplicate identity row.");
+                    if (repair)
+                    {
+                        byte pending = reader.ReadByte();
+                        if (pending > 1) throw new InvalidDataException("Invalid pending unit identity value.");
+                        item.Pending = pending != 0;
+                    }
                     rows.Add(item);
                 }
                 if (stream.Position != stream.Length) throw new InvalidDataException("Trailing identity data.");

@@ -147,7 +147,8 @@ namespace APIShared.Buildings
                 var manager = GameBuildingManagerAPI.Instance;
                 if (manager == null || !BuildingAccess.TryGetById(manager, packet.BuildingId, out GameBuilding* building, out _) ||
                     building == null || building->r_AliveState != AliveState.IsAlive || building->r_GlobalId != packet.GlobalId ||
-                    !table.AppliesTo(building->r_BuildingType) || building->r_PlayerIdOwner != message.SenderPlayerId)
+                    !table.AppliesTo(building->r_BuildingType) || building->r_PlayerIdOwner != message.SenderPlayerId ||
+                    (table.OriginalBuildingsOnly && !VariantIdentity.IsOriginalBuilding(packet.BuildingId, packet.GlobalId)))
                     return;
                 if (packet.AllOfSameType)
                     ApplySameType(table, manager.GetBuildingsAsSpan(), building->r_BuildingType, message.SenderPlayerId, packet);
@@ -171,7 +172,8 @@ namespace APIShared.Buildings
             {
                 ref GameBuilding building = ref buildings[spanIndex];
                 if (building.r_AliveState == AliveState.IsAlive && building.r_GlobalId != 0 &&
-                    building.r_BuildingType == type && building.r_PlayerIdOwner == playerId)
+                    building.r_BuildingType == type && building.r_PlayerIdOwner == playerId &&
+                    (!table.OriginalBuildingsOnly || VariantIdentity.IsOriginalBuilding(spanIndex + 1, building.r_GlobalId)))
                     table.Memory.Set(spanIndex + 1, building.r_GlobalId, packet.ValueIndex, packet.Value);
             }
         }

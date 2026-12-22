@@ -30,6 +30,7 @@ namespace APIShared.Units.AiMilitary
     {
         private static readonly object sync = new object();
         private static Entry[] entries = new Entry[0];
+        private static Entry[] adjustments = new Entry[0];
         private static long invocation;
         /// <summary>True when the single native publisher is validated and installed.</summary>
         public static bool IsAvailable => Native.AiMilitaryNativeObservers.IsReady;
@@ -48,7 +49,28 @@ namespace APIShared.Units.AiMilitary
             }
             reason = string.Empty; return true;
         }
+        /// <summary>Registers one unique owner-local adjustment of the freshly built siege-task lists of the
+        /// observed owner and target. It runs only after the original builder returned normally, before every after
+        /// observer, ordered by ordinal owner/ID, on the original simulation thread of the AI tick,
+        /// with no replay, dispatch or cancellation. Unlike observers it may change those native lists, through a
+        /// layout it validated itself. Every peer builds the lists in the same tick, so an adjustment must depend only
+        /// on synchronized state and must not call back into AI decisions. Exceptions are isolated and reported; an
+        /// adjustment must leave the lists valid when it fails. Register after LibraryLoaded.</summary>
+        public static bool TryRegisterAdjustment(string ownerGuid, string id, Action<AiGlobalTaskObservation> adjust, out string reason)
+        {
+            if (!IsAvailable) { reason = "The native global task publisher is unavailable."; return false; }
+            if (string.IsNullOrWhiteSpace(ownerGuid) || string.IsNullOrWhiteSpace(id) || adjust == null)
+            { reason = "Owner, registration ID and an adjustment are required."; return false; }
+            lock (sync)
+            {
+                if (OrderedRegistrations.Contains(adjustments, Entry.Key, ownerGuid, id)) { reason = "Duplicate global task adjustment."; return false; }
+                Volatile.Write(ref adjustments, OrderedRegistrations.WithAdded(adjustments, new Entry(ownerGuid, id, null, adjust), Entry.Key));
+                Native.AiMilitaryNativeObservers.EnableObservation();
+            }
+            reason = string.Empty; return true;
+        }
         internal static Entry[] Snapshot => Volatile.Read(ref entries);
+        internal static Entry[] Adjustments => Volatile.Read(ref adjustments);
         internal static long NextInvocation() => Interlocked.Increment(ref invocation);
         internal static void Publish(Entry[] snapshot, bool before, AiGlobalTaskObservation observation)
         {
@@ -58,6 +80,16 @@ namespace APIShared.Units.AiMilitary
                 {
                     try { Internal.RuntimeHealth.Failure(ApiSharedRuntime.ProcessInstance.Logger,
                         "ai-global-task-observer/" + entry.Owner + "/" + entry.Id, true, "Global task observer failed: " + error); } catch { }
+                }
+        }
+        internal static void Adjust(Entry[] snapshot, AiGlobalTaskObservation observation)
+        {
+            foreach (var entry in snapshot)
+                try { entry.After(observation); }
+                catch (Exception error)
+                {
+                    try { Internal.RuntimeHealth.Failure(ApiSharedRuntime.ProcessInstance.Logger,
+                        "ai-global-task-adjustment/" + entry.Owner + "/" + entry.Id, true, "Global task adjustment failed: " + error); } catch { }
                 }
         }
         internal sealed class Entry

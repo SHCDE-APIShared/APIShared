@@ -18,7 +18,10 @@ is an existing native type in 0–65535; it does not allocate a new native slot.
 Duplicate owner/variant registrations are rejected. Definitions and callbacks
 live for the process. Acquiring the client installs nothing; the first valid
 registration starts the existing lifecycle, archive and native-tick observers.
-The service adds no native hook and scans only marked slots.
+The identity service scans only marked slots. The first troop variant enables the optional
+lord-file recruitment integration during startup. The first configured speed, range, pathfinding
+or European recruitment destination uses its own native hook group. Register those capabilities
+on Unity before the first mission. Later updates may use groups that were already installed.
 
 ## Exact identity and ownership
 
@@ -105,6 +108,30 @@ Binding a world, restoring a save and reconciling more than 32 changes in one ti
 rebuild the view once. There is no position/facing,
 AI-state or general unit-table snapshot in this API.
 
+## Naming another mod's troops
+
+`UnitCatalog` is a read-only, cross-owner view of every registration, for mods that
+configure other mods' troops (balance tables, AI files, user interfaces) without a
+code change per troop. Nothing in it mutates.
+
+- `UnitCatalog.KeyOf(ownerGuid, variantId)` is the canonical text key: both parts
+  percent-encoded (UTF-8; letters, digits and `-._~` unchanged) and joined by `:`.
+  Usual IDs keep their plain form, `mod.guid:mamluk`; IDs containing `:` or spaces
+  still get a key of their own.
+- `UnitCatalog.TryFind(ownerGuid, variantId, out entry)` is the exact lookup for code.
+- `UnitCatalog.TryResolve(name, out entry, out reason)` is for interactive input.
+  It accepts canonical keys and unique bare variant IDs (trimmed, case-insensitive).
+  Save the selected entry's `Key`.
+- `UnitCatalog.TryResolveKey(key, out entry)` reads a saved canonical key using an
+  exact ordinal comparison. If the registration is absent, it returns false even
+  when another mod has a bare variant ID equal to that key.
+- `UnitCatalog.TryGet` and `TryGetLive` read any owner's mark through the same path
+  as `UnitIdentityClient`, with the same world, GlobalId and monitor checks.
+
+Mods register during startup and may be absent. Keep unresolved keys, resolve again
+when `UnitCatalog.Count` changes, and log each refusal once. See the
+[compiled example](../examples/ThirdPartyMod/UnitCatalogExample.cs).
+
 ## Save and load
 
 One `VersionedSaveData` record, `APIShared.UnitIdentities.v1`, holds all owners with
@@ -139,18 +166,31 @@ mutation/exposure for that load and retain original bytes through VersionedSaveD
 The service cannot veto a game load; consumers whose simulation requires identity
 must gate their own feature if identity registration/restoration is unavailable.
 
-The existing multiplayer record comparison detects differing copies of the saved
-identity record before loading; it repairs nothing. It is not a running-state
-checksum or registration-catalog agreement. Existing Byzantine/Ranger save formats
-are untouched. A consumer migration must explicitly validate and mark its own
-legacy identities at a permitted post-load boundary; no legacy record is guessed.
+The multiplayer load comparison reports differing copies of the saved identity
+record. During a native multiplayer resync, APIShared separately captures the
+host's still-valid marks without changing the live registry. It compares variant
+catalogs and verifies each host mark against the repaired slot, GlobalId, carrier,
+and pending recruitment state. The fully prepared registry and its immutable
+lookup view are published together before simulation resumes. Unregistered variants
+remain dormant. A matching unreadable or newer record leaves the service
+dormant on both peers and preserves their local archive bytes. A dormant peer
+cannot publish an active host registry. Live queries and mutations pause during
+repair, with an exception for an authenticated Chore already selected for
+execution when repair begins. The late host capture includes its marks.
+Multiplayer mutations require the shared repair provider to be available.
+
+Existing Byzantine/Ranger save formats are untouched. A consumer migration must
+explicitly validate and mark its own legacy identities at a permitted post-load
+boundary; no legacy record is guessed.
 
 ## Verification boundary
 
 `Core.Tests.UnitIdentityTests` exercises the actual registry/codec using a native
 reader boundary: unsigned identities, conflicts, paid pending recruits, world
 replacement, canceled deletion, dormant records, canonical bytes, malformed loads
-and zero-allocation reads. A randomized test compares incremental publication with an
+and zero-allocation reads. Repair coverage checks stale slots, divergent recruitment
+state and catalog mismatches before commit, plus immutable views and pure capture.
+A randomized test compares incremental publication with an
 independent model, including retained member lists. A scaling test bounds the
 allocation of one mark: in a Debug .NET 10 test run (BelowNormal priority, not Unity or
 Mono) one mark/unmark took about 1 µs and 9 KB with 200 or 4,000 existing marks,
@@ -158,3 +198,52 @@ against about 125 µs/68 KB and 946 µs/855 KB for the previous full rebuild.
 Installed interop validation pins the pending-carrier
 field at offset 710, width 2, within the 1168-byte packed SE unit view. These checks
 do not establish in-game rendering, purchase correctness or two-peer determinism.
+
+## Variant orders and type-specific settings
+
+Use `APIShared.VariantIdentity.Unit` for presentation and `LiveUnit` for simulation under the
+engine monitor. Use `Building` for a committed building mark. Read the one-based slot and nonzero
+GlobalId from the same live object and recheck before mutation. A rule for a particular native
+type applies only to `VariantKind.Original`. Skip pending recruits, variants and unknown identities.
+General rules such as repair, all-soldier health and safety fixes can deliberately cover all variants.
+
+### Before spending resources
+
+A native type alone cannot distinguish a new troop from its carrier. Resolve an order from
+`UnitCatalog.Entries` or [BuildingVariants.Entries](BUILDING_VARIANTS.md). Use `Order.Key` as an
+opaque settings key. Missing rows contribute no restriction or surcharge. Each owner and variant
+has a separate key even when two variants use the same carrier.
+
+```csharp
+if (!UnitCatalog.TryFind(pluginGuid, variantId, out var entry)) return false;
+if (!VariantOrders.TryQuote(entry.Order, playerId, out var preview)) return false;
+if (preview.Remaining == 0) return false;
+
+// Inside an authorized synchronized simulation action, once per item
+return VariantOrders.TryPurchase(entry.Order, playerId, quote =>
+    BuyAndMarkOne(playerId, entry, quote.ExtraCosts));
+```
+
+The example's `BuyAndMarkOne` belongs to the producing mod. Combine its own price with every
+extra good, including gold, before checking affordability. Use checked arithmetic and reserve
+identity capacity with `MarkAfter` where applicable. Acquire, pay and mark one item or roll back
+on failure. A pending recruit needs its identity before returning. Requote for each additional
+item. Use the same order for availability and execution. Drop carrier-only limit calls in the
+variant path. Keep the ordinary path for original recruits.
+
+`VariantOrders.TryRegister` adds a process-wide read-only quote provider. Register it once on
+every peer. `LimitTo` intersects capacities and `AddCost` adds nonnegative amounts per good.
+No provider means unlimited capacity and zero extras. Providers run synchronously in ordinal
+owner order. They must be safe in the caller's context. A preview is advisory. The actual
+purchase repeats the quote and refuses a zero capacity, provider failure or nested purchase.
+`Current(playerId)` identifies the purchase only inside that synchronous callback on that thread.
+
+### Boundaries
+
+The order API does not send a command, debit goods or override the game's global cost tables.
+A later mark cannot retroactively identify a purchase. Local placement selection is only a UI
+hint in multiplayer. For queued work, transmit the stable variant identity in the producing mod's
+synchronized command and resolve it again on execution. Do not retain a quote across ticks.
+For custom construction charges the producer also owns any refund receipt. An existing
+`HumanConstructionCostRegistration` can set `OriginalsOnly` to skip its ordinary extras inside
+a building order. Existing registrations default to their previous behavior.
