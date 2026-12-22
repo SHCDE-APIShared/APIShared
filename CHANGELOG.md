@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Compatibility fixes in 0.102.1
+
+- Avoid duplicate trail controls and save handlers when an older modpack still supplies ExtendedData.
+- Keep older Pathfinding command checks compatible and respect command cancellation by other mods.
+
 ### Shared native function entries in 0.102.0
 
 - Mods can share an audited entry with ordered callbacks, vetoes, result edits,
