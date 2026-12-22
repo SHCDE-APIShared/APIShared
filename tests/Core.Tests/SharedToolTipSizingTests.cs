@@ -5,6 +5,23 @@ using Noesis;
 namespace Core.Tests {
  [TestClass]
  public sealed class SharedToolTipSizingTests {
+  [TestMethod] public void NewWrapperForEnabledPopupUsesNativeReferenceAndRestoresScaler(){
+   var source=new Button {ScreenScaleX=3,ScreenScaleY=3};source.Load();
+   var first=new ToolTip {ScalerEnabled=true};
+   SharedToolTipSizing.SetReferenceElement(first,source);
+   SharedToolTipSizing.SetReferenceFontSize(first,14);
+   SharedToolTipSizing.SetEnabled(first,true);
+   var reopened=new ToolTip();
+   reopened.CopyNativeValuesFrom(first);
+   reopened.Load();reopened.IsOpen=true;
+   SharedToolTipSizing.Apply(reopened);
+   Assert.AreEqual(42f,reopened.FontSize);
+   source.ScreenScaleX=source.ScreenScaleY=1.5f;source.Resize();
+   Assert.AreEqual(21f,reopened.FontSize);
+   SharedToolTipSizing.SetEnabled(reopened,false);Assert.IsTrue(reopened.ScalerEnabled);
+   reopened.FontSize=9;source.Resize();SharedToolTipSizing.Apply(reopened);
+   Assert.AreEqual(9f,reopened.FontSize);
+  }
   [TestMethod] public void SourceReferenceMatchesHudPixelsAndReturnsScalerOwnershipOnDisable(){
    var viewport=new Grid {ActualWidth=1000,ScreenScaleX=3,ScreenScaleY=3};
    var source=new Button {ScreenScaleX=3,ScreenScaleY=3};viewport.Children.Add(source);source.Load();

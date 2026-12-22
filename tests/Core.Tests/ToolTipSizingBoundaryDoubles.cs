@@ -1,15 +1,18 @@
 // External Noesis dependency-property boundary only; production sizing and pixel math are source linked.
 namespace Noesis {
  public class DependencyPropertyChangedEventArgs:System.EventArgs {public object NewValue;public DependencyPropertyChangedEventArgs(object value){NewValue=value;}}
- public class PropertyMetadata {internal object Default;internal System.Action<DependencyObject,DependencyPropertyChangedEventArgs> Changed;public PropertyMetadata(object value,System.Action<DependencyObject,DependencyPropertyChangedEventArgs> changed){Default=value;Changed=changed;}}
+ public class PropertyMetadata {internal object Default;internal System.Action<DependencyObject,DependencyPropertyChangedEventArgs> Changed;public PropertyMetadata(object value,System.Action<DependencyObject,DependencyPropertyChangedEventArgs> changed=null){Default=value;Changed=changed;}}
  public class DependencyProperty {public static readonly object UnsetValue=new();internal PropertyMetadata Metadata;public static DependencyProperty RegisterAttached(string name,System.Type type,System.Type owner,PropertyMetadata metadata)=>new(){Metadata=metadata};}
  public class DependencyObject {
   private readonly Dictionary<DependencyProperty,object> values=new();
+  internal void CopyNativeValuesFrom(DependencyObject previous){
+   foreach(var pair in previous.values)values[pair.Key]=pair.Value;
+  }
   internal System.Exception ReadLocalFailure;
   public object GetValue(DependencyProperty property){var value=values.TryGetValue(property,out var local)?local:property.Metadata.Default;return value is BindingBase binding?binding.Value:value;}
   public object ReadLocalValue(DependencyProperty property){if(ReadLocalFailure!=null)throw ReadLocalFailure;return values.TryGetValue(property,out var value)?value:DependencyProperty.UnsetValue;}
-  public void ClearValue(DependencyProperty property){var before=GetValue(property);values.Remove(property);var after=GetValue(property);if(!Equals(before,after))property.Metadata.Changed(this,new DependencyPropertyChangedEventArgs(after));}
-  public void SetValue(DependencyProperty property,object value){var before=GetValue(property);values[property]=value;var after=GetValue(property);if(!Equals(before,after))property.Metadata.Changed(this,new DependencyPropertyChangedEventArgs(after));}
+  public void ClearValue(DependencyProperty property){var before=GetValue(property);values.Remove(property);var after=GetValue(property);if(!Equals(before,after))property.Metadata.Changed?.Invoke(this,new DependencyPropertyChangedEventArgs(after));}
+  public void SetValue(DependencyProperty property,object value){var before=GetValue(property);values[property]=value;var after=GetValue(property);if(!Equals(before,after))property.Metadata.Changed?.Invoke(this,new DependencyPropertyChangedEventArgs(after));}
  }
  public class BindingBase {public object Value;}
  public static class BindingOperations {public static BindingBase GetBindingBase(DependencyObject target,DependencyProperty property)=>target.ReadLocalValue(property) as BindingBase;public static void SetBinding(DependencyObject target,DependencyProperty property,BindingBase binding)=>target.SetValue(property,binding);}

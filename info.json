@@ -3,13 +3,37 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.102.1",
+  "Version": "0.102.5",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.102.5",
+      "Changes": [
+        "Prevent two consecutive reservations from claiming the last horse before the game updates the stable counter."
+      ]
+    },
+    {
+      "Version": "0.102.4",
+      "Changes": [
+        "Keep tooltip text at the correct size when reopening the lord overview settings after resolution changes."
+      ]
+    },
+    {
+      "Version": "0.102.3",
+      "Changes": [
+        "Find settings whose titles and tooltips use indexed translations, including Pathfinding and Spectator."
+      ]
+    },
+    {
+      "Version": "0.102.2",
+      "Changes": [
+        "Keep AI market observations available when the sell policy loads at a different memory address."
+      ]
+    },
     {
       "Version": "0.102.1",
       "Changes": [

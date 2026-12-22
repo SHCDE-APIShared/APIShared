@@ -3389,7 +3389,9 @@ Use its receipt only to undo the change before returning from the same
 synchronous game operation.
 
 The game still owns the used-horse recount and replenishment timer. Availability
-uses the current total, used count and fully empty slot pairs. Reservations use
+subtracts the larger of the used count and the number of nonempty slot pairs
+from the current stock. This accounts for a new reservation before the next
+recount without counting existing reservations twice. Reservations use
 the game's existing saved fields. The receipt is transient. Loading a save in
 the current format skips the legacy migration that rebuilds reservations from
 knights. Verify save compatibility separately if your mod supports older formats.

@@ -10,6 +10,79 @@ namespace APIShared.Tests
     public unsafe class StableHorseAccessTests
     {
         [TestMethod]
+        public void EverySlotPatternRespectsStockAndBothOccupancyBounds()
+        {
+            GameBuilding stable = Stable(100, 1, 0);
+            var world = new World();
+            world.Buildings.Add(10, (IntPtr)(&stable));
+            var horses = new StableHorseAccess(world);
+            for (byte stock = 0; stock <= 4; stock++)
+            for (byte used = 0; used <= 4; used++)
+            for (int pattern = 0; pattern < 256; pattern++)
+            {
+                stable.r_TotalHorses = stock;
+                stable.r_UsedHorses = used;
+                var free = new List<int>();
+                for (int i = 0; i < 4; i++)
+                {
+                    int pair = (pattern >> (2 * i)) & 3;
+                    (&stable.r_UsedHorse1UnitId)[i] = (ushort)(pair & 1);
+                    (&stable.r_UsedHorse1GlobalId)[i] = (uint)(pair & 2);
+                    if (pair == 0) free.Add(i);
+                }
+                int expected = 0;
+                for (int n = 1; n <= stock; n++)
+                    if (used + n <= stock && 4 - free.Count + n <= stock) expected++;
+                var candidates = horses.FindAvailable(1, 4);
+                Assert.AreEqual(expected, horses.CountAvailable(1));
+                Assert.AreEqual(expected, candidates.Count);
+                for (int i = 0; i < expected; i++) Assert.AreEqual(free[i], candidates[i].Slot);
+            }
+        }
+
+        [TestMethod]
+        public void LastHorseRejectsSecondClaimAndStaleReleaseAfterRebuild()
+        {
+            GameBuilding stable = Stable(100, 1, 1);
+            GameUnit first = Unit(11);
+            GameUnit second = Unit(22);
+            var world = new World();
+            world.Buildings.Add(10, (IntPtr)(&stable));
+            world.Units.Add(1, (IntPtr)(&first));
+            world.Units.Add(2, (IntPtr)(&second));
+            var horses = new StableHorseAccess(world);
+            var original = horses.FindAvailable(1, 1)[0];
+            var competing = horses.FindAvailable(1, 1)[0];
+            Assert.IsTrue(horses.TryReserve(original, 1, 11));
+            Assert.IsFalse(horses.TryReserve(competing, 2, 22));
+            var fresh = horses.FindAvailable(1, 1);
+            Assert.IsFalse(fresh.Count > 0 && horses.TryReserve(fresh[0], 2, 22),
+                "A fresh request must not reserve the same horse through a different slot.");
+            Assert.AreEqual(0, horses.CountAvailable(1));
+            Assert.AreEqual(0u, second.r_LinkedStableGlobalId);
+            Assert.IsTrue(horses.Matches(original, 1, 11));
+            Assert.IsTrue(horses.TryRelease(original, 1, 11));
+            Assert.IsTrue(horses.TryReserve(competing, 2, 22));
+            Assert.IsFalse(horses.TryRelease(original, 1, 11));
+            Assert.IsTrue(horses.Matches(competing, 2, 22));
+            Assert.IsTrue(horses.TryRelease(competing, 2, 22));
+
+            stable.r_AliveState = default;
+            Assert.AreEqual(0, horses.CountAvailable(1));
+            stable = Stable(200, 1, 1);
+            Assert.IsFalse(horses.TryReserve(competing, 2, 22));
+            var replacement = horses.FindAvailable(1, 1)[0];
+            Assert.IsTrue(horses.TryReserve(replacement, 2, 22));
+            Assert.IsFalse(horses.TryRelease(competing, 2, 22));
+            Assert.IsFalse(horses.TryConsume(competing, 2, 22, true, true, out _));
+            Assert.IsTrue(horses.Matches(replacement, 2, 22));
+            Assert.AreEqual(200u, second.r_LinkedStableGlobalId);
+            Assert.AreEqual(22u, stable.r_UsedHorse1GlobalId);
+            Assert.IsTrue(horses.TryRelease(replacement, 2, 22));
+            Assert.AreEqual(1, horses.CountAvailable(1));
+        }
+
+        [TestMethod]
         public void CountAndSelectionUseOwnLiveStablesAndFullyEmptySlots()
         {
             GameBuilding first = Stable(100, 1, 3);

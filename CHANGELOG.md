@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Horse reservations in 0.102.5
+
+- Prevent two consecutive reservations from claiming the last horse before the game updates the stable counter.
+
+### Tooltip sizing in 0.102.4
+
+- Keep tooltip text at the correct size when reopening the lord overview settings after resolution changes.
+
+### Settings search in 0.102.3
+
+- Find settings whose titles and tooltips use indexed translations, including Pathfinding and Spectator.
+
+### AI market initialization in 0.102.2
+
+- Keep AI market observations available when the sell policy loads at a different memory address. Prepare the four market entries before installing the inline policy. All entry length and ownership checks remain active.
+
 ### Compatibility fixes in 0.102.1
 
 - Avoid duplicate trail controls and save handlers when an older modpack still supplies ExtendedData.

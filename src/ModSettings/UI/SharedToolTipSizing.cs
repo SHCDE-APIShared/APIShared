@@ -8,7 +8,7 @@ namespace APIShared.ModSettings
     public static class SharedToolTipSizing
     {
         private sealed class State {
-            internal bool PreviousScaler, Applying;
+            internal bool Applying;
             internal FrameworkElement Source, Viewport;
             internal ToolTip Tip;
             internal void Resize(object sender, SizeChangedEventArgs args) { if (Tip.IsOpen) Apply(Tip); }
@@ -21,6 +21,10 @@ namespace APIShared.ModSettings
             }
         }
         private static readonly ConditionalWeakTable<ToolTip, State> states = new ConditionalWeakTable<ToolTip, State>();
+        // Native dependency properties outlive a managed Noesis wrapper. Keep the
+        // original ownership bit on the popup without rooting its view or its model.
+        private static readonly DependencyProperty PreviousScalerProperty = DependencyProperty.RegisterAttached(
+            "PreviousScaler", typeof(bool), typeof(SharedToolTipSizing), new PropertyMetadata(false));
         /// <summary>Attached opt-in; does not change unrelated or Vanilla tooltips.</summary>
         public static readonly DependencyProperty EnabledProperty = DependencyProperty.RegisterAttached(
             "Enabled", typeof(bool), typeof(SharedToolTipSizing), new PropertyMetadata(false, Changed));
@@ -54,18 +58,16 @@ namespace APIShared.ModSettings
             tip.Loaded -= Opened; tip.Closed -= Closed; tip.SizeChanged -= Resized;
             if ((bool)args.NewValue)
             {
-                var state = states.GetValue(tip, _ => new State());
-                state.PreviousScaler = SHCDESE.UI.ToolTipResolutionScale.GetEnabled(tip);
-                state.Tip = tip;
+                tip.SetValue(PreviousScalerProperty, SHCDESE.UI.ToolTipResolutionScale.GetEnabled(tip));
                 SHCDESE.UI.ToolTipResolutionScale.SetEnabled(tip, false);
                 tip.Opened += Opened;
                 tip.Loaded += Opened; tip.Closed += Closed; tip.SizeChanged += Resized;
                 Apply(tip);
             }
-            else if (states.TryGetValue(tip, out var previous))
+            else
             {
-                previous.Detach();
-                SHCDESE.UI.ToolTipResolutionScale.SetEnabled(tip, previous.PreviousScaler);
+                if (states.TryGetValue(tip, out var previous)) previous.Detach();
+                SHCDESE.UI.ToolTipResolutionScale.SetEnabled(tip, (bool)tip.GetValue(PreviousScalerProperty));
                 states.Remove(tip);
             }
         }
@@ -81,7 +83,9 @@ namespace APIShared.ModSettings
         }
         internal static void Apply(ToolTip tip)
         {
-            if (!states.TryGetValue(tip, out var state) || state.Applying) return;
+            if (!GetEnabled(tip)) return;
+            var state = states.GetValue(tip, popup => new State { Tip = popup });
+            if (state.Applying) return;
             var reference = GetReferenceElement(tip);
             if (reference != null) {
                 if (!tip.IsOpen) return;
