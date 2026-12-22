@@ -192,9 +192,17 @@ namespace APIShared.Units
             if (branch == null || instructions.IndexOf(branch) <= instructions.IndexOf(raises[1]))
                 throw new InvalidOperationException("SE target veto no longer skips Original and Post.");
             var cursor = new ILCursor(il);
-            cursor.Goto(raises[0], MoveType.After);
+            // Keep the original Raise/Skip sequence contiguous for existing publishers
+            // (including Pathfinding 0.1.17). The fall-through is reached only for an
+            // accepted Pre. Our participants may still veto, using the same exit.
+            var skipCall = instructions[index + 2].OpCode;
+            var exit = destination as ILLabel ?? il.DefineLabel(branch);
+            cursor.Goto(instructions[index + 3], MoveType.After);
             cursor.Emit(OpCodes.Ldloc, il.Body.Variables[local]);
             cursor.EmitDelegate<Action<TribeIssueOrderWithTargetEventArgs>>(AcceptedTarget);
+            cursor.Emit(OpCodes.Ldloc, il.Body.Variables[local]);
+            cursor.Emit(skipCall, skip);
+            cursor.Emit(OpCodes.Brtrue, exit);
         }
 
         private static void AcceptedTarget(TribeIssueOrderWithTargetEventArgs args)

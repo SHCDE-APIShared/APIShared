@@ -17,11 +17,11 @@
       </Grid>
     </Content>
   </Operation>
-<Operation Type="AddNamespace" AttributeName="extendedData" Value="clr-namespace:ExtendedData;assembly=APIShared" />
-  <Operation Type="SetAttribute" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']"
+<Operation APISharedTrail="integrated" Type="AddNamespace" AttributeName="extendedData" Value="clr-namespace:ExtendedData;assembly=APIShared" />
+  <Operation APISharedTrail="integrated" Type="SetAttribute" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']"
              AttributeName="extendedData:TrailMakerAdvancedHelp.Text"
              Value="{Binding ElementName=ExtendedDataTrailMakerAdvancedOptionsHint, Path=DataContext.CoopAdvancedOptionsHint}" />
-  <Operation Type="InsertAfter" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']">
+  <Operation APISharedTrail="integrated" Type="InsertAfter" XPath="//n:CheckBox[@Name='EnableAdvancedSkirmishCheck']">
     <Content>
       <Grid x:Name="ExtendedDataTrailMakerAdvancedOptionsHint" Visibility="Collapsed" />
     </Content>

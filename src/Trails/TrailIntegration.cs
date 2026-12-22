@@ -12,7 +12,7 @@ namespace ExtendedData
         internal static readonly MissingModSaveChoice SaveChoice = new MissingModSaveChoice();
         private static ExtendedDataRuntime runtime;
         private static APIShared.Presentation.IUiFrameWorkRegistration refresh;
-        internal static bool Available => !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("ExtendedData_Serp");
+        internal static bool Available => !StandaloneTrailCompatibility.IsStandalone;
 
         internal static void Start(ManualLogSource log)
         {

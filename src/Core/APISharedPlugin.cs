@@ -29,6 +29,7 @@ namespace APIShared
         {
             Internal.DebugLogHelper.InitializeDiagnostics(Config, Logger);
             StartupFixSettings.Initialize(Config);
+            ExtendedData.StandaloneTrailCompatibility.Initialize(RuntimeLogger);
             // Before any mod can install a suspending RedBird detour (deadlock safety net; never throws).
             RedBirdThreadPatchPrelink.EnsureBound(RuntimeLogger);
             ModSettings.ModSettingsApplication.InitializeJournalStorage(RuntimeLogger);

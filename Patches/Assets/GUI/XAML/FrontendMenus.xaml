@@ -5,8 +5,8 @@
       <Grid x:Name="APISharedNestedModWarningHost" Width="0" Height="0" IsHitTestVisible="False" />
     </Content>
   </Operation>
-<Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
-  <Operation Type="Add" XPath="//n:Grid[n:StackPanel/n:StackPanel/n:Grid/n:Button[@Name='CoopMenu_Button']]">
+<Operation APISharedTrail="integrated" Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
+  <Operation APISharedTrail="integrated" Type="Add" XPath="//n:Grid[n:StackPanel/n:StackPanel/n:Grid/n:Button[@Name='CoopMenu_Button']]">
     <Content>
       <!-- Sibling of the Vanilla buttons: their commands never receive our routed clicks. -->
       <Grid x:Name="ExtendedDataCoopTrailMenuHost" Panel.ZIndex="20">

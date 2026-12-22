@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Patch xmlns:extendedDataApi="clr-namespace:APIShared.ModSettings;assembly=APIShared" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
+  <Operation APISharedTrail="integrated" Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
   <!-- COMPATIBILITY: Recheck this unique Vanilla binding XPath after game UI or Script Extender XAML updates. -->
-  <Operation Type="Replace" XPath="//n:TextBlock[@Text='{Binding ConfirmationMessage}']">
+  <Operation APISharedTrail="integrated" Type="Replace" XPath="//n:TextBlock[@Text='{Binding ConfirmationMessage}']">
     <Content>
       <ScrollViewer x:Name="ExtendedDataLordUploadWarningScrollViewer"
                     HorizontalScrollBarVisibility="Disabled"
