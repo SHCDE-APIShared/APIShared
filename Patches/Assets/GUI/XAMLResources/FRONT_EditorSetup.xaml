@@ -3,12 +3,12 @@
        xmlns:shared="clr-namespace:APIShared.Internal;assembly=APIShared"
        xmlns:extendedDataApi="clr-namespace:APIShared.ModSettings;assembly=APIShared">
   <!-- One contextual option serves Trail and Custom Lord uploads. -->
-  <Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
-  <Operation Type="SetAttribute"
+  <Operation APISharedTrail="integrated" Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
+  <Operation APISharedTrail="integrated" Type="SetAttribute"
              XPath="//n:TextBox[@Name='WorkshopMapDescription']"
              AttributeName="Height"
              Value="120" />
-  <Operation Type="Add"
+  <Operation APISharedTrail="integrated" Type="Add"
              XPath="//n:Grid[n:TextBox[@Name='WorkshopMapDescription'] and n:Button[@CommandParameter='DoUpload']]">
     <Content>
       <Grid x:Name="ExtendedDataUploadOptionsHost"

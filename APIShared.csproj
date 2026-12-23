@@ -13,7 +13,11 @@
     <LangVersion>latest</LangVersion>
     <DefineConstants>$(DefineConstants);API_SHARED_LOBBY_OBSERVER;API_SHARED_INTERNAL_JSON;API_SHARED_INTERNAL_TOOLTIP</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OutputPath Condition="'$(APISharedArtifactsRoot)' == ''">BepInEx\plugins\APIShared_Serp\</OutputPath>
+    <!-- Only the package driver writes the files covered by the bootstrap manifest.
+         Separate clean inventories keep Rebuild via a ProjectReference out of that package. -->
+    <OutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' == 'true'">BepInEx\plugins\APIShared_Serp\</OutputPath>
+    <OutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' != 'true'">bin\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' != 'true'">obj\standalone\$(Configuration)\</IntermediateOutputPath>
     <OutputPath Condition="'$(APISharedArtifactsRoot)' != ''">$(BaseOutputPath)$(Configuration)\$(TargetFrameworkVersion)\</OutputPath>
     <IntermediateOutputPath Condition="'$(APISharedArtifactsRoot)' != ''">$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFrameworkVersion)\</IntermediateOutputPath>
     <DebugSymbols>true</DebugSymbols>

@@ -3136,6 +3136,88 @@ APIShared.NativeKnowledge.NativeScalarType | UInt32 = 5
 APIShared.NativeKnowledge.NativeScalarType | UInt64 = 7
 APIShared.NativeKnowledge.NativeScalarType | UInt8 = 1
 APIShared.NativeKnowledge.NativeScalarType | Unknown = 0
+APIShared.NativeSites.DetourArguments | public struct APIShared.NativeSites.DetourArguments
+APIShared.NativeSites.DetourArguments | public int Count { get; }
+APIShared.NativeSites.DetourArguments | public long Item[int index] { get; }
+APIShared.NativeSites.DetourCall | public struct APIShared.NativeSites.DetourCall
+APIShared.NativeSites.DetourCall | public APIShared.NativeSites.DetourArguments Arguments { get; }
+APIShared.NativeSites.DetourCall | public APIShared.NativeSites.DetourArguments OriginalArguments { get; }
+APIShared.NativeSites.DetourCall | public APIShared.NativeSites.DetourArguments? PassedArguments { get; }
+APIShared.NativeSites.DetourCall | public APIShared.NativeSites.DetourSignature Signature { get; }
+APIShared.NativeSites.DetourCall | public bool HasContext { get; }
+APIShared.NativeSites.DetourCall | public bool IsFinal { get; }
+APIShared.NativeSites.DetourCall | public bool IsPost { get; }
+APIShared.NativeSites.DetourCall | public bool MatchesContextRva(int managerRva)
+APIShared.NativeSites.DetourCall | public bool OriginalCompleted { get; }
+APIShared.NativeSites.DetourCall | public bool WasSkipped { get; }
+APIShared.NativeSites.DetourCall | public int First { get; set; }
+APIShared.NativeSites.DetourCall | public int Fourth { get; set; }
+APIShared.NativeSites.DetourCall | public int Result { get; set; }
+APIShared.NativeSites.DetourCall | public int Second { get; set; }
+APIShared.NativeSites.DetourCall | public int Third { get; set; }
+APIShared.NativeSites.DetourCall | public long WideResult { get; set; }
+APIShared.NativeSites.DetourCall | public long? OriginalResult { get; }
+APIShared.NativeSites.DetourCall | public object State { get; set; }
+APIShared.NativeSites.DetourCall | public string VetoId { get; }
+APIShared.NativeSites.DetourCall | public string VetoOwner { get; }
+APIShared.NativeSites.DetourCall | public void SetArgument(int index, long value)
+APIShared.NativeSites.DetourCall | public void Skip()
+APIShared.NativeSites.DetourCall | public void SkipWithResult(int replacement)
+APIShared.NativeSites.DetourCall | public void SkipWithWideResult(long replacement)
+APIShared.NativeSites.DetourCallback | public delegate void APIShared.NativeSites.DetourCallback(ref APIShared.NativeSites.DetourCall call)
+APIShared.NativeSites.DetourDiagnostics | public sealed class APIShared.NativeSites.DetourDiagnostics
+APIShared.NativeSites.DetourDiagnostics | public System.Collections.Generic.IReadOnlyList<APIShared.NativeSites.DetourStatus> Entries { get; }
+APIShared.NativeSites.DetourDiagnostics | public int ActiveGroups { get; }
+APIShared.NativeSites.DetourDiagnostics | public int Callbacks { get; }
+APIShared.NativeSites.DetourDiagnostics | public int InactiveGroups { get; }
+APIShared.NativeSites.DetourDiagnostics | public int InstalledEntries { get; }
+APIShared.NativeSites.DetourDiagnostics | public int Owners { get; }
+APIShared.NativeSites.DetourDiagnostics | public int RefusedGroups { get; }
+APIShared.NativeSites.DetourDiagnostics | public int Registrations { get; }
+APIShared.NativeSites.DetourDiagnostics | public int SharedEntries { get; }
+APIShared.NativeSites.DetourGroup | public sealed class APIShared.NativeSites.DetourGroup
+APIShared.NativeSites.DetourGroup | public bool Enabled { get; }
+APIShared.NativeSites.DetourGroup | public void SetEnabled(bool enabled)
+APIShared.NativeSites.DetourRegistration | public sealed class APIShared.NativeSites.DetourRegistration
+APIShared.NativeSites.DetourRegistration | public .ctor(APIShared.NativeSites.DetourTarget target, string id, APIShared.NativeSites.DetourCallback pre, APIShared.NativeSites.DetourCallback post, int order = 0)
+APIShared.NativeSites.DetourRegistration | public .ctor(APIShared.NativeSites.DetourTarget target, string id, APIShared.NativeSites.DetourCallback pre, APIShared.NativeSites.DetourCallback post, int order, APIShared.NativeSites.DetourCallback cleanup)
+APIShared.NativeSites.DetourRegistration | public APIShared.NativeSites.DetourTarget Target { get; }
+APIShared.NativeSites.DetourRegistration | public int Order { get; }
+APIShared.NativeSites.DetourRegistration | public string Id { get; }
+APIShared.NativeSites.DetourSignature | public enum APIShared.NativeSites.DetourSignature : int
+APIShared.NativeSites.DetourSignature | BytePointerInt32 = 10
+APIShared.NativeSites.DetourSignature | BytePointerInt32Byte = 9
+APIShared.NativeSites.DetourSignature | Int32PointerFourInt32 = 15
+APIShared.NativeSites.DetourSignature | Int32PointerInt32 = 2
+APIShared.NativeSites.DetourSignature | Int32PointerThreeInt32 = 0
+APIShared.NativeSites.DetourSignature | Int32PointerTwoInt32 = 4
+APIShared.NativeSites.DetourSignature | Int64PointerInt32TwoUInt32Int32 = 13
+APIShared.NativeSites.DetourSignature | Void = 6
+APIShared.NativeSites.DetourSignature | VoidPointer = 5
+APIShared.NativeSites.DetourSignature | VoidPointerInt32 = 1
+APIShared.NativeSites.DetourSignature | VoidPointerThreeInt32 = 7
+APIShared.NativeSites.DetourSignature | VoidPointerTwoInt32 = 3
+APIShared.NativeSites.DetourSignature | VoidPointerTwoInt32Byte = 8
+APIShared.NativeSites.DetourSignature | VoidPointerTwoInt32Int16Int32 = 14
+APIShared.NativeSites.DetourSignature | VoidPointerTwoInt32TwoPointers = 12
+APIShared.NativeSites.DetourSignature | VoidThreeInt32 = 11
+APIShared.NativeSites.DetourStatus | public sealed class APIShared.NativeSites.DetourStatus
+APIShared.NativeSites.DetourStatus | public APIShared.NativeSites.DetourSignature Signature { get; }
+APIShared.NativeSites.DetourStatus | public bool Enabled { get; }
+APIShared.NativeSites.DetourStatus | public bool Installed { get; }
+APIShared.NativeSites.DetourStatus | public int Callbacks { get; }
+APIShared.NativeSites.DetourStatus | public int Order { get; }
+APIShared.NativeSites.DetourStatus | public int Rva { get; }
+APIShared.NativeSites.DetourStatus | public override string ToString()
+APIShared.NativeSites.DetourStatus | public string Group { get; }
+APIShared.NativeSites.DetourStatus | public string Id { get; }
+APIShared.NativeSites.DetourStatus | public string Owner { get; }
+APIShared.NativeSites.DetourStatus | public string Reason { get; }
+APIShared.NativeSites.DetourTarget | public sealed class APIShared.NativeSites.DetourTarget
+APIShared.NativeSites.DetourTarget | public .ctor(string imageSha256, int rva, byte[] original, APIShared.NativeSites.DetourSignature signature)
+APIShared.NativeSites.DetourTarget | public APIShared.NativeSites.DetourSignature Signature { get; }
+APIShared.NativeSites.DetourTarget | public int Rva { get; }
+APIShared.NativeSites.DetourTarget | public string ImageSha256 { get; }
 APIShared.NativeSites.NativeSiteMode | public enum APIShared.NativeSites.NativeSiteMode : int
 APIShared.NativeSites.NativeSiteMode | CallOnly = 2
 APIShared.NativeSites.NativeSiteMode | ChainableEntry = 1
@@ -3192,6 +3274,10 @@ APIShared.NativeSites.NativeSiteSpan | public int Length { get; }
 APIShared.NativeSites.NativeSiteSpan | public int Rva { get; }
 APIShared.NativeSites.NativeSiteSpan | public override string ToString()
 APIShared.NativeSites.NativeSiteSpan | public string ExpectedOriginalSha256 { get; }
+APIShared.NativeSites.SharedDetours | public static class APIShared.NativeSites.SharedDetours
+APIShared.NativeSites.SharedDetours | public static APIShared.NativeSites.DetourDiagnostics GetDiagnostics()
+APIShared.NativeSites.SharedDetours | public static System.Collections.Generic.IReadOnlyList<APIShared.NativeSites.DetourStatus> GetSnapshot()
+APIShared.NativeSites.SharedDetours | public static bool TryRegisterGroup(APIShared.ModApiClient client, string groupId, APIShared.NativeSites.DetourRegistration[] entries, out APIShared.NativeSites.DetourGroup group, out string reason)
 APIShared.NativeWorldReadClient | public sealed class APIShared.NativeWorldReadClient
 APIShared.NativeWorldReadClient | public bool TryFindBuildingsNearTile(int x, int y, int radius, out System.Collections.Generic.IReadOnlyList<APIShared.NearbyBuildingInfo> buildings)
 APIShared.NativeWorldReadClient | public bool TryReadCurrent(APIShared.NativeWorldReadSnapshot expectedWorld, out APIShared.NativeWorldReadSnapshot current, out string reason)

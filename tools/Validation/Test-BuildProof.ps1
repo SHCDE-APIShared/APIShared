@@ -59,12 +59,18 @@ try {
     . (Join-Path $proofRoot 'tools/WorkshopPackage.ps1')
     . (Join-Path $proofRoot 'tools/DependencyBootstrapPackage.ps1')
     New-ApiBootstrapPair $proofRoot
-    & git init --initial-branch=main $proofRoot | Out-Null; Commit-Fixture $proofRoot inputs
     . (Join-Path $proofRoot 'tools/BuildProof.ps1')
     $failed=$false; try{$null=Assert-ApiBuildProof $proofRoot}catch{$failed=$true}; Check $failed 'Missing evidence accepted'
     $state=Get-ApiInputState $proofRoot '' '' $compiler
     Write-ApiBuildProof $proofRoot '' '' $compiler $state
-    $null=Assert-ApiBuildProof $proofRoot
+    $archive=Assert-ApiBuildProof $proofRoot
+    Check ($null -eq $archive.Commit) 'Source archive inherited a commit'
+    $failed=$false; try{$null=Assert-ApiBuildProof $proofRoot -Release}catch{$failed=$true}
+    Check $failed 'A source archive was accepted for release'
+    & git init --initial-branch=main $proofRoot | Out-Null; Commit-Fixture $proofRoot inputs
+    Write-ApiBuildProof $proofRoot '' '' $compiler $state
+    $checkout=Assert-ApiBuildProof $proofRoot
+    Check ($checkout.Commit -ceq (& git -C $proofRoot rev-parse HEAD)) 'Wrong checkout commit'
     $null=Assert-ApiBuildProof $proofRoot -Release
     foreach ($mode in @('quick','none')) {
         Write-ApiBuildProof $proofRoot '' '' $compiler $state -TestMode $mode

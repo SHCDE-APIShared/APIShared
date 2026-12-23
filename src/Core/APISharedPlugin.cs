@@ -20,7 +20,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.101.0";
+        public const string PluginVersion = "0.102.5";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -29,6 +29,7 @@ namespace APIShared
         {
             Internal.DebugLogHelper.InitializeDiagnostics(Config, Logger);
             StartupFixSettings.Initialize(Config);
+            ExtendedData.StandaloneTrailCompatibility.Initialize(RuntimeLogger);
             // Before any mod can install a suspending RedBird detour (deadlock safety net; never throws).
             RedBirdThreadPatchPrelink.EnsureBound(RuntimeLogger);
             ModSettings.ModSettingsApplication.InitializeJournalStorage(RuntimeLogger);
@@ -169,10 +170,13 @@ namespace APIShared
                 new NativeInitializationStep("worker production output roles", () => Economy.WorkerProductionOutputNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("market prices", () => Economy.MarketPriceNativeRuntime.Initialize(
                     context.ModuleHandle, context.Region, hash, RuntimeLogger)),
-                new NativeInitializationStep("AI sell policies", () => Economy.AiMarketSellNativeRuntime.Initialize(
-                    context.ModuleHandle, context.Region, context.Memory, hash, RuntimeLogger)),
+                // Prepare the sale entry before the policy writes its inline pointer at +35.
+                // RedBird scans past that jump towards the negative-sale branch target and
+                // can mistake address bytes for a back edge into the nine-byte entry.
                 new NativeInitializationStep("AI market entry observations", () => Economy.AiMarketNativeRuntime.Initialize(
                     context.ModuleHandle, context.Region, hash, RuntimeLogger)),
+                new NativeInitializationStep("AI sell policies", () => Economy.AiMarketSellNativeRuntime.Initialize(
+                    context.ModuleHandle, context.Region, context.Memory, hash, RuntimeLogger)),
                 new NativeInitializationStep("ally goods transfers", () => Economy.AllyTransfersNative.Initialize(
                     context.ModuleHandle, context.Region, context.Memory, hash, RuntimeLogger)),
                 new NativeInitializationStep("plague heights", () => PlagueHeightService.Initialize(context, hash, RuntimeLogger)),
@@ -192,6 +196,8 @@ namespace APIShared
                     Units.AiMilitary.Native.MeleeAttackPointNative.Configure(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("unit variant values", () => Units.UnitVariantValuesRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("worker production state", () => Economy.WorkerProductionStateRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("shared function detours", () =>
+                    NativeSites.SharedDetours.Bind(context.Region, hash, RuntimeLogger)),
                 new NativeInitializationStep("native API publication", () => runtime.Initialize(
                     context.ModuleHandle.ToInt64(),
                     context.Memory,

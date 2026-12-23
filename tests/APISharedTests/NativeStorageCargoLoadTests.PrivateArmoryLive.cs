@@ -73,6 +73,42 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void ArmoryRejectsRemainingBatchBeforeAndAfterReloadWithoutDoubleCredit()
+        {
+            WithLiveArmory(45, fixture =>
+            {
+                var oldToken = fixture.Member.Token;
+                var full = new PrivateRestoreStock(5);
+                var excess = new PrivateRestoreStock(6);
+                fixture.Expect(fixture.Member.Detached, 4);
+                Assert.IsTrue(fixture.Owner.TryReplaceCurrent(oldToken, fixture.Member.Detached, full,
+                    new[] { fixture.Claim(5) }, out string reason), reason);
+                Assert.IsFalse(fixture.Owner.TryReplaceCurrent(oldToken, full, excess,
+                    new[] { fixture.Claim(6) }, out _));
+                fixture.Expect(full, 5);
+                fixture.Member.CaptureSelectedState = true;
+                var checkpoint = CapturePrivateRestoreArchive(fixture.Binding, fixture.Member, fixture.Alternate);
+                fixture.Member.ArmoryClaims = new[] { fixture.Claim(5) };
+                OpenPrivateRestoreArchive(fixture.Binding, fixture.Member, fixture.Alternate, checkpoint);
+                var current = fixture.Member.Token;
+                Assert.IsFalse(oldToken.TryReadCurrent(out _, out _));
+                Assert.IsTrue(current.TryPublish(out var status, out reason), reason);
+                Assert.AreEqual(GoodsTransactionStatus.Applied, status);
+                var restored = fixture.Member.Detached;
+                Assert.AreEqual((byte)5, restored.Quantity);
+                Assert.IsFalse(fixture.Owner.TryReplaceCurrent(current, restored, excess,
+                    new[] { fixture.Claim(6) }, out _));
+                fixture.Expect(restored, 5);
+                var reduced = new PrivateRestoreStock(4);
+                Assert.IsTrue(fixture.Owner.TryReplaceCurrent(current, restored, reduced,
+                    new[] { fixture.Claim(4) }, out reason), reason);
+                Assert.IsTrue(fixture.Owner.TryReplaceCurrent(current, reduced, full,
+                    new[] { fixture.Claim(5) }, out reason), reason);
+                fixture.Expect(full, 5);
+            });
+        }
+
+        [TestMethod]
         public void NativeStorageArmoryLiveReplacementPublishesOneStateAndRetainsTokenReplay()
         {
             WithLiveArmory(45, fixture =>

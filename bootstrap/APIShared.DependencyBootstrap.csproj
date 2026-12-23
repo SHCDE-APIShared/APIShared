@@ -3,7 +3,11 @@
   <PropertyGroup>
     <OutputType>Library</OutputType><TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <AssemblyName>APIShared.DependencyBootstrap</AssemblyName><LangVersion>latest</LangVersion>
-    <OutputPath>..\BepInEx\patchers\</OutputPath><IntermediateOutputPath>obj\APIShared.DependencyBootstrap\</IntermediateOutputPath>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <OutputPath Condition="'$(APISharedPackageBuild)' == 'true'">..\BepInEx\patchers\</OutputPath>
+    <IntermediateOutputPath Condition="'$(APISharedPackageBuild)' == 'true'">obj\APIShared.DependencyBootstrap\</IntermediateOutputPath>
+    <OutputPath Condition="'$(APISharedPackageBuild)' != 'true'">bin\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath Condition="'$(APISharedPackageBuild)' != 'true'">obj\standalone\$(Configuration)\</IntermediateOutputPath>
     <Optimize>true</Optimize><DefineConstants>API_SHARED_INTERNAL_JSON;API_SHARED_BOOTSTRAP</DefineConstants><WarningLevel>4</WarningLevel><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>

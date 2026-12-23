@@ -39,8 +39,8 @@
       </Grid>
     </Content>
   </Operation>
-<Operation Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
-  <Operation Type="Add" XPath="//n:Grid[n:Button[@Name='ButtonAction'] and n:Button[@Name='ButtonCancel']]">
+<Operation APISharedTrail="integrated" Type="AddNamespace" AttributeName="extendedDataApi" Value="clr-namespace:APIShared.ModSettings;assembly=APIShared" />
+  <Operation APISharedTrail="integrated" Type="Add" XPath="//n:Grid[n:Button[@Name='ButtonAction'] and n:Button[@Name='ButtonCancel']]">
     <Content>
       <Grid x:Name="ExtendedDataMapEditorSaveOptionsHost" Width="270" Height="55" Margin="23,357,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding MapOptionVisibility}">
         <Grid.Resources>

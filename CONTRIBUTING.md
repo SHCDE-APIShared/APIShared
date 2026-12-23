@@ -59,6 +59,16 @@ Explicit environment settings take precedence; missing or invalid references sti
 produce an error before compilation. Direct IDE/MSBuild commands require their own
 environment or properties.
 
+Direct IDE, MSBuild and project-reference builds of the runtime and bootstrap
+write to `bin/<Configuration>` within each project. Run
+`build.bat /workspace /nopause /noinstall` in this repository to prepare the
+complete SDK under `BepInEx` for consumers. The driver builds the runtime,
+Content library and patcher together and records their hashes. Rebuilding
+individual projects afterward leaves that package unchanged. Run the driver
+again to include source changes in the package. A source archive without Git
+metadata records a null commit in its local build proof. Releases require a Git
+checkout.
+
 For a direct MSBuild or `dotnet` command that must keep project outputs outside
 the checkout, pass `-p:APISharedArtifactsRoot="D:/build outputs/APIShared"` to
 the outer command. This opt-in root routes the Framework API and SDK projects'
@@ -72,8 +82,7 @@ projects retain their Configuration/TFM/RID suffixes; the Framework API uses
 Configuration/TargetFrameworkVersion. Relative roots are anchored at this
 repository's `Directory.Build.props`. Use a distinct root for each checkout or
 concurrent build. Do not combine this option with output/intermediate overrides
-or the SDK's separate `ArtifactsPath`/`UseArtifactsOutput` mode. Without the option,
-existing locations and incremental build rules remain unchanged. This routes
+or the SDK's separate `ArtifactsPath`/`UseArtifactsOutput` mode. This option routes
 project artifacts only: set CLI home, package cache, temporary files, test results
 and logs in the launched child's environment or command when those must move too.
 Keep `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false` and

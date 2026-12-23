@@ -442,8 +442,10 @@ namespace APIShared
                     free++;
             }
 
-            return Math.Min(free, Math.Max(0, Math.Min(SlotCount, (int)stable->r_TotalHorses) -
-                Math.Min(SlotCount, (int)stable->r_UsedHorses)));
+            // The Extender writes the slot pair immediately, but the game recounts Used later.
+            // These are overlapping observations, so never add them or lower a higher native count.
+            int occupied = Math.Max(SlotCount - free, (int)stable->r_UsedHorses);
+            return Math.Max(0, Math.Min(SlotCount, (int)stable->r_TotalHorses) - occupied);
         }
 
         private static bool AccountingMatches(GameBuilding* stable, int total, int used, int recharge) =>

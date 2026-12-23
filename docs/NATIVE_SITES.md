@@ -20,6 +20,81 @@ rules, not by the registry. An accepted overlap (`Compatible`, `SameEntryChain`)
 a compatibility guarantee either: it only means the spans do not overlap in a way that
 corrupts bytes. Whether two hooks behave correctly together is still untested.
 
+## Shared function entries
+
+Use existing services first. For a free function that several mods need, each
+participant supplies its own audited target. Compare [Mod A](../examples/SharedDetours/ModA.cs)
+and [Mod B](../examples/SharedDetours/ModB.cs). Call their registration methods
+from the synchronous LibraryLoaded handler after APIShared initialization.
+Handle refusal at your feature boundary. No provider mod or common delegate DLL
+is needed. No hook is installed until a consumer asks for it.
+
+- Supply the exact CrusaderDE.dll SHA-256, RVA and whole displaced instructions
+  of the Indirect detour. The consumer must audit the entry, callers, incoming
+  branches, pointer lifetime and side effects. Matching bytes cannot prove an ABI.
+  An adapter can serve many entries with the same exact signature.
+  The descriptors below use Win64 Cdecl. A different layout requires independent validation.
+- APIShared rejects conflicting descriptions, built-in protected spans and
+  foreign patches. Only participants using this API join an existing shared
+  entry. Registration IDs and group IDs must be stable and unique within a mod.
+  A group starts enabled. SetEnabled changes logical participation for future
+  calls across all its sites. A rejected group contributes no callbacks.
+  Published code stays rooted even if final validation fails.
+- Both phases run synchronously in ascending Order, ordinal GUID and ordinal ID.
+  A thread-local recursion guard bypasses this site's callbacks during reentry
+  from them. Native recursion outside a callback dispatches normally.
+  Pointers always pass through unchanged. Use `MatchesContextRva` for an
+  audited manager located directly in the loaded module. It cannot identify
+  heap objects or compare a pointer stored in a global slot.
+- `OriginalArguments` captures the numeric input before any participant.
+  `Arguments` reflects current edits. Both use one-based indexing, omitting
+  pointers. Use `SetArgument(index, value)` in Pre or First through Fourth for
+  signed Int32 values. Narrowing and unsigned overflow throw before writing.
+  `PassedArguments` becomes available only when the original returned.
+- Use SkipWithResult or SkipWithWideResult in Pre, or Skip for void.
+  A veto sticks. Subsequent callbacks see the first committed VetoOwner and
+  VetoId and can replace the result. Post runs even after veto or failed Pre.
+  Check OriginalCompleted before updating state derived from native effects.
+  OriginalResult retains the native value or null. Result is a checked
+  Int32 view of WideResult. Use WideResult for the complete Int64 range.
+- The six-argument registration constructor adds optional cleanup. It runs
+  after all Post callbacks, in reverse order, even after veto or managed failure.
+  Cleanup observes the final result read-only. State is private to the registration,
+  and null after a failed Pre. The participant snapshot lasts until cleanup,
+  including when a group is disabled mid-call. Managed callback exceptions discard
+  context edits. External effects require explicit restoration. Other participants
+  can observe temporary external changes before cleanup. This is unsuitable for
+  state that must be invisible to others. Native faults and process termination
+  cannot be recovered. Keep simulation decisions identical on peers.
+- `GetDiagnostics()` returns counts for validated physical sites, distinct
+  owners, registrations, configured callback phases, active and inactive groups,
+  entries with multiple active owners, and rejected requests. `GetSnapshot()`
+  returns the same sorted participant rows as `GetDiagnostics().Entries`.
+  Only the first 256 refusal rows are retained. Rva zero means missing target.
+  Installed on a refusal describes the site at refusal time. Enabled describes
+  logical participation. The startup log contains totals and optional details.
+
+### Supported shared signatures in 0.102.0
+
+| DetourSignature | Native function |
+| --- | --- |
+| `Int32PointerThreeInt32` | `int(IntPtr, int, int, int)` |
+| `VoidPointerInt32` | `void(IntPtr, int)` |
+| `Int32PointerInt32` | `int(IntPtr, int)` |
+| `VoidPointerTwoInt32` | `void(IntPtr, int, int)` |
+| `Int32PointerTwoInt32` | `int(IntPtr, int, int)` |
+| `VoidPointer` | `void(IntPtr)` |
+| `Void` | `void()` |
+| `VoidPointerThreeInt32` | `void(IntPtr, int, int, int)` |
+| `VoidPointerTwoInt32Byte` | `void(IntPtr, int, int, byte)` |
+| `BytePointerInt32Byte` | `byte(IntPtr, int, byte)` |
+| `BytePointerInt32` | `byte(IntPtr, int)` |
+| `VoidThreeInt32` | `void(int, int, int)` |
+| `VoidPointerTwoInt32TwoPointers` | `void(IntPtr, int, int, IntPtr, IntPtr)` |
+| `Int64PointerInt32TwoUInt32Int32` | `long(IntPtr, int, uint, uint, int)` |
+| `VoidPointerTwoInt32Int16Int32` | `void(IntPtr, int, int, short, int)` |
+| `Int32PointerFourInt32` | `int(IntPtr, int, int, int, int)` |
+
 ## When to use which
 
 | Situation | Use | Examples |

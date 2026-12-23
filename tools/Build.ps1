@@ -105,13 +105,13 @@ try {
         }
     }
     Invoke-ApiBuildStep $context 'APIShared.csproj' -Category compile -When always -Action {
-        Invoke-Tool $msbuild @((Join-Path $root 'APIShared.csproj'), '/t:Rebuild', '/p:Configuration=Release', "/p:GameDir=$game", "/p:ExtenderDir=$extender")
+        Invoke-Tool $msbuild @((Join-Path $root 'APIShared.csproj'), '/t:Rebuild', '/p:APISharedPackageBuild=true', '/p:Configuration=Release', "/p:GameDir=$game", "/p:ExtenderDir=$extender")
     }
     Invoke-ApiBuildStep $context 'compiled-popularity-contracts' -When checked -Action {
         & (Join-Path $root 'tools/Validation/Verify-PopularityContracts.ps1') -GameDir $game -ExtenderDir $extender -ApiAssembly (Join-Path $root 'BepInEx/plugins/APIShared_Serp/APIShared.dll')
     }
     Invoke-ApiBuildStep $context 'dependency-bootstrap.csproj' -Category compile -When always -Action {
-        Invoke-Tool $msbuild @((Join-Path $root 'bootstrap/APIShared.DependencyBootstrap.csproj'), '/t:Rebuild', '/p:Configuration=Release', "/p:GameDir=$game")
+        Invoke-Tool $msbuild @((Join-Path $root 'bootstrap/APIShared.DependencyBootstrap.csproj'), '/t:Rebuild', '/p:APISharedPackageBuild=true', '/p:Configuration=Release', "/p:GameDir=$game")
     }
     # Real process kills against the safe Workshop installation (swap, preloader recovery, staging).
     Invoke-ApiBuildStep $context 'workshop-install-kills' -Action {

@@ -120,6 +120,7 @@ namespace APIShared.NativeSites
                 {
                     // API_SHARED_DIAGNOSTICS: no success-summary construction without opt-in.
                     // Refusals remain warnings even when routine diagnostics are disabled.
+                    SharedDetours.Report();
                     string summary = store.EmitReport(APIShared.Internal.DebugLogHelper.DiagnosticsEnabled);
                     if (summary == null) return;
                     if (store.RefusalCount == 0) NativeApiLog.Info(log, summary);

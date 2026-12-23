@@ -12,6 +12,43 @@ namespace APISharedTests
     public sealed class AiMarketEventsTests
     {
         [TestMethod]
+        public void SaleEntryMustBePreparedBeforeTheInlinePolicyPublishesPointerData()
+        {
+            // Preparation only. Never install or execute this synthetic pointer.
+            const int size = 0xA0;
+            IntPtr copy = Marshal.AllocHGlobal(size);
+            int SelectedLength()
+            {
+                var analyzer = typeof(NativeDetourOptions).Assembly.GetType("RedBird.Backends.NativeX64.PrologueAnalyzer", true);
+                var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+                object[] scan = { unchecked((ulong)copy.ToInt64()),
+                    new NativeDetourOptions { FollowJumps = false, FunctionScanLimit = size }, logger, null, null, null };
+                Assert.IsTrue((bool)analyzer.GetMethod("TryAnalyze").Invoke(null, scan));
+                object[] select = { scan[3], scan[4], scan[5], 6, logger, null };
+                Assert.IsTrue((bool)analyzer.GetMethod("TrySelectPrologue").Invoke(null, select));
+                return (int)select[5].GetType().GetProperty("Length").GetValue(select[5]);
+            }
+            try
+            {
+                var entry = AiMarketNativeRuntime.Entries[3];
+                int offset = AiMarketSellAssembly.Sites[1] - AiMarketNativeRuntime.Rvas[3];
+                var body = new byte[size];
+                for (int i = 0; i < body.Length; i++) body[i] = 0x90;
+                entry.CopyTo(body, 0);
+                body[0x9F] = 0xC3;
+                Marshal.Copy(body, 0, copy, body.Length);
+                Assert.AreEqual(entry.Length, SelectedLength());
+
+                // The forward JS keeps the scan open over the indirect jump. Its
+                // address literal contains what looks like JNZ back to the entry.
+                byte[] policy = { 0xFF, 0x25, 0, 0, 0, 0, 0x90, 0x90, 0x75, 0xD3, 0xFE, 0x7F, 0, 0, 0x90 };
+                Marshal.Copy(policy, 0, copy + offset, policy.Length);
+                Assert.AreEqual(offset + 10, SelectedLength());
+            }
+            finally { Marshal.FreeHGlobal(copy); }
+        }
+
+        [TestMethod]
         public void ObserverFailureDisableAndReentryCannotUnpairOrSuppressOtherObservers()
         {
             var events=new List<string>();int failures=0,originals=0,depth=0;long outer=0;
@@ -92,6 +129,9 @@ namespace APISharedTests
         [TestMethod]
         public void InstalledBackendReplaysAllFourEntriesIncludingBothSaleBranches()
         {
+            // Only this test thread can call the private buffer. Match the startup
+            // backend without suspending unrelated testhost threads during a patch.
+            var backend = new NativeDetourBackend(AiMarketNativeRuntime.Backend.Options with { SuspendThreadsDuringPatch = false });
             for(int index=0;index<4;index++)
             {
                 IntPtr copy=VirtualAlloc(IntPtr.Zero,(UIntPtr)65536,0x3000,0x40);
@@ -106,7 +146,7 @@ namespace APISharedTests
                     byte[] ret={0xB8,17,0,0,0,0xC3};Marshal.Copy(ret,0,copy+entry.Length+cleanup.Length,ret.Length);
                     byte[] neg={0xB8,23,0,0,0,0xC3};Marshal.Copy(neg,0,copy+0x9F,neg.Length);
                     var request=new DetourRequest<AiMarketNativeRuntime.BuyCall>{Name="private shared AI market fixture",TargetAddress=unchecked((ulong)copy.ToInt64()),Callback=callback};
-                    hook=(NativeDetour<AiMarketNativeRuntime.BuyCall>)AiMarketNativeRuntime.Backend.CreateDetour(in request);
+                    hook=(NativeDetour<AiMarketNativeRuntime.BuyCall>)backend.CreateDetour(in request);
                     AiMarketNativeRuntime.Validate(hook,copy,entry,false);
                     hook.Enable();AiMarketNativeRuntime.Validate(hook,copy,entry,true);
                     var call=Marshal.GetDelegateForFunctionPointer<AiMarketNativeRuntime.BuyCall>(copy);
