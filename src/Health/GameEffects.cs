@@ -195,7 +195,19 @@ namespace APIShared.Health
             if (world == null || id < 1 || (domain != EffectDomain.Unit && domain != EffectDomain.Building)) return false;
             var kind = domain == EffectDomain.Unit ? HealthObjectKind.Unit : HealthObjectKind.Building;
             if (!ledger.Records.TryGetValue(HealthRecord.KeyFor(kind, id), out var record) ||
-                !ledger.IsApplied(record.Key, record.GlobalId)) return false;
+                !ledger.IsApplied(record.Key, record.GlobalId))
+            {
+                // A live killing pit has 0/0 HP and never enters the HP initialization ledger.
+                // Its native global ID identifies this construction across saves and slot reuse.
+                if (domain != EffectDomain.Building || !TryBuilding(id, out var pit) ||
+                    pit->r_BuildingType != eStructs.STRUCT_KILLING_PIT || pit->r_AliveState != AliveState.IsAlive ||
+                    pit->r_GlobalId == 0 || pit->r_MaxHealth != 0 || pit->r_CurrentHealth != 0) return false;
+                var type = BuildingVariants.Current.TryGet(id, pit->r_GlobalId, out var variant) ?
+                    GameEffects.BuildingVariant(variant.Variant.OwnerGuid, variant.Variant.VariantId) :
+                    GameEffects.Building(pit->r_BuildingType);
+                subject = new EffectSubject(domain, id, pit->r_GlobalId, pit->r_GlobalId, type, pit->r_PlayerIdOwner);
+                return true;
+            }
             if (domain == EffectDomain.Unit)
             {
                 if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit->r_GlobalId != record.GlobalId ||

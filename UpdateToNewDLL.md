@@ -17,7 +17,7 @@ base and the installed Extender layouts before enabling a new image.
 | 192490, 1924DC | Shield AX and fire body ECX, RBX relative to 67E8400 |
 | 7EE5E, 7E265 | Direct R9W and area SI, preserve area loop and guard bridge JNE |
 | C65D8 | Special building fire decrement before the threshold reset |
-| C71D8, DD8D5, C1C19 | Pit confirmation after OnUnitEnterKillingPit at C71C5, extreme and collapse writes |
+| C71D8, DD8D5, C1C19 | Pit confirmation after OnUnitEnterKillingPit at C71C5. Resolve source from current unit tile as at C70DA/C70E2 (R8 holds the unit offset). Extreme and collapse writes |
 
 The Win64 frame contains R15 through R8, RDI, RSI, RBP, RBX, RDX, RCX, RAX and flags.
 Check shadow space, alignment, volatile SIMD registers and both dormant and active paths.

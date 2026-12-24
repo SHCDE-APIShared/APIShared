@@ -273,7 +273,19 @@ namespace APIShared.Health
             if (attack == null)
             {
                 EffectSubject? source = sourceId > 0 && TryGetSubject(EffectDomain.Unit, sourceId, out var attacker) ? attacker : (EffectSubject?)null;
-                if (pit != null && TryGetSubject(EffectDomain.Building, pit.BuildingId, out var trap)) source = trap;
+                if (pit != null && UnitAccess.TryGetById(id, out var victim, out _) &&
+                    victim->r_GlobalId == subject.GlobalId)
+                {
+                    // C70DA reads the victim's current tile. The Extender's building argument
+                    // can instead be derived from the unit stride in R8 at C71C5.
+                    var tiles = GameTileManagerAPI.Instance;
+                    int tile = (int)victim->r_CurrentPositionTileId;
+                    int pitId = tiles.IsValidTileId(tile) ? tiles.GetTileBuildingId(tile) : 0;
+                    if (pitId > 0 && TryBuilding(pitId, out var buildingAtTile) &&
+                        buildingAtTile->r_BuildingType == eStructs.STRUCT_KILLING_PIT &&
+                        TryGetSubject(EffectDomain.Building, pitId, out var trap) &&
+                        trap.GlobalId == buildingAtTile->r_GlobalId) source = trap;
+                }
                 attack = CurrentEffects.CaptureAttack(source, kind, projectileType);
             }
             if (kind == HitKind.Projectile && projectileType.HasValue &&

@@ -96,7 +96,16 @@ See [native contracts](../UpdateToNewDLL.md#runtime-effects). The current adapte
 no general attribution for environmental or building splash damage. Shield-only
 contacts report observed shield loss and cannot spend a rescue. Tile and wall-height changes, scripted
 instant removal and building fire resets are separate game mechanics. Single-player checks cover stacking, save/load, melee, projectiles, shield
-absorption, disease, a protected building and a confirmed rescue. A two-peer
+absorption, full and half unit fire damage, disease, a protected building and a confirmed rescue.
+A real catapult impact checks multiple building area contacts with and without protection.
+A live killing pit has no HP. Its native global ID doubles as its construction generation.
+Use it as a source of trap damage. Giving it an HP modifier does not create a health pool.
+Sultan's Barracks integration covers Mamluk HP independently of the unmarked camel,
+Shield Bearer HP and both arrow damage rows. External melee post-writes remain outside
+the shared calculation.
+The editor check covers spawning, applying and removing HP effects, then leaving the map.
+Two successive single-player saves without a registered provider retain suspended state.
+Registering the provider again allows one confirmed resume after notification. A two-peer
 test checks automatic repair of an opaque state mismatch while HP stays buffed.
-Siege proxies, editor transitions, the full set of fire and terrain paths and
+Siege proxies, building fire, terrain paths and
 third-party combinations still require dedicated acceptance.
