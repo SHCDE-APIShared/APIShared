@@ -52,6 +52,10 @@ namespace ExtendedData
         protected override void ConfigurePerPlayerLobbySettings(
             APIShared.ModSettings.PerPlayerLobbySettingsBuilder settings)
         {
+            // The standalone provider publishes its own reports. The integrated
+            // runtime never starts in that layout and cannot supply a second set.
+            if (!TrailIntegration.Available) return;
+
             settings
                 .ResetSlotsWith(nameof(CoopPackageStatus), () => null)
                 .RequireReport(

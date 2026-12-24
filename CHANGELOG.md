@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Multiplayer compatibility in 0.102.6
+
+- Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider.
+
 ### Horse reservations in 0.102.5
 
 - Prevent two consecutive reservations from claiming the last horse before the game updates the stable counter.

@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.102.5",
+  "Version": "0.102.6",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.102.6",
+      "Changes": [
+        "Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider."
+      ]
+    },
     {
       "Version": "0.102.5",
       "Changes": [
