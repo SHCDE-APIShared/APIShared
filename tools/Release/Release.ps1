@@ -1,12 +1,18 @@
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Publish, [string]$WorkshopPackagerPath, [string]$PreviewPath, [switch]$TestRelease, [switch]$PrepareOnly, [switch]$HistoricalWorkshopHotfixAudit)
+param([switch]$Publish, [string]$WorkshopPackagerPath, [string]$PreviewPath, [switch]$TestRelease, [switch]$PrepareOnly, [switch]$LocalMain, [switch]$HistoricalWorkshopHotfixAudit)
 $ErrorActionPreference = 'Stop'
 if ($PrepareOnly -and $Publish) { throw 'PrepareOnly cannot publish a release.' }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $repository = 'SHCDE-APIShared/APIShared'
 . (Join-Path $PSScriptRoot 'GitHubRelease.ps1')
-$identity = (& gh api user --jq .login).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $identity) { throw 'Sign in with gh auth login first.' }
+if ($LocalMain) {
+    if (-not $PrepareOnly -or $TestRelease -or $Publish) { throw 'LocalMain requires PrepareOnly and forbids publication and test releases.' }
+    $branch = & git -C $root branch --show-current
+    if ($LASTEXITCODE -ne 0 -or $branch -cne 'main') { throw 'Local preparation requires main.' }
+} else {
+    $identity = (& gh api user --jq .login).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $identity) { throw 'Sign in with gh auth login first.' }
+}
 $top = (& git -C $root rev-parse --show-toplevel).Trim()
 if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($top) -ne $root) {
     throw 'Publish from the APIShared Git checkout (standalone or submodule).'
@@ -22,13 +28,21 @@ if (-not [version]::TryParse($version, [ref]$parsed)) { throw 'Invalid APIShared
 $parsed = [version]::new($parsed.Major, $parsed.Minor, [Math]::Max(0, $parsed.Build), [Math]::Max(0, $parsed.Revision))
 $commit = (& git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Could not determine the reviewed source commit.' }
-& gh api "repos/$repository/git/commits/$commit" --silent
-if ($LASTEXITCODE -ne 0) { throw 'Push the reviewed source commit to the APIShared repository before preparing its release.' }
+if (-not $LocalMain) {
+    & gh api "repos/$repository/git/commits/$commit" --silent
+    if ($LASTEXITCODE -ne 0) { throw 'Push the reviewed source commit to the APIShared repository before preparing its release.' }
+}
 $tag = "APIShared/v$version"
 if ($TestRelease) { if ($Publish) { throw 'Test releases must remain drafts.' }; $tag = "APIShared/test/v$version-$($commit.Substring(0,12))" }
-$releaseList = Invoke-ApiReleaseGitHub @('release', 'list', '--repo', $repository, '--limit', '1000', '--json', 'tagName,isDraft,isPrerelease')
-if ($releaseList.ExitCode -ne 0) { throw ('Could not determine the previous APIShared release. ' + $releaseList.Diagnostic) }
-$previousVersion = Get-ApiPreviousReleaseVersion ($releaseList.Output | ConvertFrom-Json -ErrorAction Stop) $version
+if ($LocalMain) {
+    $previous = & git -C $root show origin/main:info.json
+    if ($LASTEXITCODE -ne 0) { throw 'Missing origin/main baseline.' }
+    $previousVersion = ($previous | ConvertFrom-Json).Version
+} else {
+    $releaseList = Invoke-ApiReleaseGitHub @('release', 'list', '--repo', $repository, '--limit', '1000', '--json', 'tagName,isDraft,isPrerelease')
+    if ($releaseList.ExitCode -ne 0) { throw ('Could not determine the previous APIShared release. ' + $releaseList.Diagnostic) }
+    $previousVersion = Get-ApiPreviousReleaseVersion ($releaseList.Output | ConvertFrom-Json -ErrorAction Stop) $version
+}
 $changeNotes = Get-ApiReleaseChangeNotes $manifest $previousVersion
 . (Join-Path $root 'tools/BuildProof.ps1')
 if (-not $PrepareOnly) {
@@ -52,6 +66,7 @@ $forbidden = @(Get-ChildItem -LiteralPath $package -Recurse -File | Where-Object
 if ($forbidden.Count -ne 0) { throw 'The package contains unexpected runtime dependencies or sensitive files.' }
 $output = Join-Path $root ('.local\release\v' + $version)
 if ($TestRelease) { $output = Join-Path $root ('.local\release\test\' + $commit) }
+if ($LocalMain) { $output = Join-Path $root ('.local/release/local-main/' + $commit.Substring(0,12)) }
 [IO.Directory]::CreateDirectory($output) | Out-Null
 $staging = Join-Path $output ('APIShared-v' + $version + '-' + [Guid]::NewGuid().ToString('N'))
 $pluginTarget = Join-Path $staging 'BepInEx\plugins\APIShared_Serp'
