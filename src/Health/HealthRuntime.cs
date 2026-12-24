@@ -184,11 +184,16 @@ namespace APIShared.Health
         private static HealthRecord NewRecord(Ledger state,HealthObjectKind kind,int id,uint global,int type,uint basis) =>
             new HealthRecord { Kind=kind,Id=id,GlobalId=global,Type=type,Basis=basis,AppliedMaximum=basis,Generation=NextGeneration(state) };
 
+        static partial void DemandEffects(ref bool demand);
+        static partial void EffectsReady();
+        static partial void TrackInitialized(HealthRecord record);
         private static void Tick(int tick)
         {
             if (!IsAvailable || mission == null) return;
             bool applyPolicies=HealthModifiers.HasDemand;
-            if (!Volatile.Read(ref ledger).IsTracking && !applyPolicies) return;
+            bool demand = false;
+            DemandEffects(ref demand);
+            if (!Volatile.Read(ref ledger).IsTracking && !applyPolicies && !demand) return;
             lock (Sync)
             {
                 if (mission == null) return;
@@ -199,13 +204,22 @@ namespace APIShared.Health
                 Process(state.Units,state,ProcessUnit,applyPolicies);
                 Process(state.Buildings,state,ProcessBuilding,applyPolicies);
             }
+            EffectsReady();
         }
         private static void Process(Dictionary<int,Pending> queue,Ledger state,Func<Ledger,Pending,bool,bool> apply,bool applyPolicies)
         {
             Completed.Clear();
             foreach (var item in queue)
             {
-                try { if (apply(state,item.Value,applyPolicies)) Completed.Add(item.Key); }
+                try
+                {
+                    if (!apply(state,item.Value,applyPolicies)) continue;
+                    Completed.Add(item.Key);
+                    var kind = ReferenceEquals(queue,state.Units) ? HealthObjectKind.Unit : HealthObjectKind.Building;
+                    long key = HealthRecord.KeyFor(kind,item.Key);
+                    if (state.IsApplied(key,item.Value.Global) && state.Records.TryGetValue(key,out var record))
+                        TrackInitialized(record);
+                }
                 catch (Exception error) { Completed.Add(item.Key); Report("object initialization",error); }
             }
             foreach (int id in Completed) queue.Remove(id);
@@ -277,7 +291,7 @@ namespace APIShared.Health
             ushort percent=HealthArithmetic.Percentage(current,maximum);
             unit->r_MaxHealth=maximum; unit->r_CurrentHealth=current;
             unit->r_CurrentHealthPercentage=percent; unit->r_HealthBarBlocks=(uint)(percent/10);
-            record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
+            record.PolicyApplied=true; record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
         }
         private static bool ProcessBuilding(Ledger state,Pending pending,bool applyPolicies)
         {
@@ -298,6 +312,7 @@ namespace APIShared.Health
                     return state.Units.ContainsKey(unitId) ? false : true;
                 // Keep waiting for the unit's completed generation above, even when dormant.
                 // Otherwise activation before NeedsInit finishes could strand this proxy.
+                TrackInitialized(paired);
                 if (!applyPolicies) { state.Applied[key]=pending.Global; return true; }
                 if (paired.ProxyMaximum == 0) return true;
                 uint value=HealthArithmetic.ScaleCurrent((uint)building->r_CurrentHealth,building->r_MaxHealth,paired.ProxyMaximum);
@@ -310,7 +325,7 @@ namespace APIShared.Health
             if (!contributed) { record.AppliedMaximum=building->r_MaxHealth; state.Applied[key]=pending.Global; return true; }
             uint current=HealthArithmetic.ScaleCurrent((uint)building->r_CurrentHealth,building->r_MaxHealth,maximum);
             building->r_MaxHealth=(ushort)maximum; building->r_CurrentHealth=(short)current;
-            record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
+            record.PolicyApplied=true; record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
         }
         private static uint BuildingLimit(eStructs type)
         {

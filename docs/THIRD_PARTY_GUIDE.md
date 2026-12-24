@@ -2097,6 +2097,8 @@ factors also multiply a winning fixed value. Existing legacy APIs keep their
 meaning, including the absolute coefficient in fear `SetMultiplier`. Read the
 [numeric contract and economy APIs](VALUE_MODIFIERS.md) before mixing policies.
 
+For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+
 For maximum HP, register `HealthModifiers` after `LibraryLoaded` and enable
 immutable contributions at synchronized mission boundaries. APIShared captures
 the completed native basis and freezes each generation after one application.

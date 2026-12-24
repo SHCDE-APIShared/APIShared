@@ -2821,6 +2821,166 @@ APIShared.ModSettings.TrailRule | public static string GetInput(Noesis.Dependenc
 APIShared.ModSettings.TrailRule | public static string GetKey(Noesis.DependencyObject value)
 APIShared.ModSettings.TrailRule | public static void SetInput(Noesis.DependencyObject value, string key)
 APIShared.ModSettings.TrailRule | public static void SetKey(Noesis.DependencyObject value, string key)
+APIShared.Modifiers.AttackSnapshot | public sealed class APIShared.Modifiers.AttackSnapshot
+APIShared.Modifiers.AttackSnapshot | public APIShared.Modifiers.EffectSubject? Source { get; }
+APIShared.Modifiers.AttackSnapshot | public APIShared.Modifiers.HitKind Kind { get; }
+APIShared.Modifiers.AttackSnapshot | public int? ProjectileType { get; }
+APIShared.Modifiers.DamageContext | public sealed class APIShared.Modifiers.DamageContext
+APIShared.Modifiers.DamageContext | public APIShared.Modifiers.AttackSnapshot Attack { get; }
+APIShared.Modifiers.DamageContext | public APIShared.Modifiers.EffectSubject Target { get; }
+APIShared.Modifiers.DamageContext | public bool Shield { get; }
+APIShared.Modifiers.DamageContext | public int CurrentHealth { get; }
+APIShared.Modifiers.DamageContext | public int Damage { get; }
+APIShared.Modifiers.DamageContext | public int MaximumHealth { get; }
+APIShared.Modifiers.DamageContext | public int ProjectileId { get; }
+APIShared.Modifiers.DamageModifiers | public static class APIShared.Modifiers.DamageModifiers
+APIShared.Modifiers.DamageModifiers | public static bool TryEnable(out string reason)
+APIShared.Modifiers.DamageModifiers | public static bool TryRegister(APIShared.Modifiers.EffectKey key, System.Func<APIShared.Modifiers.DamageContext, APIShared.Modifiers.HitRule> rule, System.Action<APIShared.Modifiers.HitDecision> complete, out string reason)
+APIShared.Modifiers.DamageModifiers | public static event System.Action<APIShared.Modifiers.HitDecision> Applied
+APIShared.Modifiers.EffectBinding | public enum APIShared.Modifiers.EffectBinding : int
+APIShared.Modifiers.EffectBinding | None = 0
+APIShared.Modifiers.EffectBinding | SameOwner = 8
+APIShared.Modifiers.EffectBinding | SourceAlive = 2
+APIShared.Modifiers.EffectBinding | SourceOwner = 4
+APIShared.Modifiers.EffectBinding | TargetOwner = 1
+APIShared.Modifiers.EffectCatalog | public sealed class APIShared.Modifiers.EffectCatalog
+APIShared.Modifiers.EffectCatalog | public .ctor()
+APIShared.Modifiers.EffectCatalog | public APIShared.Modifiers.EffectSession Start()
+APIShared.Modifiers.EffectCatalog | public bool Contains(APIShared.Modifiers.EffectKey category, APIShared.Modifiers.EffectKey type)
+APIShared.Modifiers.EffectCatalog | public bool TryAssign(APIShared.Modifiers.EffectKey writer, APIShared.Modifiers.EffectKey category, APIShared.Modifiers.EffectKey type, bool included, int order = 0)
+APIShared.Modifiers.EffectCatalog | public bool TryRegisterCategory(APIShared.Modifiers.EffectKey key, bool shared)
+APIShared.Modifiers.EffectCatalog | public bool TryRegisterEffect(APIShared.Modifiers.EffectKey definition, int order = 0)
+APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumHealth
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
+APIShared.Modifiers.EffectChange | public enum APIShared.Modifiers.EffectChange : int
+APIShared.Modifiers.EffectChange | Applied = 0
+APIShared.Modifiers.EffectChange | OwnerChanged = 4
+APIShared.Modifiers.EffectChange | Removed = 2
+APIShared.Modifiers.EffectChange | Restored = 7
+APIShared.Modifiers.EffectChange | Retired = 5
+APIShared.Modifiers.EffectChange | Suspended = 6
+APIShared.Modifiers.EffectChange | TypeChanged = 3
+APIShared.Modifiers.EffectChange | Updated = 1
+APIShared.Modifiers.EffectDomain | public enum APIShared.Modifiers.EffectDomain : int
+APIShared.Modifiers.EffectDomain | Building = 2
+APIShared.Modifiers.EffectDomain | Player = 3
+APIShared.Modifiers.EffectDomain | Unit = 1
+APIShared.Modifiers.EffectHandle | public sealed class APIShared.Modifiers.EffectHandle
+APIShared.Modifiers.EffectHandle | public APIShared.Modifiers.EffectInstance[] GetSuspended()
+APIShared.Modifiers.EffectHandle | public bool TryApply(string id, APIShared.Modifiers.EffectKey value, APIShared.Modifiers.EffectTarget target, decimal factor, int? order = null, APIShared.Modifiers.EffectSubject? source = null, APIShared.Modifiers.EffectBinding binding = (APIShared.Modifiers.EffectBinding)0, byte[] state = null)
+APIShared.Modifiers.EffectHandle | public bool TryRemove(string id)
+APIShared.Modifiers.EffectHandle | public bool TryResume(APIShared.Modifiers.EffectInstance e, byte[] state = null)
+APIShared.Modifiers.EffectHandle | public bool TryUpdate(string id, decimal factor, int? order = null, byte[] state = null)
+APIShared.Modifiers.EffectHandle | public byte[] GetState(string id)
+APIShared.Modifiers.EffectHealth | public sealed class APIShared.Modifiers.EffectHealth
+APIShared.Modifiers.EffectHealth | public .ctor(int current, int maximum)
+APIShared.Modifiers.EffectHealth | public int Maximum { get; }
+APIShared.Modifiers.EffectHealth | public int Scale(int observed, int maximum)
+APIShared.Modifiers.EffectInstance | public sealed class APIShared.Modifiers.EffectInstance
+APIShared.Modifiers.EffectInstance | public APIShared.Modifiers.EffectBinding Binding { get; }
+APIShared.Modifiers.EffectInstance | public APIShared.Modifiers.EffectKey Definition { get; }
+APIShared.Modifiers.EffectInstance | public APIShared.Modifiers.EffectKey Value { get; }
+APIShared.Modifiers.EffectInstance | public APIShared.Modifiers.EffectSubject? Source { get; }
+APIShared.Modifiers.EffectInstance | public APIShared.Modifiers.EffectTarget Target { get; }
+APIShared.Modifiers.EffectInstance | public bool Suspended { get; }
+APIShared.Modifiers.EffectInstance | public decimal Factor { get; }
+APIShared.Modifiers.EffectInstance | public int Order { get; }
+APIShared.Modifiers.EffectInstance | public long InactiveTicks { get; }
+APIShared.Modifiers.EffectInstance | public string Instance { get; }
+APIShared.Modifiers.EffectKey | public struct APIShared.Modifiers.EffectKey : System.IComparable<APIShared.Modifiers.EffectKey>, System.IEquatable<APIShared.Modifiers.EffectKey>
+APIShared.Modifiers.EffectKey | public .ctor(string owner, string name)
+APIShared.Modifiers.EffectKey | public bool Equals(APIShared.Modifiers.EffectKey other)
+APIShared.Modifiers.EffectKey | public int CompareTo(APIShared.Modifiers.EffectKey other)
+APIShared.Modifiers.EffectKey | public override bool Equals(object obj)
+APIShared.Modifiers.EffectKey | public override int GetHashCode()
+APIShared.Modifiers.EffectKey | public override string ToString()
+APIShared.Modifiers.EffectKey | public string Name { get; }
+APIShared.Modifiers.EffectKey | public string Owner { get; }
+APIShared.Modifiers.EffectSession | public sealed class APIShared.Modifiers.EffectSession
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.AttackSnapshot CaptureAttack(APIShared.Modifiers.EffectSubject? source, APIShared.Modifiers.HitKind kind, int? projectileType = null, decimal factor = 1)
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectHandle For(APIShared.Modifiers.EffectKey definition)
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectInstance[] GetActive(APIShared.Modifiers.EffectSubject subject)
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.HitDecision ResolveHit(APIShared.Modifiers.AttackSnapshot attack, APIShared.Modifiers.EffectSubject target, int baseline, int current, int maximum, System.Collections.Generic.IEnumerable<APIShared.Modifiers.HitRule> rules = null, bool bodyDamage = true)
+APIShared.Modifiers.EffectSession | public byte[] Capture(long elapsedTicks = 0)
+APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.EffectChange, APIShared.Modifiers.EffectInstance> Changed
+APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.EffectInstance> SuspendedRestored
+APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.EffectSubject, APIShared.Modifiers.EffectSubject?> SubjectChanged
+APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.HitDecision, APIShared.Modifiers.ModifierConflict> ModifierConflictDetected
+APIShared.Modifiers.EffectSession | public event System.Action<System.Exception> ObserverFailed
+APIShared.Modifiers.EffectSession | public int Evaluate(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline)
+APIShared.Modifiers.EffectSession | public static APIShared.Modifiers.EffectSession Prepare(APIShared.Modifiers.EffectCatalog catalog, byte[] bytes, bool strict)
+APIShared.Modifiers.EffectSession | public void Commit(APIShared.Modifiers.EffectSession prepared)
+APIShared.Modifiers.EffectSession | public void GetRatio(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline, out System.Numerics.BigInteger numerator, out System.Numerics.BigInteger denominator)
+APIShared.Modifiers.EffectSession | public void NotifySuspended()
+APIShared.Modifiers.EffectSession | public void Transition(APIShared.Modifiers.EffectSubject previous, APIShared.Modifiers.EffectSubject? current)
+APIShared.Modifiers.EffectSubject | public struct APIShared.Modifiers.EffectSubject
+APIShared.Modifiers.EffectSubject | public .ctor(APIShared.Modifiers.EffectDomain domain, int id, uint globalId, uint generation, APIShared.Modifiers.EffectKey type, int owner)
+APIShared.Modifiers.EffectSubject | public APIShared.Modifiers.EffectDomain Domain { get; }
+APIShared.Modifiers.EffectSubject | public APIShared.Modifiers.EffectKey Type { get; }
+APIShared.Modifiers.EffectSubject | public int Id { get; }
+APIShared.Modifiers.EffectSubject | public int Owner { get; }
+APIShared.Modifiers.EffectSubject | public static APIShared.Modifiers.EffectSubject Player(int id)
+APIShared.Modifiers.EffectSubject | public uint Generation { get; }
+APIShared.Modifiers.EffectSubject | public uint GlobalId { get; }
+APIShared.Modifiers.EffectTarget | public sealed class APIShared.Modifiers.EffectTarget
+APIShared.Modifiers.EffectTarget | public .ctor(APIShared.Modifiers.EffectSubject? individual = null, APIShared.Modifiers.EffectDomain? domain = null, int? owner = null, APIShared.Modifiers.EffectKey? type = null, params APIShared.Modifiers.EffectKey[] categories)
+APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectDomain? Domain { get; }
+APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectKey? Type { get; }
+APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectSubject? Individual { get; }
+APIShared.Modifiers.EffectTarget | public System.Collections.Generic.IReadOnlyList<APIShared.Modifiers.EffectKey> Categories { get; }
+APIShared.Modifiers.EffectTarget | public int? Owner { get; }
+APIShared.Modifiers.GameEffects | public static class APIShared.Modifiers.GameEffects
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectCatalog Catalog { get; }
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Building(SHCDESE.Interop.eStructs type)
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey BuildingVariant(string provider, string id)
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Gatehouses { get; }
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey HeavyArmor { get; }
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Ranged { get; }
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Unit(SHCDESE.Interop.eChimps type)
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey UnitVariant(string provider, string id)
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectSession Current { get; }
+APIShared.Modifiers.GameEffects | public static bool TryGet(APIShared.Modifiers.EffectDomain domain, int id, out APIShared.Modifiers.EffectSubject subject)
+APIShared.Modifiers.GameEffects | public static event System.Action<APIShared.Modifiers.EffectSession> Ready
+APIShared.Modifiers.GameEffects | public static void Refresh(APIShared.Modifiers.EffectSubject previous)
+APIShared.Modifiers.HitDecision | public sealed class APIShared.Modifiers.HitDecision
+APIShared.Modifiers.HitDecision | public APIShared.Modifiers.AttackSnapshot Attack { get; }
+APIShared.Modifiers.HitDecision | public APIShared.Modifiers.EffectSubject Target { get; }
+APIShared.Modifiers.HitDecision | public APIShared.Modifiers.HitRule Rescue { get; }
+APIShared.Modifiers.HitDecision | public bool Prevented { get; }
+APIShared.Modifiers.HitDecision | public bool TryComplete(APIShared.Modifiers.EffectSubject actual, int remaining, int shieldLost, bool applied, out APIShared.Modifiers.EffectKey? debit)
+APIShared.Modifiers.HitDecision | public int BeforeLimits { get; }
+APIShared.Modifiers.HitDecision | public int CurrentHealth { get; }
+APIShared.Modifiers.HitDecision | public int Damage { get; }
+APIShared.Modifiers.HitDecision | public int MaximumHealth { get; }
+APIShared.Modifiers.HitDecision | public int Original { get; }
+APIShared.Modifiers.HitDecision | public int? HealthLost { get; }
+APIShared.Modifiers.HitDecision | public int? ShieldLost { get; }
+APIShared.Modifiers.HitKind | public enum APIShared.Modifiers.HitKind : int
+APIShared.Modifiers.HitKind | BuildingArea = 6
+APIShared.Modifiers.HitKind | BuildingDirect = 7
+APIShared.Modifiers.HitKind | Collapse = 8
+APIShared.Modifiers.HitKind | Disease = 3
+APIShared.Modifiers.HitKind | Extreme = 5
+APIShared.Modifiers.HitKind | Fire = 2
+APIShared.Modifiers.HitKind | Melee = 0
+APIShared.Modifiers.HitKind | Projectile = 1
+APIShared.Modifiers.HitKind | Trap = 4
+APIShared.Modifiers.HitRule | public sealed class APIShared.Modifiers.HitRule
+APIShared.Modifiers.HitRule | public .ctor(APIShared.Modifiers.EffectKey key, int order = 0, decimal factor = 1, decimal? minimum = null, decimal? maximum = null, bool prevent = false, bool rescue = false)
+APIShared.Modifiers.HitRule | public APIShared.Modifiers.EffectKey Key { get; }
+APIShared.Modifiers.HitRule | public bool Prevent { get; }
+APIShared.Modifiers.HitRule | public bool Rescue { get; }
+APIShared.Modifiers.HitRule | public decimal Factor { get; }
+APIShared.Modifiers.HitRule | public decimal? Maximum { get; }
+APIShared.Modifiers.HitRule | public decimal? Minimum { get; }
+APIShared.Modifiers.HitRule | public int Order { get; }
+APIShared.Modifiers.ModifierConflict | public struct APIShared.Modifiers.ModifierConflict
+APIShared.Modifiers.ModifierConflict | public APIShared.Modifiers.HitRule Accepted { get; }
+APIShared.Modifiers.ModifierConflict | public APIShared.Modifiers.HitRule Skipped { get; }
+APIShared.Modifiers.ModifierConflict | public int Maximum { get; }
+APIShared.Modifiers.ModifierConflict | public int Minimum { get; }
 APIShared.Modifiers.ValueModifierBounds | public struct APIShared.Modifiers.ValueModifierBounds
 APIShared.Modifiers.ValueModifierBounds | public bool WasClamped { get; }
 APIShared.Modifiers.ValueModifierBounds | public decimal Maximum { get; }

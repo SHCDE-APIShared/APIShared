@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using APIShared;
 using APIShared.Health;
+using APIShared.Internal;
+using System.Linq;
 using APIShared.NativeSites;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RedBird.Abstractions.Hooks;
@@ -96,6 +98,56 @@ namespace APISharedTests
                 }
                 finally { hook?.Dispose(); Marshal.FreeHGlobal(output); }
             }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int AttackFixture(IntPtr manager, int damage);
+
+        [TestMethod]
+        public unsafe void DamageSpansMatchImageAndMeleePreservesOriginalWhenDisabled()
+        {
+            string path = Path.Combine(InstalledTestEnvironment.GameDirectory(),
+                "Stronghold Crusader Definitive Edition_Data", "Plugins", "x86_64", "CrusaderDE.dll");
+            DamageNative.ValidateLayout();
+            var bytes = File.ReadAllBytes(path);
+            int demand = 0, calls = 0, before = 0, after = 0;
+            ulong address = (ulong)&demand;
+            DamageNative.Handler handler = (site, post, frame) => {
+                calls++;
+                if (post == 0) { before = (int)frame[0]; frame[0] = 7; }
+                else after = (int)frame[7];
+            };
+            ulong callback = (ulong)Marshal.GetFunctionPointerForDelegate(handler).ToInt64();
+            foreach (var site in DamageNative.Sites)
+            {
+                var expected = site.Bytes.Concat(site.Next).ToArray();
+                CollectionAssert.AreEqual(expected, AtRva(bytes, site.Rva, expected.Length), site.Rva.ToString("X"));
+                var original = NativeInlineStub.Decode(site.Bytes, (ulong)site.Rva, "Bad damage boundary");
+                using (var probe = ExecutableFunction.Create(a => { a.db(expected); a.ret(); }))
+                    Assert.AreEqual(site.Bytes.Length, NativeInlineStub.ProbeDisplacement((ulong)probe.EntryPoint.ToInt64(),site.Bytes.Length));
+                using (var code = ExecutableFunction.Create(a => {
+                    a.push(rsi); a.push(r12); a.push(r15);
+                    a.mov(rsi,rcx); a.xor(r12d,r12d); a.mov(r15d,edx);
+                    DamageNative.Emit(a,original,site.Rva,address,callback);
+                    a.mov(eax,r8d); a.pop(r15); a.pop(r12); a.pop(rsi); a.ret();
+                }))
+                {
+                    if (site.Rva != DamageNative.Melee) continue;
+                    var invoke = Marshal.GetDelegateForFunctionPointer<AttackFixture>(code.EntryPoint);
+                    byte* data = stackalloc byte[0xA24];
+                    int* hp = (int*)(data + 0xA20);
+                    *hp = 100;
+                    Assert.AreEqual(80,invoke((IntPtr)data,20));
+                    Assert.AreEqual(0,calls);
+                    demand = 1;
+                    Assert.AreEqual(73,invoke((IntPtr)data,20));
+                    Assert.AreEqual(73,*hp);
+                    Assert.AreEqual(20,before);
+                    Assert.AreEqual(73,after);
+                    Assert.AreEqual(2,calls);
+                }
+            }
+            GC.KeepAlive(handler);
         }
 
         private static byte[] AtRva(byte[] image, int rva, int length)

@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace APIShared.Modifiers
+{
+    /// <summary>Domain of a modifier target. A player does not need a unit or building.</summary>
+    public enum EffectDomain
+    {
+        /// <summary>Individual unit.</summary>
+        Unit = 1,
+        /// <summary>Placed structure.</summary>
+        Building,
+        /// <summary>Player-only value.</summary>
+        Player,
+    }
+
+    /// <summary>Optional conditions in addition to the lifetime and type of an individual target.</summary>
+    [Flags]
+    public enum EffectBinding
+    {
+        /// <summary>No extra condition.</summary>
+        None = 0,
+        /// <summary>End on target ownership transfer.</summary>
+        TargetOwner = 1,
+        /// <summary>Require a living source.</summary>
+        SourceAlive = 2,
+        /// <summary>End on source ownership transfer or removal.</summary>
+        SourceOwner = 4,
+        /// <summary>Only apply to the source owner's objects.</summary>
+        SameOwner = 8,
+    }
+
+    /// <summary>Stable provider-local name. Comparisons are ordinal. Neither part may be empty.</summary>
+    public readonly struct EffectKey : IEquatable<EffectKey>, IComparable<EffectKey>
+    {
+        /// <summary>Provider GUID.</summary>
+        public string Owner { get; }
+        /// <summary>Provider-local identifier.</summary>
+        public string Name { get; }
+        /// <summary>Construct a key with two nonblank components.</summary>
+        public EffectKey(string owner, string name)
+        {
+            Owner = Check(owner);
+            Name = Check(name);
+        }
+        internal static string Check(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s) || s.Length > 256 || s.IndexOf('\0') >= 0)
+                throw new ArgumentException("Expected a nonempty identifier of at most 256 characters.");
+            return s;
+        }
+        internal bool Valid => Owner != null && Name != null;
+        /// <summary>Compare owner then name using ordinal ordering.</summary>
+        public int CompareTo(EffectKey other)
+        {
+            int c = string.CompareOrdinal(Owner, other.Owner);
+            return c != 0 ? c : string.CompareOrdinal(Name, other.Name);
+        }
+        /// <summary>Equal when both components match.</summary>
+        public bool Equals(EffectKey other) => Owner == other.Owner && Name == other.Name;
+        /// <summary>Tests value equality.</summary>
+        public override bool Equals(object obj) => obj is EffectKey key && Equals(key);
+        /// <summary>Process-local lookup hash, never a network identity.</summary>
+        public override int GetHashCode() => (Owner?.GetHashCode() ?? 0) * 397 ^ (Name?.GetHashCode() ?? 0);
+        /// <summary>Human-readable label only.</summary>
+        public override string ToString() => Owner + "/" + Name;
+    }
+
+    /// <summary>Immutable simulation identity. Use the actual owner, never an occupier. Generation changes on reinitialization.</summary>
+    public readonly struct EffectSubject
+    {
+        /// <summary>Target kind.</summary>
+        public EffectDomain Domain { get; }
+        /// <summary>One-based game slot or player ID.</summary>
+        public int Id { get; }
+        /// <summary>Native instance identity.</summary>
+        public uint GlobalId { get; }
+        /// <summary>Initialization generation in this mission.</summary>
+        public uint Generation { get; }
+        /// <summary>Logical type including the variant owner.</summary>
+        public EffectKey Type { get; }
+        /// <summary>Actual player ID, zero for neutral.</summary>
+        public int Owner { get; }
+        /// <summary>Create a verified subject from a live generation.</summary>
+        public EffectSubject(EffectDomain domain, int id, uint globalId, uint generation, EffectKey type, int owner)
+        {
+            if (!Enum.IsDefined(typeof(EffectDomain), domain) || id <= 0 || !type.Valid || owner < 0 ||
+                globalId == 0 || generation == 0) throw new ArgumentException("Invalid simulation identity.");
+            Domain = domain; Id = id; GlobalId = globalId; Generation = generation; Type = type; Owner = owner;
+        }
+        /// <summary>Player-only target.</summary>
+        public static EffectSubject Player(int id) =>
+            new EffectSubject(EffectDomain.Player, id, (uint)id, 1, new EffectKey("APIShared", "player"), id);
+        internal bool SameSlot(EffectSubject other) => Domain == other.Domain && Id == other.Id;
+        internal bool SameLife(EffectSubject other) => SameSlot(other) && GlobalId == other.GlobalId &&
+            Generation == other.Generation && Type.Equals(other.Type);
+    }
+
+    /// <summary>Intersection of the supplied filters. Omitted domain includes all domains. Categories are ANDed.</summary>
+    public sealed class EffectTarget
+    {
+        /// <summary>Exact instance, or all matching subjects.</summary>
+        public EffectSubject? Individual { get; }
+        /// <summary>Optional domain restriction.</summary>
+        public EffectDomain? Domain { get; }
+        /// <summary>Optional actual owner filter.</summary>
+        public int? Owner { get; }
+        /// <summary>Optional logical type filter.</summary>
+        public EffectKey? Type { get; }
+        /// <summary>Required category memberships.</summary>
+        public IReadOnlyList<EffectKey> Categories { get; }
+        /// <summary>Combine selectors. Category inputs are copied and deduplicated.</summary>
+        public EffectTarget(EffectSubject? individual = null, EffectDomain? domain = null,
+            int? owner = null, EffectKey? type = null, params EffectKey[] categories)
+        {
+            if (owner < 0 || (domain.HasValue && !Enum.IsDefined(typeof(EffectDomain), domain.Value)) ||
+                (type.HasValue && !type.Value.Valid) || (individual.HasValue && (!individual.Value.Type.Valid ||
+                (domain.HasValue && individual.Value.Domain != domain) ||
+                (type.HasValue && !individual.Value.Type.Equals(type.Value))))) throw new ArgumentException("Invalid target.");
+            Individual = individual; Domain = domain; Owner = owner; Type = type;
+            if (categories == null || categories.Any(k => !k.Valid)) throw new ArgumentException("Invalid category.");
+            Categories = Array.AsReadOnly(categories.Distinct().OrderBy(k => k).ToArray());
+        }
+        internal bool Matches(EffectCatalog catalog, EffectSubject subject)
+        {
+            if (!subject.Type.Valid || (Domain.HasValue && Domain != subject.Domain) ||
+                (Owner.HasValue && Owner != subject.Owner) || (Type.HasValue && !Type.Value.Equals(subject.Type)) ||
+                (Individual.HasValue && !Individual.Value.SameLife(subject))) return false;
+            for (int i = 0; i < Categories.Count; ++i)
+                if (!catalog.Contains(Categories[i], subject.Type)) return false;
+            return true;
+        }
+    }
+
+    /// <summary>Build on one setup thread before starting a simulation. Starting a session freezes definitions.</summary>
+    public sealed class EffectCatalog
+    {
+        private readonly Dictionary<EffectKey, bool> categories = new Dictionary<EffectKey, bool>();
+        private readonly Dictionary<(EffectKey, EffectKey), (int order, EffectKey writer, bool included)> members =
+            new Dictionary<(EffectKey, EffectKey), (int, EffectKey, bool)>();
+        internal readonly Dictionary<EffectKey, int> Definitions = new Dictionary<EffectKey, int>();
+        internal readonly Dictionary<EffectKey, EffectValue> Values = new Dictionary<EffectKey, EffectValue>();
+        internal bool Frozen;
+        internal Action Changed;
+        internal byte[] Manifest()
+        {
+            using (var stream = new System.IO.MemoryStream())
+            using (var w = new System.IO.BinaryWriter(stream))
+            {
+                w.Write(Definitions.Count);
+                foreach (var pair in Definitions.OrderBy(p => p.Key))
+                { EffectSession.WriteKey(w, pair.Key); w.Write(pair.Value); }
+                w.Write(Values.Count);
+                foreach (var pair in Values.OrderBy(p => p.Key))
+                {
+                    EffectSession.WriteKey(w, pair.Key); w.Write(pair.Value.Version);
+                    w.Write(pair.Value.Minimum); w.Write(pair.Value.Maximum);
+                }
+                w.Write(categories.Count);
+                foreach (var pair in categories.OrderBy(p => p.Key))
+                { EffectSession.WriteKey(w, pair.Key); w.Write(pair.Value); }
+                w.Write(members.Count);
+                foreach (var pair in members.OrderBy(p => p.Key.Item1).ThenBy(p => p.Key.Item2))
+                {
+                    EffectSession.WriteKey(w, pair.Key.Item1); EffectSession.WriteKey(w, pair.Key.Item2);
+                    w.Write(pair.Value.included); w.Write(pair.Value.order); EffectSession.WriteKey(w, pair.Value.writer);
+                }
+                return stream.ToArray();
+            }
+        }
+        /// <summary>Effective maximum HP before projection of the current health fraction.</summary>
+        public static readonly EffectKey MaximumHealth = new EffectKey("APIShared", "max-health");
+        /// <summary>Outgoing damage factor at attack time.</summary>
+        public static readonly EffectKey Outgoing = new EffectKey("APIShared", "damage-out");
+        /// <summary>Incoming damage factor at contact.</summary>
+        public static readonly EffectKey Incoming = new EffectKey("APIShared", "damage-in");
+        /// <summary>Creates a separate registry with the three built-in values.</summary>
+        public EffectCatalog()
+        {
+            TryRegisterValue(MaximumHealth, 1, 1, int.MaxValue);
+            TryRegisterValue(Outgoing, 1, 0, int.MaxValue);
+            TryRegisterValue(Incoming, 1, 0, int.MaxValue);
+        }
+        /// <summary>The provider owns the application point. Exact ratios are also available for fractional outputs.</summary>
+        public bool TryRegisterValue(EffectKey value, int version, int minimum, int maximum)
+        {
+            if (Frozen || !value.Valid || version <= 0 || minimum > maximum || Values.ContainsKey(value)) return false;
+            Values.Add(value, new EffectValue(version, minimum, maximum));
+            try { Changed?.Invoke(); } catch { Values.Remove(value); throw; }
+            return true;
+        }
+        /// <summary>Registers a definition once before freeze. Lower order runs first.</summary>
+        public bool TryRegisterEffect(EffectKey definition, int order = 0)
+        {
+            if (Frozen || !definition.Valid || Definitions.ContainsKey(definition)) return false;
+            Definitions.Add(definition, order);
+            try { Changed?.Invoke(); } catch { Definitions.Remove(definition); throw; }
+            return true;
+        }
+        /// <summary>Registers a unique category. Shared categories accept assignments from other providers.</summary>
+        public bool TryRegisterCategory(EffectKey key, bool shared)
+        {
+            if (Frozen || !key.Valid || categories.ContainsKey(key)) return false;
+            categories.Add(key, shared);
+            try { Changed?.Invoke(); } catch { categories.Remove(key); throw; }
+            return true;
+        }
+        /// <summary>Last by order then writer GUID and registration ID wins, independent of call order.</summary>
+        public bool TryAssign(EffectKey writer, EffectKey category, EffectKey type, bool included, int order = 0)
+        {
+            if (Frozen || !writer.Valid || !type.Valid || !categories.TryGetValue(category, out bool shared) ||
+                (!shared && writer.Owner != category.Owner)) return false;
+            var pair = (category, type);
+            bool exists = members.TryGetValue(pair, out var prior);
+            if (exists)
+            {
+                if (order == prior.order && writer.Equals(prior.writer)) return prior.included == included;
+                if (order < prior.order || (order == prior.order && writer.CompareTo(prior.writer) < 0)) return true;
+            }
+            members[pair] = (order, writer, included);
+            try { Changed?.Invoke(); }
+            catch
+            {
+                if (exists) members[pair] = prior;
+                else members.Remove(pair);
+                throw;
+            }
+            return true;
+        }
+        /// <summary>Returns the winning membership for a logical type.</summary>
+        public bool Contains(EffectKey category, EffectKey type) =>
+            members.TryGetValue((category, type), out var member) && member.included;
+        internal bool Known(EffectTarget target) => target.Categories.All(categories.ContainsKey);
+        /// <summary>Creates isolated state. Consumers sharing a simulation must share the same session.</summary>
+        public EffectSession Start() { Frozen = true; return new EffectSession(this); }
+    }
+
+    internal sealed class EffectValue
+    {
+        internal readonly int Version, Minimum, Maximum;
+        internal EffectValue(int version, int min, int max) { Version = version; Minimum = min; Maximum = max; }
+    }
+}

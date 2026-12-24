@@ -240,6 +240,7 @@ namespace APIShared
             Group(WeaponProductionTransferNativeRuntime.SiteGroup, WeaponProductionTransferNativeRuntime.Spans()),
             Group(WorkerProductionCriticalSaveRuntime.SiteGroup, WorkerProductionCriticalSaveRuntime.Spans()),
             Group(HealthInitialization, HealthInitializationSpans()),
+            Group(Health.DamageNative.Group, Health.DamageNative.Spans()),
             Group(VariantSpeed, VariantSpeedSpans()),
             Group(Units.UnitVariantRangeNative.SiteGroup, Units.UnitVariantRangeNative.Spans()),
             Group(Units.UnitVariantPathNative.SiteGroup, Units.UnitVariantPathNative.Spans()),

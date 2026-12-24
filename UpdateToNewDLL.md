@@ -1,5 +1,29 @@
 # Native binary update contracts
 
+## Runtime effects
+
+DamageNative.Sites owns the exclusive Health.Damage group on
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Re-audit every span, continuation, incoming branch, register lifetime, manager
+base and the installed Extender layouts before enabling a new image.
+
+| RVA | Contract |
+| --- | --- |
+| 9B9D1 | Launch after remap, EBX slot, RSI record, preserve TEST EBX |
+| 199235 | Melee after fear, R15D amount, R14 attacker and EBP recipient |
+| 192F7E | Heavy threshold EBX versus R10D, regular continuation 192D06 |
+| 19309C, 1930FB, 19311B | Projectile shield or body after the Extender, RSI unit offset and R13 projectile offset |
+| 1928E0 | Disease loss EDX |
+| 192490, 1924DC | Shield AX and fire body ECX, RBX relative to 67E8400 |
+| 7EE5E, 7E265 | Direct R9W and area SI, preserve area loop and guard bridge JNE |
+| C65D8 | Special building fire decrement before the threshold reset |
+| C71D8, DD8D5, C1C19 | Pit confirmation after OnUnitEnterKillingPit at C71C5, extreme and collapse writes |
+
+The Win64 frame contains R15 through R8, RDI, RSI, RBP, RBX, RDX, RCX, RAX and flags.
+Check shadow space, alignment, volatile SIMD registers and both dormant and active paths.
+HealthNativeTests validates bytes, layout, displacement and an executable melee fixture.
+Live coverage is tracked separately in [runtime effects](docs/EFFECTS.md).
+
 **Contents**
 
 - [Native goods wallet](#native-goods-wallet)

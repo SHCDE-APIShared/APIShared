@@ -158,6 +158,8 @@ precede the winning fixed value; opt-in `AfterFixedValue` factors also multiply 
 HP, market base prices, popularity, fear popularity and AI sale policies expose
 these stages while retaining their own safety and legacy contracts.
 
+For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+
 `APIShared.Health.HealthModifiers` coordinates initialization-only unit/building
 HP, process-rooted policy handles, saved original bases and linked siege towers.
 From 0.69.0, `TryEnableMultiplayerResync` opts the shared HP ledger into repair.
