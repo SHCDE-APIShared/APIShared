@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Ladders for more foot soldiers in 0.104.0
+
+- Add `LadderClimbers.TryAllowType` to let further audited foot soldiers and laddermen use ladders. They show their walking pictures, or your own climbing pictures through `LadderClimbers.GetClimbPicture`, and fall correctly when the ladder is removed.
+- Add `UnitPictures` to draw own unit graphics while a state applies, for example climbing. See [Unit pictures by state](docs/PAINT.md#unit-pictures-by-state).
+- Add `UnitVariantValues.CanClimbLadders` to allow or forbid ladders for one troop variant.
+- Add `UnitPathTraits.CanUnitUseConnection` and a `LadderGeometry.TryGetLeg` overload that answer for one live unit.
+- Arabian archers, slaves and Assassins that climb through `PathfindingAs` no longer stay standing after a fall from a ladder.
+
 ### Multiplayer compatibility in 0.102.6
 
 - Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider.

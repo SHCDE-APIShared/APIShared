@@ -3651,6 +3651,9 @@ APIShared.Pathfinding.IPathDirectionGrid | public void SetDirections(int tile, b
 APIShared.Pathfinding.LadderClimbTick | public struct APIShared.Pathfinding.LadderClimbTick
 APIShared.Pathfinding.LadderClimbTick | public System.IntPtr Manager { get; }
 APIShared.Pathfinding.LadderClimbTick | public int UnitId { get; }
+APIShared.Pathfinding.LadderClimbers | public static class APIShared.Pathfinding.LadderClimbers
+APIShared.Pathfinding.LadderClimbers | public static bool TryAllowType(string ownerGuid, SHCDESE.Interop.eChimps type, out string reason)
+APIShared.Pathfinding.LadderClimbers | public static int GetClimbPicture(int unitId, int image)
 APIShared.Pathfinding.LadderGeometry | public struct APIShared.Pathfinding.LadderGeometry
 APIShared.Pathfinding.LadderGeometry | public SHCDESE.Interop.PathConnectionRecord CreateClimbRecord(int ladderId, uint globalId, uint serial)
 APIShared.Pathfinding.LadderGeometry | public System.ValueTuple<int, int> CrestPosition { get; }
@@ -3658,6 +3661,7 @@ APIShared.Pathfinding.LadderGeometry | public System.ValueTuple<int, int> FootPo
 APIShared.Pathfinding.LadderGeometry | public System.ValueTuple<int, int> GetEntryCoordinates(int entry)
 APIShared.Pathfinding.LadderGeometry | public bool ConnectsForPlayer(int playerId, int sourceComponent, int destinationComponent)
 APIShared.Pathfinding.LadderGeometry | public bool TryGetLeg(int playerId, SHCDESE.Interop.eChimps unitType, int sourceComponent, int destinationComponent, out int entry, out int exit)
+APIShared.Pathfinding.LadderGeometry | public bool TryGetLeg(int playerId, uint globalId, SHCDESE.Interop.eChimps carrier, int sourceComponent, int destinationComponent, out int entry, out int exit)
 APIShared.Pathfinding.LadderGeometry | public readonly int Crest
 APIShared.Pathfinding.LadderGeometry | public readonly int CrestComponent
 APIShared.Pathfinding.LadderGeometry | public readonly int Foot
@@ -3842,6 +3846,7 @@ APIShared.Pathfinding.UnitPathTraits | public bool CanUseConnection(SHCDESE.Inte
 APIShared.Pathfinding.UnitPathTraits | public static APIShared.Pathfinding.MovementSurfaceClass GetEffectiveSurface(uint globalId, SHCDESE.Interop.eChimps carrier, SHCDESE.Interop.Enums.PathfindingProfile profile)
 APIShared.Pathfinding.UnitPathTraits | public static SHCDESE.Interop.eChimps GetEffectivePathfindingType(uint globalId, SHCDESE.Interop.eChimps carrier)
 APIShared.Pathfinding.UnitPathTraits | public static bool CanTypeUseConnection(SHCDESE.Interop.eChimps unitType, SHCDESE.Interop.Enums.PathConnectionClass connectionClass)
+APIShared.Pathfinding.UnitPathTraits | public static bool CanUnitUseConnection(uint globalId, SHCDESE.Interop.eChimps carrier, SHCDESE.Interop.Enums.PathConnectionClass connectionClass)
 APIShared.Pathfinding.UnitPathTraits | public static bool TryRead(int unitId, uint globalId, out APIShared.Pathfinding.UnitPathTraits traits)
 APIShared.Pathfinding.UnitPathTraits | public static ushort GetEffectiveMovementDelay(int unitId, uint globalId, ushort carrierDelay)
 APIShared.Pathfinding.UnitPathTraits | public ushort MovementDelay { get; }
@@ -4608,6 +4613,14 @@ APIShared.Presentation.TroopActionHud | public static void RefreshCurrentPanel()
 APIShared.Presentation.UiWorkClient | public sealed class APIShared.Presentation.UiWorkClient
 APIShared.Presentation.UiWorkClient | public bool TryPost(System.Action callback)
 APIShared.Presentation.UiWorkClient | public bool TryRegisterBeforeRender(string registrationId, System.Action callback, out APIShared.Presentation.IUiFrameWorkRegistration registration, out string reason, int order = 0)
+APIShared.Presentation.UnitPicture | public struct APIShared.Presentation.UnitPicture
+APIShared.Presentation.UnitPicture | public int File { get; }
+APIShared.Presentation.UnitPicture | public int Image { get; }
+APIShared.Presentation.UnitPicture | public int UnitId { get; }
+APIShared.Presentation.UnitPictureSelector | public delegate int APIShared.Presentation.UnitPictureSelector(in APIShared.Presentation.UnitPicture picture)
+APIShared.Presentation.UnitPictures | public static class APIShared.Presentation.UnitPictures
+APIShared.Presentation.UnitPictures | public const int PaintOrder = 50
+APIShared.Presentation.UnitPictures | public static bool TryRegisterFolder(string ownerGuid, string registrationId, string folder, APIShared.Presentation.UnitPictureSelector selector, out string reason)
 APIShared.Presentation.VanillaLordMessage | public sealed class APIShared.Presentation.VanillaLordMessage
 APIShared.Presentation.VanillaLordMessage | public Enums.eTextSections TextSection { get; }
 APIShared.Presentation.VanillaLordMessage | public SHCDESE.Interop.AILords Lord { get; }
@@ -5596,6 +5609,7 @@ APIShared.Units.UnitVariantValues | public sealed class APIShared.Units.UnitVari
 APIShared.Units.UnitVariantValues | public .ctor()
 APIShared.Units.UnitVariantValues | public APIShared.Units.UnitVariantRecruitCharge RecruitCharge { get; set; }
 APIShared.Units.UnitVariantValues | public System.Collections.Generic.IReadOnlyList<APIShared.Units.UnitVariantGoodsCost> RecruitGoods { get; set; }
+APIShared.Units.UnitVariantValues | public bool? CanClimbLadders { get; set; }
 APIShared.Units.UnitVariantValues | public const int MaximumAttackRange = 200
 APIShared.Units.UnitVariantValues | public const int MaximumDamage = 100000
 APIShared.Units.UnitVariantValues | public const int MaximumRecruitCost = 100000

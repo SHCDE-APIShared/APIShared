@@ -3570,6 +3570,14 @@ admitting another image. Publication occurs only during native startup.
   update receives the manager and unit ID. Check the entry ABI, connection
   geometry at `0xD7D50`, direction table at `0x2D2E50` and the installed portal
   record and live actor identity checks in `LadderGeometry`.
+- `LadderClimbers` corrects the live unit after `0x19AB10`. It writes image mode raw `+0x688`,
+  group `+0x660` and image `+0x65C` while `+0x8F6` is 1 in state `0x68`, from progress `+0x9B4`
+  and direction `+0x9B6`. For types 70, 71 and 73 it changes state `0x70` to `0x72`, because their
+  handlers have no `0x70` branch. The twelve picture steps follow the climb tables `0x32CB88` and `0x32CBA0`,
+  so own climbing pictures match the unit's height. A permission writes the class-1 row at `0x32BDB0` and the ladder
+  mode at `0x32B0C0`. Audit the handler jump tables, the image selection in `0x182B00` and the
+  walking pictures at group 1 again. Struct offsets have no second evidence and stay hash-bound.
+  Laddermen also need the search profile at `0x322540` and the Extender's step bypass at `0xDCD60`.
 - `0xC4BF0` applies temporary restore (0), close (1) or open (2) to gate
   directions. `0xF4540` refreshes portal regions. Audit both callers and confirm
   how temporary directions and portal fields are restored.

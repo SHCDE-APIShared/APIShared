@@ -62,6 +62,14 @@ namespace APIShared.Units
         /// decides.</remarks>
         public int? PathfindingAs { get; set; }
 
+        /// <summary>Whether the variant may use ladders, independent of its other pathfinding rules. Null keeps the rule of
+        /// <see cref="PathfindingAs"/>, or of the carrier. Moving down follows the same rule as moving up.</summary>
+        /// <remarks>True needs a foot-soldier carrier with an audited climb (archer, spearman, maceman, Bedouin skirmisher and
+        /// the types listed by <see cref="APIShared.Pathfinding.LadderClimbers.TryAllowType"/>) whose effective rules may enter
+        /// walls; otherwise setting the values is refused. A mounted carrier can climb only through
+        /// <see cref="PathfindingAs"/>, without climbing pictures.</remarks>
+        public bool? CanClimbLadders { get; set; }
+
         /// <summary>Building variant in which AI players recruit the variant: the full key "&lt;ownerGuid&gt;:&lt;variantId&gt;" of a
         /// registered <see cref="APIShared.Buildings.Variants.BuildingVariant"/> (split at the first ':'). Null recruits in the
         /// carrier's native building.</summary>
@@ -117,8 +125,8 @@ namespace APIShared.Units
         internal bool HasRecruitment => RecruitBuilding != null || RecruitGold.HasValue || RecruitGoods != null || RecruitCharge != null;
         internal bool HasRecruitCosts => RecruitGold.HasValue || RecruitGoods != null || RecruitCharge != null;
 
-        internal bool IsEmpty => !Speed.HasValue && !AttackRange.HasValue && !PathfindingAs.HasValue && !ArrowDamageTaken.HasValue &&
-            !BoltDamageTaken.HasValue && !SlingDamageTaken.HasValue && !JavelinDamageTaken.HasValue && !HasRecruitment && VoiceBank == null;
+        internal bool IsEmpty => !Speed.HasValue && !AttackRange.HasValue && !PathfindingAs.HasValue && !CanClimbLadders.HasValue &&
+            !ArrowDamageTaken.HasValue && !BoltDamageTaken.HasValue && !SlingDamageTaken.HasValue && !JavelinDamageTaken.HasValue && !HasRecruitment && VoiceBank == null;
 
         // Splits a building variant key at its first ':'.
         internal static bool TrySplitBuildingKey(string key, out string owner, out string id)

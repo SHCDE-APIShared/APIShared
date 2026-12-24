@@ -12,6 +12,7 @@ using RedBird.X64.Hooks;
 using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 using static Iced.Intel.AssemblerRegisters;
 
 namespace APIShared.Units
@@ -38,6 +39,7 @@ namespace APIShared.Units
     //   the variant's type and its carrier differ in that class; then an unrestricted type passes (eax = 1) and a
     //   restricted one runs the native restricted branch 0xDCD9E directly (r10 = unit id*0x490, r11 = image base, the
     //   caller's arguments and stack unchanged, so [rsp+0x28] is still argument five). The leaf 0xDCD60 has no frame.
+    // UnitVariantValues.CanClimbLadders overrides only the ladder class (1) of the permission reader and the ladder mode.
     // The path-component graph (PCL, 0xE2610) is per player and mode, not per type: a route it proposes through a
     // connection the variant may not use is refused at 0xDF720 exactly as for native types.
     // Lookups use a per-slot table (UnitVariantSlotTable; value = Encode) rebuilt after every simulation tick from the
@@ -58,7 +60,9 @@ namespace APIShared.Units
         internal const int PathConnectionModeOffset = 0x35C;
         // Encode: low byte = pathfinding type + 1; SurfaceDiffers = the surface class differs from the carrier's;
         // SurfaceRestricted = the pathfinding type is a restricted (large) surface type.
+        // LaddersAllowed/LaddersForbidden = the variant's own ladder rule. Without a pathfinding type the low byte is 0.
         internal const int TypeMask = 0xFF, SurfaceDiffers = 0x100, SurfaceRestricted = 0x200;
+        internal const int LaddersAllowed = 0x400, LaddersForbidden = 0x800;
 
         internal static readonly byte[] PermissionBytes = NativeInlineStub.Hex("4863C24869D090040000480FBF840AE6060000");
         internal static readonly byte[] PermissionTail = NativeInlineStub.Hex("4963C8486BD15A488D0D8F9F1A004803C28B848198FEFFFFC3");
@@ -88,7 +92,7 @@ namespace APIShared.Units
         private static readonly HookHandle<X64InlineHook> endAttackProfile = new HookHandle<X64InlineHook>();
         private static readonly HookHandle<X64InlineHook> surfaceCall = new HookHandle<X64InlineHook>();
         private static readonly object Gate = new object();
-        private static (UnitVariantDefinition Definition, int Type)[] rows = Array.Empty<(UnitVariantDefinition, int)>();
+        private static (UnitVariantDefinition Definition, UnitVariantValues Values)[] rows = Array.Empty<(UnitVariantDefinition, UnitVariantValues)>();
         private static UnitVariantSlotTable table;
         private static IntPtr memory, counters;
         private static long module;
@@ -124,6 +128,21 @@ namespace APIShared.Units
             if (type <= 0 || type >= Types - 1) return 0;
             bool to = restrictedTypes[type], from = carrier >= 0 && carrier < Types && restrictedTypes[carrier];
             return (type + 1) | (to != from ? SurfaceDiffers : 0) | (to ? SurfaceRestricted : 0);
+        }
+
+        internal static int Encode(UnitVariantValues values, int carrier, bool[] restrictedTypes) =>
+            (values.PathfindingAs is int type ? Encode(type, carrier, restrictedTypes) : 0) |
+            (values.CanClimbLadders is bool ladders ? ladders ? LaddersAllowed : LaddersForbidden : 0);
+
+        // A permitted ladder needs a climb that ends validly and a unit that may step onto the wall.
+        internal static bool AdmitsLadders(int carrier, int? pathfindingAs, out string reason)
+        {
+            if (!Pathfinding.LadderClimbers.HasClimbPresentation((eChimps)carrier))
+            { reason = "The carrier type " + carrier + " has no audited ladder presentation."; return false; }
+            if (!Pathfinding.LadderClimbers.TryActivate(out reason)) return false;
+            if (restricted[pathfindingAs ?? carrier])
+            { reason = "Units with the pathfinding rules of type " + (pathfindingAs ?? carrier) + " may not enter walls."; return false; }
+            return true;
         }
 
         // The surface switch of the load image: types 0x1C..0x53 index a byte map whose entry selects the restricted
@@ -249,6 +268,9 @@ namespace APIShared.Units
                 unavailable = "Variant pathfinding needs simulation ticks: " + reason;
                 throw new InvalidOperationException(unavailable);
             }
+            // PathfindingAs alone can put a carrier without climbing pictures or fall state on a ladder.
+            if (!Pathfinding.LadderClimbers.TryActivate(out string climbers))
+                NativeApiLog.Warning(log, "Variant pathfinding keeps the native ladder presentation: " + climbers);
             unavailable = null;
         }
 
@@ -292,9 +314,9 @@ namespace APIShared.Units
             }
         }
 
-        // Every variant with its own pathfinding type; replaced whole by UnitVariantValuesRuntime.Set.
-        internal static void Publish((UnitVariantDefinition Definition, int Type)[] next) =>
-            Volatile.Write(ref rows, next ?? Array.Empty<(UnitVariantDefinition, int)>());
+        // Every variant with its own pathfinding type or ladder rule; replaced whole by UnitVariantValuesRuntime.Set.
+        internal static void Publish((UnitVariantDefinition Definition, UnitVariantValues Values)[] next) =>
+            Volatile.Write(ref rows, next ?? Array.Empty<(UnitVariantDefinition, UnitVariantValues)>());
 
         private static void Clear()
         {
@@ -312,11 +334,11 @@ namespace APIShared.Units
             if (current == null || !IsReady) return;
             lock (Gate)
             {
-                if (values?.PathfindingAs is int type && !identity.IsPendingRecruitment &&
-                    current.Set(slot, globalId, Encode(type, identity.NativeType, restricted)))
+                if (values != null && !identity.IsPendingRecruitment &&
+                    current.Set(slot, globalId, Encode(values, identity.NativeType, restricted)))
                 {
                     activeIdentities[globalId] = slot;
-                    ApplyLadderMode(slot, globalId, LadderMode(type));
+                    ApplyLadderMode(slot, globalId, LadderMode(values, identity.NativeType), LadderMode(identity.NativeType));
                     return;
                 }
                 current.Remove(slot, globalId);
@@ -329,17 +351,32 @@ namespace APIShared.Units
         {
             type = default;
             surfaceDiffers = false;
+            if (!TryGetRule(globalId, out int encoded) || (encoded & TypeMask) == 0) return false;
+            type = (eChimps)((encoded & TypeMask) - 1);
+            surfaceDiffers = (encoded & SurfaceDiffers) != 0;
+            return true;
+        }
+
+        // The variant's own ladder rule. False without one: the effective pathfinding type decides.
+        internal static bool TryGetLadderRule(uint globalId, out bool allowed)
+        {
+            allowed = false;
+            if (!TryGetRule(globalId, out int encoded) || (encoded & (LaddersAllowed | LaddersForbidden)) == 0) return false;
+            allowed = (encoded & LaddersAllowed) != 0;
+            return true;
+        }
+
+        private static bool TryGetRule(uint globalId, out int encoded)
+        {
+            encoded = 0;
             var current = Volatile.Read(ref table);
             if (globalId == 0 || current == null || !IsReady || Volatile.Read(ref rows).Length == 0) return false;
             lock (Gate)
             {
-                if (!activeIdentities.TryGetValue(globalId, out int slot) ||
-                    !current.TryRead(slot, globalId, out int encoded) ||
-                    !UnitAccess.TryGetById(slot, out GameUnit* unit, out _) || unit->r_GlobalId != globalId ||
-                    !UnitAccess.IsReallyAlive(unit)) return false;
-                type = (eChimps)((encoded & TypeMask) - 1);
-                surfaceDiffers = (encoded & SurfaceDiffers) != 0;
-                return true;
+                return activeIdentities.TryGetValue(globalId, out int slot) &&
+                    current.TryRead(slot, globalId, out encoded) &&
+                    UnitAccess.TryGetById(slot, out GameUnit* unit, out _) && unit->r_GlobalId == globalId &&
+                    UnitAccess.IsReallyAlive(unit);
             }
         }
 
@@ -362,10 +399,10 @@ namespace APIShared.Units
                         {
                             UnitIdentitySnapshot member = members[i];
                             if (member.IsPendingRecruitment) continue; // still a peasant walking to the barracks
-                            int value = Encode(row.Type, member.NativeType, restricted);
+                            int value = Encode(row.Values, member.NativeType, restricted);
                             if (value == 0 || !current.Set(member.UnitId, member.GlobalId, value)) continue;
                             activeIdentities[member.GlobalId] = member.UnitId;
-                            ApplyLadderMode(member.UnitId, member.GlobalId, LadderMode(row.Type));
+                            ApplyLadderMode(member.UnitId, member.GlobalId, LadderMode(row.Values, member.NativeType), LadderMode(member.NativeType));
                         }
                     }
                     current.End();
@@ -383,13 +420,20 @@ namespace APIShared.Units
         private static ushort LadderMode(int type) =>
             module == 0 || type < 0 || type >= Types ? (ushort)0 : (ushort)(*(int*)(module + LadderModeRva + type * sizeof(int)) & 0xFFFF);
 
-        private static void ApplyLadderMode(int slot, uint globalId, ushort mode)
+        private static ushort LadderMode(UnitVariantValues values, int carrier) =>
+            values.CanClimbLadders is bool ladders
+                ? (ushort)(ladders ? PathConnectionQueryMode.IncludeAll : PathConnectionQueryMode.ExcludeLadderClimb)
+                : LadderMode(values.PathfindingAs ?? carrier);
+
+        private static void ApplyLadderMode(int slot, uint globalId, ushort mode, ushort carrierMode)
         {
             if (!UnitAccess.TryGetById(slot, out GameUnit* unit, out _) || unit->r_GlobalId != globalId) return;
             ushort live = unit->r_PathConnectionMode;
             bool retained = laddered.TryGetValue(slot, out var previous) && previous.GlobalId == globalId && previous.Applied == live;
-            if (!retained && live == mode) { laddered.Remove(slot); return; }
-            laddered[slot] = (globalId, retained ? previous.Previous : live, mode);
+            // A unit loaded from a save already carries the variant's mode; its own mode is then the carrier's.
+            ushort own = retained ? previous.Previous : live == mode ? carrierMode : live;
+            if (own == mode && live == mode) { laddered.Remove(slot); return; }
+            laddered[slot] = (globalId, own, mode);
             if (live == mode) return;
             unit->r_PathConnectionMode = mode;
             Interlocked.Increment(ref LadderModeWrites);
@@ -449,7 +493,7 @@ namespace APIShared.Units
                 original[1].Code != Code.Imul_r64_rm64_imm32 || original[2].Code != Code.Movsx_r64_rm16)
                 throw new InvalidOperationException("Variant pathfinding permission span changed.");
             // Leaf (manager rcx, unit id edx, class r8d); r9/r10 are saved, rax is rewritten by the original.
-            var none = asm.CreateLabel(); var lookup = asm.CreateLabel(); var done = asm.CreateLabel();
+            var none = asm.CreateLabel(); var lookup = asm.CreateLabel(); var done = asm.CreateLabel(); var byType = asm.CreateLabel();
             asm.push(r9); asm.push(r10);
             asm.xor(r10d, r10d);
             asm.movsxd(r9, edx);
@@ -459,6 +503,16 @@ namespace APIShared.Units
             asm.mov(r10, at.Table);
             asm.cmp(eax, __dword_ptr[r10 + r9 * 8 + 4]); asm.jne(none);
             asm.mov(r10d, __dword_ptr[r10 + r9 * 8]);
+            asm.cmp(r8d, (int)PathConnectionClass.LadderClimb); asm.jne(byType);
+            asm.test(r10d, LaddersAllowed | LaddersForbidden); asm.je(byType);
+            // The variant's own ladder rule answers for the leaf, which has no frame.
+            asm.mov(r9, at.Counter(PermissionCounter));
+            asm.@lock.inc(__qword_ptr[r9]);
+            asm.xor(eax, eax);
+            asm.test(r10d, LaddersAllowed);
+            asm.setne(al);
+            asm.pop(r10); asm.pop(r9); asm.ret();
+            asm.Label(ref byType);
             asm.and(r10d, TypeMask);
             asm.jmp(lookup);
             asm.Label(ref none);

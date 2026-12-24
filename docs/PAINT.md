@@ -148,6 +148,32 @@ review its diagnostic before considering a different integration. A later regist
   including preservation of the game's construction hit-test sprite. Broker composition
   with Script Extender body materials and frame-time effects still need measurement.
 
+## Unit pictures by state
+
+[UnitPictures](../src/Presentation/UnitPictures/UnitPictures.cs) draws your own pictures for a unit
+while a state you define applies. [Lord graphic variants](LORD_GRAPHIC_VARIANTS.md) replace fixed
+images instead. APIShared loads the atlas, builds the team-colour materials and tells your selector
+which unit is drawn:
+
+```csharp
+if (!UnitPictures.TryRegisterFolder(MyPlugin.Guid, "climbing", folder,
+        (in UnitPicture p) => LadderClimbers.GetClimbPicture(p.UnitId, p.Image), out string reason))
+    Logger.LogWarning(reason);
+```
+
+The folder holds one folder per graphics group, for example `body_swordsman`:
+
+| File | Content |
+|---|---|
+| `atlas.png` or `.dds` | The pictures. Paint team-coloured parts white to grey. |
+| `atlas_m.png` or `.dds` | Mask of the same size. Red 255 marks team colour. Green runs from 0 at the top of each picture to 255 at its bottom and lets feet sink into the ground. |
+| `atlas.json` | `pixelsPerUnit` (64 for units) and `frames` with `name`, `rect` and `pivot` as in lord graphic packages. Names are `<group>-<number>`; choose the numbers yourself, from 1. |
+
+Return 0 to keep the game's picture. The selector runs only when the game gives a unit a new image,
+so it cannot switch a picture while the image stays the same. It must not change the simulation.
+Registrations draw at order 50, before lord graphic packages. A Script Extender override of the
+replaced image does not carry over its colour.
+
 ## Implementation
 
 Each site is a static class in [PaintSites.cs](../src/Presentation/Paint/PaintSites.cs) with

@@ -268,6 +268,18 @@ Each native site has one process-lifetime owner on audited binaries.
   call. `LadderGeometry` copies validated endpoint and connection data for a live
   unit identity. Consumers choose who can climb and how to provide an alternative
   traversal.
+- `LadderClimbers.TryAllowType` permits further foot soldiers to use ladders for the rest
+  of the process. Call it on Unity after native startup and before the first mission, with
+  the same types on every peer. It accepts only types whose climb and fall were audited.
+  Assassins, mounted units, tunnelers and the Lord are refused. The soldiers show their
+  walking pictures on the ladder. `LadderClimbers.GetClimbPicture` lets your mod draw
+  [its own climbing pictures](PAINT.md#unit-pictures-by-state) instead. AI players use the permission too.
+  Laddermen may otherwise not enter walls, so their permission also opens walls and towers
+  to them. With Pathfinding, one ladder order also finds a wall behind another ladder.
+- `UnitPathTraits.CanUnitUseConnection` answers for one live unit, including its variant's
+  `CanClimbLadders`. Use it instead of combining `GetEffectivePathfindingType` with
+  `CanTypeUseConnection`, which sees only the type. `LadderGeometry.TryGetLeg` has a
+  matching overload with the unit's GlobalId and carrier.
 - `NativeGateTopology.GateTransition` brackets native close, open and restore
   operations. `PortalRefresh` wraps the native portal rebuild. Check the request
   comes from the current world manager before accessing world data. Restore a

@@ -138,8 +138,7 @@ namespace APIShared.Pathfinding
         {
             return ladder.r_ConnectionClass == PathConnectionClass.LadderClimb &&
                 UnitAccess.TryGetById(actor, out GameUnit* unit, out _) && UnitAccess.IsReallyAlive(unit) &&
-                APIShared.Pathfinding.UnitPathTraits.CanTypeUseConnection(
-                    UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), PathConnectionClass.LadderClimb);
+                UnitPathTraits.CanUnitUseConnection(unit->r_GlobalId, unit->r_UnitChimp, PathConnectionClass.LadderClimb);
         }
 
         internal static bool IsInstalledLadder(in PathConnectionRecord record) =>

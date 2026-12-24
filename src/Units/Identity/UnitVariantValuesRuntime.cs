@@ -93,8 +93,10 @@ namespace APIShared.Units
                     !EnsureInstalled(UnitVariantRecruitSpawnNative.Install, out reason)) return false;
                 if (values.AttackRange.HasValue && !UnitVariantRangeNative.IsReady &&
                     !EnsureInstalled(UnitVariantRangeNative.Install, out reason)) return false;
-                if (values.PathfindingAs.HasValue && !UnitVariantPathNative.IsReady &&
+                if ((values.PathfindingAs.HasValue || values.CanClimbLadders.HasValue) && !UnitVariantPathNative.IsReady &&
                     !EnsureInstalled(UnitVariantPathNative.Install, out reason)) return false;
+                if (values.CanClimbLadders == true &&
+                    !UnitVariantPathNative.AdmitsLadders(definition.NativeType, values.PathfindingAs, out reason)) return false;
                 var next = new Dictionary<(string, string), UnitVariantValues>(rows);
                 if (values.IsEmpty) next.Remove((definition.Owner, definition.Id));
                 else next[(definition.Owner, definition.Id)] = values.Copy();
@@ -114,9 +116,9 @@ namespace APIShared.Units
                 foreach (var row in next)
                     if (row.Value.AttackRange.HasValue) ranges.Add((definitions[row.Key], row.Value.AttackRange.Value));
                 UnitVariantRangeNative.Publish(ranges.ToArray());
-                var paths = new List<(UnitVariantDefinition, int)>();
+                var paths = new List<(UnitVariantDefinition, UnitVariantValues)>();
                 foreach (var row in next)
-                    if (row.Value.PathfindingAs.HasValue) paths.Add((definitions[row.Key], row.Value.PathfindingAs.Value));
+                    if (row.Value.PathfindingAs.HasValue || row.Value.CanClimbLadders.HasValue) paths.Add((definitions[row.Key], row.Value));
                 UnitVariantPathNative.Publish(paths.ToArray());
                 if (projectiles == null && next.Count > 0)
                     projectiles = UnitR3EventHooks.OnUnitTakeProjectileDamageEx.Observable.Subscribe(OnProjectile);

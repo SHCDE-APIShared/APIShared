@@ -3,13 +3,20 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.102.6",
+  "Version": "0.104.0",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.104.0",
+      "Changes": [
+        "Mods can let further foot soldiers use ladders. They walk up the ladder and fall correctly when it is removed.",
+        "Troop variants can be allowed or forbidden to use ladders on their own."
+      ]
+    },
     {
       "Version": "0.102.6",
       "Changes": [
