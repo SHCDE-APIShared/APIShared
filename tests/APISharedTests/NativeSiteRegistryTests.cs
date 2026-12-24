@@ -61,7 +61,12 @@ namespace APISharedTests
                 (0x16346B, 20, APIShared.Wildlife.CorpseLifetimeNative.SiteGroup),
                 (0xD2AB4, 17, APIShared.Wildlife.ChickenPopulationRuntime.SiteGroup),
                 (0xFFC70, 14, APIShared.Buildings.BuildMenuAvailabilityRuntime.SiteGroup),
-                (0x6BA0C, 17, APIShared.Sight.SightBlockingBuildingsNative.SiteGroup)
+                (0x6BA0C, 17, APIShared.Sight.SightBlockingBuildingsNative.SiteGroup),
+                (0xB24B2, 19, APIShared.Economy.NativeStorageNativeRuntime.SiteName),
+                (0xB2534, 19, APIShared.Economy.NativeStorageNativeRuntime.SiteName),
+                (0xB25BB, 19, APIShared.Economy.NativeStorageNativeRuntime.SiteName),
+                (0xB2642, 19, APIShared.Economy.NativeStorageNativeRuntime.SiteName),
+                (0xBD490, 8, APIShared.Economy.NativeStockpileNativeDefinition.SiteName)
             };
             foreach (var expected in expectedWriters)
             {
@@ -107,6 +112,7 @@ namespace APISharedTests
                 ("APIShared.Economy.WorkerProductionBonusNativeRuntime", "Initialize", -1, m => m.Name == "Commit"),
                 ("APIShared.Economy.WorkerProductionOutputNativeRuntime", "Initialize", -1, m => m.Name == "Commit"),
                 ("APIShared.Economy.WeaponProductionNativeRuntime/Adapter", "Install", -1, m => m.Name == "Commit"),
+                ("APIShared.Economy.WeaponProductionNativeRuntime/StoredDeliveryAdapter", "Install", -1, m => m.Name == "Commit"),
                 ("APIShared.Wildlife.HunterNativeSites", "Initialize", -1, m => m.Name == "Commit"),
                 ("APIShared.Wildlife.HunterOwnerGates", "TryEnsureInstalled", -1, m => m.Name == "Commit"),
                 ("APIShared.Wildlife.HerdRuntime", "TryEnsureFlightGates", -1, m => m.Name == "Commit"),
@@ -218,6 +224,11 @@ namespace APISharedTests
             MsAssert.IsTrue(reserved.All(r => r.OwnerGuid == "Consumer.Timing" && r.Length == 4 && r.Mode == NativeSiteMode.Exclusive));
             MsAssert.IsFalse(runtime.TryGetGatehouseTiming("Consumer.Other", out IGatehouseTimingCapability other, out _) &&
                 other.TryApply(new GatehouseTimingSettings(true, 1, 5, 10, 15), out _), "the capability layer still refuses a second owner");
+            MsAssert.IsTrue(((IGatehouseTimingRelease)timing).TryReleaseTiming(out _));
+            MsAssert.IsFalse(runtime.NativeOwnership.Registrations.Any(r => r.CapabilityId == NativeCapabilityIds.GatehouseTiming));
+            MsAssert.IsTrue(runtime.TryGetGatehouseTiming("Consumer.Other", out other, out _));
+            MsAssert.IsTrue(other.TryApply(new GatehouseTimingSettings(true, 1, 5, 10, 15), out _));
+            MsAssert.IsFalse(((IGatehouseTimingRelease)timing).TryReleaseTiming(out _));
         }
 
         [TestMethod]

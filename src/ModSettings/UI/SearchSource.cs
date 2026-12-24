@@ -600,6 +600,29 @@ namespace APIShared.ModSettings
                     return text.Substring(2).Trim();
                 return text.StartsWith("{", StringComparison.Ordinal) ? string.Empty : text;
             }
+            // Localization bindings may end in a string indexer, e.g. Text[Choice.Help].
+            // Resolve the key as a literal. Collection sources and state paths keep their own rules.
+            int bracket = path.IndexOf('[');
+            if (bracket >= 0)
+            {
+                if (bracket == 0 || path.IndexOf(']') != path.Length - 1 ||
+                    path.IndexOf('[', bracket + 1) >= 0)
+                    return string.Empty;
+                string key = path.Substring(bracket + 1, path.Length - bracket - 2).Trim();
+                if (key.Length == 0) return string.Empty;
+                object table = ReadPropertyPath(dataContext, path.Substring(0, bracket));
+                PropertyInfo indexer = table?.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.Public,
+                    null, typeof(string), new[] { typeof(string) }, null);
+                if (indexer?.GetGetMethod() == null) return string.Empty;
+                try
+                {
+                    return ((string)indexer.GetValue(table, new object[] { key }))?.Trim() ?? string.Empty;
+                }
+                catch (TargetInvocationException ex) when (ex.InnerException is KeyNotFoundException)
+                {
+                    return string.Empty;
+                }
+            }
             return ReadPropertyPath(dataContext, path)?.ToString()?.Trim() ?? string.Empty;
         }
 

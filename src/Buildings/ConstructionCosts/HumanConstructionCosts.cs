@@ -10,13 +10,18 @@ namespace APIShared.Buildings
     /// <summary>Process-held configuration of one mod's Human-only construction extras and its saved payment history.</summary>
     public sealed class HumanConstructionCostRegistration
     {
-        internal readonly HumanConstructionLedger Ledger = new HumanConstructionLedger();
+        internal readonly HumanConstructionLedger InitialLedger = new HumanConstructionLedger();
+        internal readonly int LedgerIndex;
+        /// <summary>Exclude this contribution during synchronized variant purchases. Set at registration.</summary>
+        public bool OriginalsOnly { get; set; }
+        internal HumanConstructionLedger Ledger => HumanConstructionCosts.GetLedger(this);
         private readonly Dictionary<ConstructionCostTarget, IReadOnlyDictionary<eGoods, int>> costs = new Dictionary<ConstructionCostTarget, IReadOnlyDictionary<eGoods, int>>();
         internal bool Active, LoadedSinceStart;
         internal bool HasConfiguredCosts => costs.Count != 0;
         internal bool ArchiveWritable = true;
         internal bool HasCosts => costs.Count != 0;
-        internal HumanConstructionCostRegistration(string ownerGuid, string registrationId) { OwnerGuid = ownerGuid; RegistrationId = registrationId; }
+        internal HumanConstructionCostRegistration(string ownerGuid, string registrationId, int ledgerIndex)
+        { OwnerGuid = ownerGuid; RegistrationId = registrationId; LedgerIndex = ledgerIndex; }
         /// <summary>The stable plugin identity owning this configuration and save record.</summary>
         public string OwnerGuid { get; }
         /// <summary>The owner-local process-held registration identity.</summary>
@@ -46,7 +51,7 @@ namespace APIShared.Buildings
 
     /// <summary>General Human-only construction-cost configuration. Runtime adapters apply one transaction after
     /// the final native inputs have been validated; arbitrary low-level spawns are not construction commands.</summary>
-    public static class HumanConstructionCosts
+    public static partial class HumanConstructionCosts
     {
         internal static readonly object Gate = new object();
         private static HumanConstructionCostRegistration[] registrations = Array.Empty<HumanConstructionCostRegistration>();
@@ -82,6 +87,7 @@ namespace APIShared.Buildings
                 bool demand = false;
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out _)) continue;
                     if (!registration.ArchiveWritable) return false;
                     demand = true;
@@ -99,6 +105,7 @@ namespace APIShared.Buildings
                 Dictionary<eGoods, int> sum = null;
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out var contribution)) continue;
                     if (!registration.ArchiveWritable) return false;
                     if (first == null) { first = contribution; continue; }
@@ -146,9 +153,10 @@ namespace APIShared.Buildings
                 foreach (var existing in registrations) if (existing.OwnerGuid == ownerGuid && existing.RegistrationId == registrationId)
                 { reason = "Duplicate Human construction cost registration."; return false; }
                 if (!EnsureLifecycle(out reason)) return false;
-                var created = new HumanConstructionCostRegistration(ownerGuid, registrationId);
+                var created = new HumanConstructionCostRegistration(ownerGuid, registrationId, registrations.Length);
                 var save = new VersionedSaveDataRegistration(ownerGuid, saveDataIdentifier, 1, 1, new[] { "payments/" },
-                    writer => Capture(created, writer), load => Loaded(created, load)) { SimulationRelevant = true };
+                    writer => Capture(created, writer), load => Loaded(created, load))
+                    { SimulationRelevant = true, RequireMatchingMultiplayerSave = true };
                 if (!VersionedSaveData.TryRegister(save, out _, out reason)) return false;
                 var next = new HumanConstructionCostRegistration[registrations.Length + 1];
                 Array.Copy(registrations, next, registrations.Length); next[registrations.Length] = created; registrations = next;
@@ -170,6 +178,7 @@ namespace APIShared.Buildings
                 var positive = new Dictionary<eGoods, int>();
                 foreach (var registration in registrations)
                 {
+                    if (registration.OriginalsOnly && VariantOrders.Current(playerId)?.IsBuilding == true) continue;
                     if (!registration.TryGetCosts(target, out var values)) continue;
                     if (!registration.ArchiveWritable) return false;
                     // Refuse before construction when no durable refund receipt could be retained.
@@ -330,6 +339,7 @@ namespace APIShared.Buildings
                 epoch++;
                 foreach (var registration in registrations)
                 {
+                    if (!ReferenceEquals(registration.InitialLedger, registration.Ledger)) registration.InitialLedger.Clear();
                     if (!registration.LoadedSinceStart) { registration.Ledger.Clear(); registration.ArchiveWritable = true; }
                     else if (identityValidator != null) registration.Ledger.Prune(identityValidator);
                     registration.LoadedSinceStart = false;

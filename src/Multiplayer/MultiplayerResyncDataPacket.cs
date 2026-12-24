@@ -8,10 +8,13 @@ namespace APIShared.Multiplayer
     [MessagePackFormatter(typeof(MultiplayerResyncDataPacketFormatter))]
     internal sealed class MultiplayerResyncDataPacket
     {
-        internal const int Protocol = 1, ChunkBytes = 8192, Window = 8, DigestBytes = 32;
+        internal const int Protocol = 5, ChunkBytes = 8192, Window = 8, DigestBytes = 32;
         internal const int ManifestEntryBytes = sizeof(int) + DigestBytes;
-        internal const int MaxRecords = 32, MaxRecordBytes = 1024 * 1024, MaxTotalBytes = 4 * MaxRecordBytes;
-        internal enum Kind { Hello, Manifest, Request, Chunk, Progress, Ready }
+        // Full native-domain consumer snapshots can exceed one MiB. Records remain
+        // individually declared, chunked, hashed and bounded; no eager max-size buffer.
+        internal const int MaxRecords = 1024, MaxRecordBytes = 16 * 1024 * 1024, BufferBudget = 8 * MaxRecordBytes;
+        internal const int MaximumBody = MaxRecords * ManifestEntryBytes + 96;
+        internal enum Kind { Hello, Manifest, Request, Chunk, Progress, Ready, Advance, Checkpoint }
 
         internal MultiplayerResyncDataPacket(Kind operation, ulong lobby, long round, long epoch, long repair,
             ulong nonce, int index, int offset, byte[] body)
@@ -85,8 +88,17 @@ namespace APIShared.Multiplayer
                         offset % MultiplayerResyncDataPacket.ChunkBytes == 0;
                     break;
                 case MultiplayerResyncDataPacket.Kind.Progress: valid = record && offset > 0 && length == 0; break;
+                case MultiplayerResyncDataPacket.Kind.Advance:
+                    valid = index == -1 && offset > 0 && length == 0;
+                    break;
                 case MultiplayerResyncDataPacket.Kind.Ready:
                     valid = index == -1 && offset == 0 && length == MultiplayerResyncDataPacket.DigestBytes;
+                    break;
+                case MultiplayerResyncDataPacket.Kind.Checkpoint:
+                    // This packet carries a signed map tick in Index and a completed repair generation in Repair.
+                    valid = index % MultiplayerResyncDataRuntime.CheckpointInterval == 0 && nonce == 1 && offset == 0 &&
+                        length > 0 && length <= MultiplayerResyncDataPacket.MaxRecords * MultiplayerResyncDataPacket.DigestBytes &&
+                        length % MultiplayerResyncDataPacket.DigestBytes == 0;
                     break;
                 default: valid = false; break;
             }

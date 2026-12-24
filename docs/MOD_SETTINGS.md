@@ -78,7 +78,7 @@ container disabled by `CanEditHostSettings`. Continue guarding their setters wit
 `CanMutateSetting()`. The marker changes settings ownership only; it does not grant
 additional gameplay-mode permissions. `GetHostProperties` still returns all Host
 settings; use `GetMissionHostProperties` for mission authoring and savegame data.
-ExtendedData excludes marked properties from its authoring selectors and exports.
+APIShared excludes marked properties from its authoring selectors and exports.
 
 Loading a mixed normal preset in Customize changes mission-dependent Host values
 only in the draft, while Player/Local and marked Host values are personally saved.
@@ -194,7 +194,7 @@ The session neither subscribes to game events nor uninstalls hooks.
 `MissionModSettingsCreatorRules.Capture(endpoint, entry, onError)` creates the
 existing `TrailCreatorRule` save contract for host properties. Failed fixed values
 retain the preceding default/Player rule, with the existing 1 MiB property limit;
-optional diagnostics are isolated. ExtendedData supplies which active document is
+optional diagnostics are isolated. APIShared supplies which active document is
 authoritative. Savegame materialization uses the same rule implementation while
 preserving its existing strict-trail/Customize/lock semantics and wire format.
 
@@ -235,13 +235,13 @@ GUID. Two accepted providers claiming one GUID produce `ConflictingProvider` wit
 usable endpoint. The diagnostic query reports this conflict; automatic operations and
 `GetCompatibleParticipants()` continue to throw rather than choose an arbitrary provider.
 
-ExtendedData uses the MissionAuthoring outcomes for its existing Map/Trail compatibility UI. Its
+APIShared uses the MissionAuthoring outcomes for its existing Map/Trail compatibility UI. Its
 legacy explicit opt-out marker and content-specific panel selection remain local.
 The public Core compatibility helpers stay available.
 
 ## Presets without SerpsModsHost
 
-Derive your settings from `APIShared.ModSettings.PresetLobbyModSettingsViewModel` and register through `LobbyModSettingsPresetRegistration.Register`. The Script Extender displays the mod tab; APIShared owns discovery, personal preset files, persistence and lobby convergence. SerpsModsHost and ExtendedData are optional consumers, not prerequisites.
+Derive your settings from `APIShared.ModSettings.PresetLobbyModSettingsViewModel` and register through `LobbyModSettingsPresetRegistration.Register`. The Script Extender displays the mod tab; APIShared owns discovery, personal preset files, persistence and lobby convergence. SerpsModsHost is optional.
 
 Classify saved properties with Script Extender `[SyncHostOnly]` or `[SyncPerPlayer]`, or APIShared `[PresetLocal]`. Each per-player property needs a public compatible `<Name>Data` array for slots 0..8. Keep setters behind `CanMutateSetting()` and call `OnPropertyChanged` after actual changes. Configure additional per-player rules through `ConfigurePerPlayerLobbySettings`; do not implement another roster poller.
 
@@ -253,6 +253,9 @@ Automatic save restoration prepares host settings before loading. Multiplayer sa
 are identified by their actual load entry, including a host playing alone. Existing
 Extender property sync and application-backend transports carry the values; APIShared
 checks current human peers' fingerprints before releasing the host load request.
+When a human peer prepares a multiplayer load, it also republishes its required
+per-player reports through the existing settings transport. This repeats the reports
+after joining and before native loading, while each consumer retains its own readiness rules.
 The save provenance comes from the authenticated host, so client save copies need
 not contain APIShared metadata. Personal properties and presets remain local.
 Coop content does not imply multiplayer: the mission entry determines transport,
@@ -508,9 +511,24 @@ writes to the plugin directory. The shorter layout reduces installation-path dep
 it does not provide general long-path support for the game or its preset providers.
 Documents resolution and persistence need validation in the actual Proton prefix.
 
+A launcher can give one game process its own personal storage by setting the
+environment variable `SHCDE_APISHARED_SETTINGS_ROOT` in the game's launch
+environment. Use a short absolute folder outside the game and its plugin
+directories. Assign a different folder to each isolated copy and reuse that
+folder on every launch and restart of the copy. APIShared resolves the override
+once per game process. That folder replaces `<Documents>/SHCDE/APIShared`: settings use
+`<root>/<Mod-GUID>/settings.msgpack`, personal presets `<root>/<Mod-GUID>/Presets`, and
+restart preparations `<root>/Inst/<installation-id>/RestartPreparation.json`. This keeps
+parallel test copies of the same Windows user apart. When the variable is unset or blank,
+the Documents location applies unchanged. An invalid override is reported instead
+of falling back to Documents. Existing settings, personal presets and restart
+preparations in Documents stay there. Each launch reads the chosen profile,
+including any pending restart preparation in that profile. Legacy plugin-local
+settings and presets are handled as usual within the selected profile.
+
 Restart preparations use a separate installation-owned file at
-`SHCDE/APIShared/Inst/<installation-id>/RestartPreparation.json` below the same
-resolved Documents folder. The ID is the first 16 lowercase hexadecimal characters
+`Inst/<installation-id>/RestartPreparation.json` below the selected APIShared
+storage root. The ID is the first 16 lowercase hexadecimal characters
 of SHA-256 over the absolute configuration directory, with trailing separators
 removed, `/` changed to `\`, and invariant uppercase applied. A durable migration
 receipt verifies the complete normalized identity, so the short ID cannot silently
@@ -595,7 +613,7 @@ starts with no rejection reason. Unexpected preparation exceptions are logged.
 
 Do not install another requester hook. Vanilla hides the requester before invoking
 its confirmation callback; APIShared captures checkbox availability before that hide.
-An installed ExtendedData plugin must advertise the shared dialog integration with
+Remove the old ExtendedData plugin when upgrading to 0.99.0. If it is still loaded, the integrated service defers to the old owner. A legacy installation must advertise the shared dialog integration with
 `public const bool UsesApiSharedSaveLoadDialog = true` on its plugin type. APIShared
 rejects a conflicting requester owner before installing its dialog hooks.
 The build installer's consumer preflight also rejects an incompatible ExtendedData
@@ -749,3 +767,25 @@ though the general `IsApplyingSettingsSnapshot` flag and the Extender's
 gate in the setter; this synchronous scope does not establish network authority.
 Authenticated incoming host updates use the existing network authorization path.
 
+## Trail Maker rules
+
+Add a separate collapsed ComboBox immediately before the existing host label. Use
+apiui:TrailRule.Key="ExampleMod|EnableMod" with apiui mapped to
+clr-namespace:APIShared.ModSettings;assembly=APIShared. Supply a styled ToolTip.
+Use ExampleMod|* for the whole panel or comma-separated host property names
+for a table. Exclude only the rule selector from settings search. APIShared fills
+the list and tooltip during view loading and shows it only while authoring.
+Since 0.100.0, mark the corresponding input container with
+`apiui:TrailRule.Input="ExampleMod|EnableMod"`. Use a separate Grid if it already
+binds IsEnabled or Opacity. Leave the selector outside the locked container.
+Author keeps the existing Fixed format. A grouped input is locked until all its
+properties use Author. Host/Player and Default show the effective test values. Local and mission-independent
+options have no author rule. Use [Browsable(false)] for legacy read-only
+inputs and implement ITrailRuleMigration for conversions that also affect
+the choice between Fixed, Host and Default.
+
+New missions and maps saved with Use current settings use the last manually chosen rule per property.
+In existing schema 3 documents an omitted property means Default. A missing
+plugin can be skipped during play and retained or removed when saving. An
+installed but incompatible provider still requires resolution. Public mission
+session validation remains strict.

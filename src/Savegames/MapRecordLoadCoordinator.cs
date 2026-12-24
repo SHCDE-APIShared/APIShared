@@ -27,7 +27,7 @@ namespace APIShared
         private static Hook hook, refreshHook;
         private static HostStart original;
         private static RefreshLobby refreshOriginal;
-        private static MessageChannel<MapRecordReadinessPacket> channel;
+        private static StableMessageChannel<MapRecordReadinessPacket> channel;
         private static Presentation.IUiFrameWorkRegistration frameWork;
         private static ManualLogSource log;
         private static bool attempted, initialized, acknowledged, released, loading;
@@ -67,6 +67,7 @@ namespace APIShared
         internal static NativeAdmissionTicket CurrentAdmission =>
             System.Threading.Volatile.Read(ref admission);
         internal static bool HasPendingPreparation => pending != null;
+        internal static string PendingPreparationToken => pending?.Token;
 
         // Read-only authority for the shared lobby-packet staging service. A published
         // start can precede its P2P release; it still needs this authenticated proposal.
@@ -109,8 +110,8 @@ namespace APIShared
             attempted = true; log = logger;
             if (!Internal.UnityMainThreadDispatch.IsMainThread)
                 throw new InvalidOperationException("Map readiness initialization requires Unity's main thread.");
-            channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterMessage<MapRecordReadinessPacket>(
-                "MapRecordReadiness", Receive, new MessageChannelOptions<MapRecordReadinessPacket> { MaximumBodyBytes = LobbyReadinessSupport.MaximumBodyBytes });
+            channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterStableMessage<MapRecordReadinessPacket>(
+                "MapRecordReadiness", 1, Receive, new MessageChannelOptions<MapRecordReadinessPacket> { MaximumBodyBytes = LobbyReadinessSupport.MaximumBodyBytes });
             if (!Presentation.UiWorkRuntime.TryRegister(APISharedPlugin.PluginGuid, "internal/21-map-record-readiness",
                 Tick, 0, out frameWork, out string reason)) throw new InvalidOperationException(reason);
             Hook candidate = null;
@@ -192,7 +193,7 @@ namespace APIShared
             var header = MapFileManager.Instance.GetHeaderFromFileNameMP(lobby.mapFileName, Checksum(lobby));
             if (header == null || !SameMap(header.fileName, lobby.mapFileName) ||
                 unchecked((int)header.crc) != Checksum(lobby) || string.IsNullOrEmpty(header.filePath))
-                throw new InvalidDataException(UiText.Get("LobbyLaunch.MapFileUnavailable", lobby.mapFileName));
+                throw new InvalidDataException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", lobby.mapFileName));
             return header;
         }
         // Local Play/solo Coop load the receiver's selected header directly; their
@@ -235,8 +236,8 @@ namespace APIShared
             hash = Hash(path);
             var records = VersionedSaveDataRuntime.CaptureMapSimulationDigests(path);
             if (Hash(path) != hash) throw new InvalidDataException("Local map changed while its simulation records were read.");
-            if (!SavegameRecordComparison.IsValid(records) || records.Any(record => record.State == SavegameRecordState.Unreadable))
-                throw new InvalidDataException("Local map has unreadable or invalid declared simulation records.");
+            if (!SavegameRecordComparison.IsValid(records))
+                throw new InvalidDataException("Local map has an invalid simulation record manifest.");
             return records;
         }
 
@@ -248,7 +249,7 @@ namespace APIShared
             if (preparedSnapshot == null || lastSnapshot == null) return UiText.Get("LobbyLaunch.MapFingerprintMismatch");
             var changes = preparedSnapshot.DescribeChanges(lastSnapshot);
             return changes.Count == 0 ? UiText.Get("LobbyLaunch.MapFingerprintMismatch") :
-                UiText.Get("LobbyLaunch.MapChanged", CategoryLabels(changes));
+                UiText.Get("LobbyLaunch.MapChanged", "Categories", CategoryLabels(changes));
         }
 
         private static void Request(Platform_Multiplayer self)
@@ -284,7 +285,7 @@ namespace APIShared
                 if (hostId != local || !humans.Contains(local)) throw new InvalidOperationException("The local host is not the current lobby owner and member.");
                 localPath = PrepareLocalPath(lobby);
                 if (!File.Exists(localPath))
-                    throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", lobby.mapFileName));
+                    throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", lobby.mapFileName));
                 localRecords = Capture(localPath, out localHash);
                 Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
                 preparedSnapshot = lastSnapshot = new LobbySnapshot(lobby);
@@ -292,7 +293,8 @@ namespace APIShared
                 pending = new SavegameLoadPacket { Version = MapRecordReadinessPacket.CurrentVersion,
                     Operation = 0, Lobby = attemptLobby, Token = attemptId,
                     SaveName = lobby.mapFileName, Checksum = Checksum(lobby), Fingerprint = fingerprint, Roster = Roster(lobby),
-                    Records = localRecords, Metadata = preparedSnapshot.Digests };
+                    Records = localRecords, Metadata = preparedSnapshot.Digests,
+                    Reason = SavegameRecordDigest.ComparisonHint(localRecords) };
                 agreement = new SavegameLoadAgreement(pending.Token, fingerprint, humans.Where(id => id != local), localRecords);
                 acknowledged = released = loading = false; fingerprintCheckedAt = 0;
                 deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.PreparationSeconds);
@@ -322,7 +324,7 @@ namespace APIShared
             Operation = operation, Lobby = pending.Lobby, Token = pending.Token, SaveName = pending.SaveName,
             Checksum = pending.Checksum, Fingerprint = pending.Fingerprint, Roster = pending.Roster,
             Records = operation == 1 ? localRecords : Array.Empty<SavegameRecordDigest>(),
-            Reason = LobbyReadinessSupport.TruncateReason(reason)
+            Reason = operation == 1 ? SavegameRecordDigest.ComparisonHint(localRecords) : LobbyReadinessSupport.TruncateReason(reason)
         };
         private static void Receive(NetworkMessage<MapRecordReadinessPacket> message)
         {
@@ -371,7 +373,7 @@ namespace APIShared
             if (packet.Operation == 3 && packet.Metadata == null && host == hostId && IsCurrentEnvelope(packet, lobby))
             {
                 if (lobby.isHost && message.SenderSteamId != host)
-                    Abort(UiText.Get("LobbyLaunch.MapPeerCancelled", LobbyReadinessSupport.PlayerName(message.SenderSteamId), packet.Reason), notify: true, phase: "peer rejection");
+                    Abort(UiText.Get("LobbyLaunch.MapPeerCancelled", "Peer", LobbyReadinessSupport.PlayerName(message.SenderSteamId), "Reason", packet.Reason), notify: true, phase: "peer rejection");
                 else if (!lobby.isHost && message.SenderSteamId == host)
                     Abort("Host cancelled map preparation: " + packet.Reason, notify: false, phase: "host cancellation");
                 return;
@@ -387,10 +389,15 @@ namespace APIShared
                 }
                 if (packet.Operation != 1 || packet.Metadata != null) return;
                 if (agreement.Accept(message.SenderSteamId, packet.Token, packet.Fingerprint,
-                    packet.Records, LobbyReadinessSupport.PlayerName(message.SenderSteamId), out string mismatch))
+                    SavegameRecordDigest.WithComparisonHint(packet.Records, packet.Reason),
+                    LobbyReadinessSupport.PlayerName(message.SenderSteamId), out string mismatch))
                 {
                     PeerObservations.Remove(message.SenderSteamId);
                     waitingReasonDirty = true;
+                    if (mismatch != null)
+                        LobbyLaunchStatus.ReportPreparationWarning(log, mismatch,
+                            "MAP_RECORD_MISMATCH attempt=" + attemptId + " role=host peerSteamId=" + message.SenderSteamId,
+                            attemptLobby, broadcast: true);
                 }
                 else if (mismatch != null) { Abort(mismatch); return; }
                 Tick();
@@ -468,11 +475,15 @@ namespace APIShared
             if (localPath != null) return;
             localPath = PrepareLocalPath(lobby);
             if (!File.Exists(localPath))
-                throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", pending.SaveName));
+                throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", pending.SaveName));
             localRecords = Capture(localPath, out localHash);
             Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
-            string mismatch = SavegameRecordComparison.Describe(pending.Records, localRecords, LobbyReadinessSupport.PlayerName(SteamUser.GetSteamID().m_SteamID));
-            if (mismatch != null) throw new InvalidDataException(mismatch);
+            string mismatch = SavegameRecordComparison.Describe(
+                SavegameRecordDigest.WithComparisonHint(pending.Records, pending.Reason), localRecords,
+                LobbyReadinessSupport.PlayerName(SteamUser.GetSteamID().m_SteamID));
+            if (mismatch != null)
+                LobbyLaunchStatus.ReportPreparationWarning(log, mismatch,
+                    "MAP_RECORD_MISMATCH attempt=" + attemptId + " role=client", attemptLobby, broadcast: false);
         }
 
         private static string PrepareLocalPath(Platform_Multiplayer.MPLobby lobby)
@@ -590,7 +601,7 @@ namespace APIShared
             if (!attemptHost)
             {
                 if (!fingerprintMatched && lastSnapshot != null)
-                    return UiText.Get("LobbyLaunch.MapLocalMismatch", CategoryLabels(Differences(pending.Metadata, lastSnapshot.Digests)));
+                    return UiText.Get("LobbyLaunch.MapLocalMismatch", "Categories", CategoryLabels(Differences(pending.Metadata, lastSnapshot.Digests)));
                 return UiText.Get("LobbyLaunch.MapAwaitingHost");
             }
 
@@ -599,11 +610,11 @@ namespace APIShared
             return string.Join(" ", peers.Select(peer =>
             {
                 if (!PeerObservations.TryGetValue(peer, out byte[] observed))
-                    return UiText.Get("LobbyLaunch.MapAwaitingPeer", LobbyReadinessSupport.PlayerName(peer));
+                    return UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", LobbyReadinessSupport.PlayerName(peer));
                 if (observed[0] == DiffObservation)
-                    return UiText.Get("LobbyLaunch.MapPeerMismatch", LobbyReadinessSupport.PlayerName(peer), CategoryLabels(Differences(pending.Metadata, observed, 1)));
+                    return UiText.Get("LobbyLaunch.MapPeerMismatch", "Peer", LobbyReadinessSupport.PlayerName(peer), "Categories", CategoryLabels(Differences(pending.Metadata, observed, 1)));
                 string phase = observed[0] == ConfigurationObservation ? "MapConfigurationWaiting" : "MapProductionWaiting";
-                return UiText.Get("LobbyLaunch.MapPeerPreparation", LobbyReadinessSupport.PlayerName(peer), UiText.Get("LobbyLaunch." + phase));
+                return UiText.Get("LobbyLaunch.MapPeerPreparation", "Peer", LobbyReadinessSupport.PlayerName(peer), "Stage", UiText.Get("LobbyLaunch." + phase));
             }));
         }
 
@@ -679,7 +690,7 @@ namespace APIShared
             Abort("Map selection cancelled.", notify: true, showError: false); return true;
         }
         private static string TimeoutReason() => released ? "Confirmed multiplayer map did not start within 30 seconds." :
-            UiText.Get("LobbyLaunch.MapTimedOut", WaitingReason());
+            UiText.Get("LobbyLaunch.MapTimedOut", "Reason", WaitingReason());
 
         internal static void Abort(string reason)
         {
@@ -701,6 +712,14 @@ namespace APIShared
         {
             if (Internal.UnityMainThreadDispatch.IsMainThread) loading = false;
             Abort(reason);
+        }
+
+        internal static bool RejectNativeAdmission(string operation, string reason, bool receivedFromPeer = false)
+        {
+            if (!Internal.UnityMainThreadDispatch.IsMainThread || operation == null || pending?.Token != operation ||
+                (receivedFromPeer ? !acknowledged && !released : !loading)) return false;
+            Abort(reason, notify: !receivedFromPeer, phase: "native admission");
+            return true;
         }
 
         private static void ReportUnscoped(string reason, string token) => LobbyLaunchStatus.ReportPreparationBlocked(log, reason,
@@ -773,6 +792,7 @@ namespace APIShared
 
         private static void Clear()
         {
+            if (pending != null) LobbyLaunchStatus.ClearPreparationWaiting();
             System.Threading.Volatile.Write(ref admission, null);
             string preparedPath = localPath;
             pending = null; agreement = null; owner = null; localRecords = null; localPath = localHash = null;

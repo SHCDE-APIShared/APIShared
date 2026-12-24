@@ -19,6 +19,27 @@ namespace APISharedTests
             public string Broken => Fail ? throw new InvalidOperationException("foreign getter") : "Title";
         }
 
+        public sealed class Captions
+        {
+            public string this[string key] => key == "Missing" ? throw new KeyNotFoundException() : "Localized " + key;
+            public string this[int index] => throw new InvalidOperationException("not a string key");
+        }
+
+        [TestMethod]
+        public void IndexedCaptionsAndTooltipsSurviveAnUnknownTranslationKey()
+        {
+            const string xaml = "<Grid><CheckBox Content='{Binding Text[Missing]}'/>" +
+                "<CheckBox Content='{Binding Text[Choice]}' ToolTip='{Binding Path=Text[Choice.Help]}'/>" +
+                "<CheckBox Content='{Binding Caption}' ToolTip='Ordinary help'/></Grid>";
+            WithFile(xaml, path => {
+                var model = new { Text = new Captions(), Caption = "Plain" };
+                ModSettingsSearchCatalog.RegisterSource(model, path, null, "localized.mod");
+                Assert.IsTrue(ModSettingsSearchCatalog.TryGetEntries(model, out var entries));
+                Assert.AreEqual("Localized Choice.Help", entries.Single(e => e.Title == "Localized Choice").ToolTip);
+                Assert.IsTrue(entries.Any(e => e.Title == "Plain"));
+            });
+        }
+
         [TestMethod]
         public void MissingEmptyAndBrokenSourcesAreDistinctFromAnUnregisteredMod()
         {

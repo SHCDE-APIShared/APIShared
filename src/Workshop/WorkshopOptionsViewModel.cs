@@ -13,7 +13,7 @@ using System.Windows.Input;
 
 namespace APIShared.Workshop
 {
-    internal sealed class WorkshopOptionsViewModel : INotifyPropertyChanged
+    internal sealed class WorkshopOptionsViewModel : ExtendedData.ExtendedDataSettingsViewModel
     {
         private readonly RelayCommand refresh;
         private readonly RelayCommand prepare;
@@ -30,7 +30,9 @@ namespace APIShared.Workshop
         {
             var viewModel = new WorkshopOptionsViewModel();
             var manager = GameXAMLManagerAPI.Instance;
-            manager.RegisterLobbyModSettings(plugin, "APIShared", viewModel, "APISharedUI/Settings.xaml", useBuiltInPersistence: false);
+            ModSettings.LobbyModSettingsPresetRegistration.Register(plugin, WorkshopRuntime.SettingsLogger,
+                "APIShared", viewModel, "APISharedUI/Settings.xaml");
+            ExtendedData.TrailIntegration.Settings = viewModel;
             var entry = manager.RegisteredModSettings.SingleOrDefault(tab => ReferenceEquals(tab.ViewModel, viewModel));
             if (entry == null) throw new InvalidOperationException("APIShared Mod Options registration failed.");
             entry.View.Loaded += (_, __) => {
@@ -72,18 +74,42 @@ namespace APIShared.Workshop
         public ICommand ConfirmCommand => confirm;
         public ICommand CancelCommand => cancel;
         public ICommand WithdrawCommand => withdraw;
+        [SHCDESE.API.Components.ModManager.DoNotPersist]
         public IReadOnlyList<WorkshopOption> Packages { get; private set; } = Array.Empty<WorkshopOption>();
+        [SHCDESE.API.Components.ModManager.DoNotPersist]
         public string Message { get; private set; } = string.Empty;
         public string PendingMessage => SelectedRequested ? UiText.Get("Workshop.Options.RestartPending") : string.Empty;
         public Visibility WithdrawVisibility => SelectedRequested ? Visibility.Visible : Visibility.Collapsed;
         public Visibility PreviewVisibility => preview == null ? Visibility.Collapsed : Visibility.Visible;
         public bool CanChangeOffers => !busy && preview == null && selected != null;
         public bool CanSelectPackage => !busy;
+        public string NativeFixesTitle => UiText.Get("NativeFixes.Title");
+        public string NativeFixesIntroduction => UiText.Get("NativeFixes.Introduction");
+        public string NativeFixesLocalTitle => UiText.Get("NativeFixes.LocalTitle");
+        public string RegionSearchProtectionLabel => UiText.Get("NativeFixes.RegionSearch.Label");
+        public string RegionSearchProtectionHelp => UiText.Get("NativeFixes.RegionSearch.Help");
+        public string NativeFixesStatus => UiText.Get(StartupFixSettings.Current.RestartPending
+            ? "NativeFixes.RestartPending"
+            : StartupFixSettings.Current.RegionSearchProtectionAtStartup ? "NativeFixes.Active" : "NativeFixes.Disabled");
+        public bool CanChangeNativeFixes => !MissionLifecycleService.HasStartedMission;
+        [SHCDESE.API.Components.ModManager.DoNotPersist]
+        public bool EnableRegionSearchCapacityProtection
+        {
+            get => StartupFixSettings.Current.RegionSearchProtection;
+            set
+            {
+                if (!CanChangeNativeFixes || value == EnableRegionSearchCapacityProtection) return;
+                try { StartupFixSettings.Current.RegionSearchProtection = value; }
+                catch (Exception ex) { ReportError("save native fix preference", ex); }
+                Changed();
+            }
+        }
         public string PreviewText => preview == null ? string.Empty : WorkshopStartupSummary.Describe(preview, GameLocale.Current(), previewInstalledVersion) +
             "\n" + UiText.Get("Workshop.Options.PreviewFiles", "Write", preview.Files.Count, "Remove", preview.RemovedFiles.Count) +
             "\n" + string.Join("\n", preview.Package.Roots.Concat(preview.Diagnostics)) +
             "\n\n" + UiText.Get("Workshop.Options.RestartRequired");
 
+        [SHCDESE.API.Components.ModManager.DoNotPersist]
         public WorkshopOption Selected
         {
             get => selected;
@@ -97,6 +123,7 @@ namespace APIShared.Workshop
             }
         }
 
+        [SHCDESE.API.Components.ModManager.DoNotPersist]
         public bool StartupOffers
         {
             get => selected != null && WorkshopRuntime.OffersEnabled(selected.Item.WorkshopId);
@@ -109,18 +136,21 @@ namespace APIShared.Workshop
             }
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+
         private void Changed()
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Message)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PendingMessage)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanChangeOffers)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelectPackage)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StartupOffers)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewVisibility)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewText)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WithdrawVisibility)));
+            OnPropertyChanged(nameof(EnableRegionSearchCapacityProtection));
+            OnPropertyChanged(nameof(CanChangeNativeFixes));
+            OnPropertyChanged(nameof(NativeFixesStatus));
+            OnPropertyChanged(nameof(Selected));
+            OnPropertyChanged(nameof(Message));
+            OnPropertyChanged(nameof(PendingMessage));
+            OnPropertyChanged(nameof(CanChangeOffers));
+            OnPropertyChanged(nameof(CanSelectPackage));
+            OnPropertyChanged(nameof(StartupOffers));
+            OnPropertyChanged(nameof(PreviewVisibility));
+            OnPropertyChanged(nameof(PreviewText));
+            OnPropertyChanged(nameof(WithdrawVisibility));
             refresh.RaiseCanExecuteChanged();
             prepare.RaiseCanExecuteChanged();
             confirm.RaiseCanExecuteChanged();
@@ -147,7 +177,7 @@ namespace APIShared.Workshop
                     }
                 }
                 Packages = packages.OrderBy(package => package.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Packages)));
+                OnPropertyChanged(nameof(Packages));
                 selected = Packages.FirstOrDefault(package => package.Item.WorkshopId == selectedId) ?? Packages.FirstOrDefault();
                 Message = Packages.Count == 0 ? UiText.Get("Workshop.Options.Empty") : string.Empty;
             });

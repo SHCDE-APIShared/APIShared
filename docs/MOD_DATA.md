@@ -61,7 +61,7 @@ only; successful immutable snapshots come from namespace readers.
 
 The generic `ModDataNamespaceReader` and current-map reader have no document byte
 limit. The runtime local-Lord reader and selected
-Lord provider enforce the bounded sidecar contract. ExtendedData retains its
+Lord provider enforce the bounded sidecar contract. The integrated Trail service retains its
 separate whole-snapshot/protocol limits and its public Core adapters.
 
 ## Provide a confirmed selection
@@ -88,7 +88,7 @@ reads are unavailable, and replacement/disposal during a read invalidates its re
 Disposing an old token cannot remove a newer registration. The service itself does
 not establish transport authority or add a parallel Lord-selection system.
 
-ExtendedData implements this provider using its confirmed host snapshot,
+APIShared implements this provider using its confirmed host snapshot,
 verified local selection and single-player selection. It resets those sources
 through its map/lobby/save/restart lifecycle and logically unregisters on
 initialization-failure cleanup. Its public facade applies content selection,

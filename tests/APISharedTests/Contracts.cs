@@ -1,4 +1,5 @@
 using APIShared.ModSettings;
+using APIShared.Pathfinding;
 using APIShared;
 using CrusaderDE;
 using Iced.Intel;
@@ -34,7 +35,8 @@ namespace APISharedTests
                 foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 {
                     if (!IsAuditedGateNativeType(type, method, null) &&
-                        !IsAuditedAiObservationPointer(type, method.Name, method.ReturnType))
+                        !IsAuditedObservationPointer(type, method.Name, method.ReturnType) &&
+                        !IsAuditedPathManagerProperty(type, method.Name, method.ReturnType))
                         AssertSafePublicType(method.ReturnType, $"{type.FullName}.{method.Name} return type");
                     foreach (ParameterInfo parameter in method.GetParameters())
                     {
@@ -68,22 +70,58 @@ namespace APISharedTests
                                 method.Name == "BeginRouteOutput")) &&
                             parameter.Name == "context" && parameter.ParameterType == typeof(IntPtr))
                             continue;
-                        if (!IsAuditedGateNativeType(type, method, parameter))
+                        if (!IsAuditedGateNativeType(type, method, parameter) &&
+                            !IsAuditedPclNativeParameter(type, method, parameter) &&
+                            !IsAuditedPathOutputParameter(type, method, parameter))
                             AssertSafePublicType(parameter.ParameterType, $"{type.FullName}.{method.Name} parameter {parameter.Name}");
                     }
                 }
                 if (!typeof(Delegate).IsAssignableFrom(type))
                     foreach (ConstructorInfo constructor in type.GetConstructors(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                         foreach (ParameterInfo parameter in constructor.GetParameters())
-                            AssertSafePublicType(parameter.ParameterType, $"{type.FullName} constructor parameter {parameter.Name}");
+                            if (!IsAuditedPathRequestConstructor(type, constructor, parameter))
+                                AssertSafePublicType(parameter.ParameterType, $"{type.FullName} constructor parameter {parameter.Name}");
                 foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-                    if (!IsAuditedAiObservationPointer(type, property.Name, property.PropertyType))
+                    if (!IsAuditedObservationPointer(type, property.Name, property.PropertyType) &&
+                        !IsAuditedPathManagerProperty(type, property.Name, property.PropertyType))
                         AssertSafePublicType(property.PropertyType, $"{type.FullName}.{property.Name} property type");
                 foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
                     AssertSafePublicType(field.FieldType, $"{type.FullName}.{field.Name} field type");
             }
         }
-        private static bool IsAuditedAiObservationPointer(Type owner, string member, Type actual)
+        // Borrowed Win64 entry arguments must survive an exact continuation. Route rollback also
+        // needs the verified previous buffer identity. No hook, RVA or allocator types are exposed.
+        private static bool IsAuditedPathManagerProperty(Type owner, string member, Type actual) =>
+            (member == "Manager" || member == "get_Manager") && actual == typeof(IntPtr) &&
+            (owner == typeof(APIShared.Units.NativeGroupMove) || owner == typeof(APIShared.Units.NativeWaypoint) ||
+             owner == typeof(NativeRouteBuild) || owner == typeof(LadderClimbTick));
+
+        private static bool IsAuditedPathRequestConstructor(Type owner, ConstructorInfo constructor, ParameterInfo parameter)
+        {
+            if (parameter.Position != 0 || parameter.Name != "manager" || parameter.ParameterType != typeof(IntPtr))
+                return false;
+            var signature = constructor.GetParameters().Select(item => item.ParameterType);
+            if (owner == typeof(APIShared.Units.NativeGroupMove))
+                return signature.SequenceEqual(new[] { typeof(IntPtr), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int) });
+            if (owner == typeof(APIShared.Units.NativeWaypoint))
+                return signature.SequenceEqual(new[] { typeof(IntPtr), typeof(int), typeof(ushort), typeof(ushort), typeof(int), typeof(short) });
+            return owner == typeof(NativeRouteBuild) &&
+                signature.SequenceEqual(new[] { typeof(IntPtr), typeof(int), typeof(int) });
+        }
+
+        private static bool IsAuditedPathOutputParameter(Type owner, MethodInfo method, ParameterInfo parameter)
+        {
+            if (owner != typeof(NativeRouteOutput) || !method.IsStatic ||
+                method.ReturnType != typeof(void) || parameter.ParameterType != typeof(IntPtr) ||
+                parameter.Position > 1) return false;
+            var signature = method.GetParameters().Select(item => item.ParameterType);
+            return method.Name == nameof(NativeRouteOutput.WriteVerified)
+                ? signature.SequenceEqual(new[] { typeof(IntPtr), typeof(IntPtr), typeof(ReadOnlySpan<byte>), typeof(int), typeof(int) })
+                : method.Name == nameof(NativeRouteOutput.RestoreVerified) &&
+                    signature.SequenceEqual(new[] { typeof(IntPtr), typeof(IntPtr), typeof(ReadOnlySpan<byte>), typeof(int) });
+        }
+
+        private static bool IsAuditedObservationPointer(Type owner, string member, Type actual)
         {
             // The market broker forwards the unmodified first argument for this synchronous
             // pair only. AiMarketEventsTests executes all four audited ABIs and unchanged
@@ -92,6 +130,13 @@ namespace APISharedTests
                 (member == "ProfileRoot" || member == "get_ProfileRoot"))
             {
                 Assert(actual == typeof(IntPtr), "audited immediate AI market profile pointer");
+                return true;
+            }
+            // The original-first PCL callback borrows the unchanged native manager for this
+            // invocation only. The query fixture checks that the original receives the same inputs.
+            if (owner == typeof(PclReachabilityResult) && (member == "Manager" || member == "get_Manager"))
+            {
+                Assert(actual == typeof(IntPtr), "audited immediate PCL manager pointer");
                 return true;
             }
             // These two immutable native observations deliberately expose only the invocation's
@@ -103,6 +148,31 @@ namespace APISharedTests
             Assert(actual == typeof(IntPtr), "audited immediate AI observation manager pointer");
             return true;
         }
+        private static bool IsAuditedPclNativeParameter(Type owner, MethodInfo method, ParameterInfo parameter)
+        {
+            if (parameter.ParameterType != typeof(IntPtr)) return false;
+
+            // The trampoline takes the live manager and the four original integer inputs.
+            if (owner == typeof(PclReachabilityBroker) && method.Name == nameof(PclReachabilityBroker.CallOriginal) &&
+                method.IsStatic && method.ReturnType == typeof(int) && parameter.Position == 0 && parameter.Name == "manager")
+                return method.GetParameters().Select(item => item.ParameterType)
+                    .SequenceEqual(new[] { typeof(IntPtr), typeof(int), typeof(int), typeof(int), typeof(int) });
+
+            // The effective cursor policy runs behind the already audited native cursor adapter.
+            // Unlike that adapter, this is a managed delegate and adds the effective integer result.
+            if (owner == typeof(APIShared.GateRouting.Native.GateRoutingNativeHooks.EffectiveCursorPclDecisionDelegate) &&
+                (method.Name == "Invoke" || method.Name == "BeginInvoke") && parameter.Position == 0 && parameter.Name == "manager")
+            {
+                var invoke = owner.GetMethod("Invoke");
+                Assert(invoke.ReturnType == typeof(int) && invoke.GetParameters().Select(item => item.ParameterType)
+                    .SequenceEqual(new[] { typeof(IntPtr), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int) }),
+                    "audited effective cursor policy signature");
+                return true;
+            }
+
+            return false;
+        }
+
         // Explicitly audited advanced native API. No namespace-wide pointer exemption.
         private static bool IsAuditedGateNativeType(Type owner, MethodInfo method, ParameterInfo parameter)
         {
@@ -134,7 +204,9 @@ namespace APISharedTests
                 Assert(abi!=null&&abi.CallingConvention==expected,"audited gate delegate ABI");
                 Assert(actual==typeof(IntPtr),"gate immediate pointer parameter");return true;
             }
-            if(owner==hooks && ((method.Name=="InstallMovement"&&(name=="slots"||name=="tactical"))||
+            // Both movement entry points pass the same two process-lifetime buffers to InstallMovementCore.
+            if(owner==hooks && (((method.Name=="InstallMovement"||method.Name=="InstallMovementWithEffectivePcl")&&
+                parameter!=null&&((parameter.Position==0&&name=="slots")||(parameter.Position==1&&name=="tactical")))||
                 (method.Name=="InstallDescent"&&(name=="activation"||name=="diagnosticActivation"))))
             {Assert(actual==typeof(IntPtr),"permanent gate activation/scope data pointer");return true;}
             if(owner==scopes)

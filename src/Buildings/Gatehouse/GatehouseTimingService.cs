@@ -20,7 +20,7 @@ namespace APIShared
         private int expectedAiDelay = GatehouseTimingTarget.VanillaAiDelay;
         private int expectedHumanDistance = GatehouseTimingTarget.VanillaHumanDistance;
         private int expectedHumanDelay = GatehouseTimingTarget.VanillaHumanDelay;
-        private string automationOwner;
+        private string automationOwner, timingOwner;
 
         public GatehouseTimingService(
             string binaryHash,
@@ -121,6 +121,7 @@ namespace APIShared
                     return false;
                 }
 
+                timingOwner = ownerGuid;
                 try
                 {
                     VerifyOwnedValues();
@@ -147,6 +148,26 @@ namespace APIShared
                     NativeApiLog.Error(log, $"capability={NativeCapabilityIds.GatehouseTiming}, build={binaryHash}, owner={ownerGuid}, status=failed, error={ex}");
                     return false;
                 }
+            }
+        }
+
+        private bool TryRelease(string owner, out NativeCapabilityDiagnostic diagnostic)
+        {
+            lock (mutationSync)
+            {
+                if (timingOwner != owner || owner == null)
+                {
+                    diagnostic = Diagnostic(NativeCapabilityState.Conflict, "Caller does not own gatehouse timing.");
+                    return false;
+                }
+                if (!TryApply(owner, default, out diagnostic)) return false;
+                if (!ownership.ReleaseTiming(owner, NativeCapabilityIds.GatehouseTiming, target.Intervals))
+                {
+                    diagnostic = Diagnostic(NativeCapabilityState.Conflict, "Gatehouse timing reservation changed.");
+                    return false;
+                }
+                timingOwner = null;
+                return true;
             }
         }
 
@@ -201,11 +222,13 @@ namespace APIShared
             $"aiClose={aiDistance / (double)UnitsPerTile:0.###}tiles/{aiDistance}units, " +
             $"aiReopen={aiDelay / (double)TicksPerSecond:0.###}s/{aiDelay}ticks";
 
-        private sealed class OwnerCapability : IGatehouseTimingCapability, IGatehouseAutomationCapability
+        private sealed class OwnerCapability : IGatehouseTimingCapability, IGatehouseAutomationCapability, IGatehouseTimingRelease
         {
             private readonly GatehouseTimingService service;
             private readonly string ownerGuid;
             public OwnerCapability(GatehouseTimingService service, string ownerGuid) { this.service = service; this.ownerGuid = ownerGuid; }
+            public bool TryReleaseTiming(out NativeCapabilityDiagnostic diagnostic) =>
+                service.TryRelease(ownerGuid, out diagnostic);
             public bool TryApply(GatehouseTimingSettings settings, out NativeCapabilityDiagnostic diagnostic) =>
                 service.TryApply(ownerGuid, settings, out diagnostic);
             public bool TrySetManualOnlyResolver(Func<int, bool> resolver, out NativeCapabilityDiagnostic diagnostic) =>

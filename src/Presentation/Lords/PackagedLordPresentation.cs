@@ -289,10 +289,15 @@ namespace APIShared.Presentation
             var snapshot = Volatile.Read(ref entries);
             var entry = Find(snapshot, name); if (entry == null) return false;
             PackagedLordPresentationEntry.Clip[] clips;
-            if (!entry.Clips.TryGetValue(type, out clips) || clips.Length == 0) return true;
+            if (!entry.Clips.TryGetValue(type, out clips) || clips.Length == 0)
+            {
+                NotificationEnqueueCapture.RecordSelection(null);
+                return true;
+            }
             // Same SE RNG and selection on every peer, independent of local media availability.
             var selected = clips[DeterministicRandom.Next(0, clips.Length)];
             string text = selected.Text.ResolveText("text", Locale);
+            NotificationEnqueueCapture.RecordSelection(text);
             RememberSpeech(snapshot, name, type, text);
             if (entry.AssetProviderGuid == null && !entry.AllowGlobalMedia) return true;
             video = entry.Asset(selected.Video); audio = entry.Asset(selected.Audio);

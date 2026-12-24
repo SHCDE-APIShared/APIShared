@@ -17,16 +17,17 @@ namespace APIShared
 {
     // Owns the HostLoadGame entry, not FRONT_Multiplayer.Update or a plugin
     // callback. The static hook/channel/render publisher survive startup cleanup.
-    internal static class SavegameLoadCoordinator
+    internal static partial class SavegameLoadCoordinator
     {
         private delegate void HostLoad(Platform_Multiplayer self, string name);
         private static Hook hook;
         private static HostLoad original;
-        private static MessageChannel<SavegameLoadPacket> channel;
+        private static StableMessageChannel<SavegameLoadPacket> channel;
         private static ManualLogSource log;
         private static SavegameLoadPacket pending;
         private static SavegameModSettingsRecord record;
         private static SavegameLoadAgreement agreement;
+        private static readonly Dictionary<ulong, SavegameLoadPacket> peerSaveRecords = new Dictionary<ulong, SavegameLoadPacket>();
         private static Platform_Multiplayer owner;
         private static DateTime deadline, waitNoticeAt;
         private static long nextExchangeCheck;
@@ -53,8 +54,8 @@ namespace APIShared
             if (initialized) return;
             log = logger;
             MultiplayerSavePreparation.ReportError = error => NativeApiLog.Error(log, "Save preparation observer: " + error);
-            channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterMessage<SavegameLoadPacket>(
-                "SavegameLoadReadiness", Receive, new MessageChannelOptions<SavegameLoadPacket> { MaximumBodyBytes = LobbyReadinessSupport.MaximumBodyBytes });
+            channel = ApiShared.ForMod(APISharedPlugin.PluginGuid).Network.RegisterStableMessage<SavegameLoadPacket>(
+                "SavegameLoadReadiness", 1, Receive, new MessageChannelOptions<SavegameLoadPacket> { MaximumBodyBytes = LobbyReadinessSupport.MaximumBodyBytes });
             Hook candidate = null;
             try
             {
@@ -130,11 +131,14 @@ namespace APIShared
                 // A solo host has nobody to compare with and reads nothing.
                 IReadOnlyList<SavegameRecordDigest> records = humans.Length > 1
                     ? VersionedSaveDataRuntime.CaptureSimulationDigests(localSavePath) : Array.Empty<SavegameRecordDigest>();
+                ValidateOfferedAutoTradeRecord(records);
+                WarnUnknownSaveRecords();
                 pending = new SavegameLoadPacket { Operation = 0, Lobby = self.activeLobby.id.m_SteamID,
                     Token = attempt, SaveName = header.fileName,
                     Checksum = header.xPlaySaveChecksum, Time = header.xPlaySaveTime,
                     Fingerprint = fingerprint, Roster = Roster(self.activeLobby),
-                    Metadata = record == null ? null : MessagePackSerializer.Serialize(record), Records = records };
+                    Metadata = record == null ? null : MessagePackSerializer.Serialize(record), Records = records,
+                    Reason = SavegameRecordDigest.ComparisonHint(records) };
                 agreement = new SavegameLoadAgreement(pending.Token, fingerprint, humans.Where(x => x != local), records);
                 deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.PreparationSeconds);
                 acknowledged = false; released = false; loading = false;
@@ -142,7 +146,12 @@ namespace APIShared
                 PublishPreparingCore(humans, () => {
                     SavegameModSettings.PublishPreparedHostValues();
                     if (!IsCurrentProposal(proposal, generation)) return;
-                    if (!agreement.Ready) Send(proposal);
+                    if (!agreement.Ready)
+                    {
+                        SavegameModSettings.RepublishRequiredPerPlayerReports(proposal.Lobby);
+                        if (!IsCurrentProposal(proposal, generation)) return;
+                        Send(proposal);
+                    }
                     if (IsCurrentProposal(proposal, generation)) Tick();
                 }); // Solo host: resumes synchronously, without a frame or network echo.
             }
@@ -163,11 +172,10 @@ namespace APIShared
             Operation = operation, Lobby = pending.Lobby, Token = pending.Token, SaveName = pending.SaveName,
             Checksum = pending.Checksum, Time = pending.Time, Fingerprint = pending.Fingerprint, Roster = pending.Roster,
             Records = operation == 1 ? localRecords ?? Array.Empty<SavegameRecordDigest>() : Array.Empty<SavegameRecordDigest>(),
-            Reason = LobbyReadinessSupport.TruncateReason(reason)
+            Reason = operation == 1 ? SavegameRecordDigest.ComparisonHint(localRecords) : LobbyReadinessSupport.TruncateReason(reason)
         };
 
-        // A peer on another readiness protocol cannot take part. A protocol-1 peer still understands a
-        // protocol-1 cancel, so it is told; the load is blocked with a message naming the versions.
+        // An older proposal can receive a scoped cancellation using its own readiness version.
         private static void RejectProtocol(SavegameLoadPacket packet, ulong sender, Platform_Multiplayer.MPLobby lobby)
         {
             if (!Humans(lobby).Contains(sender) || packet.Token != null && retired.Contains(packet.Token)) return;
@@ -175,13 +183,15 @@ namespace APIShared
             if (packet.Token != null) retired.Add(packet.Token); // The peer's own cancel echo is not reported twice.
             string text = LobbyReadinessSupport.PlayerName(sender) + " uses save readiness protocol " + packet.Version + " and this APIShared build uses " +
                 SavegameLoadPacket.CurrentVersion + ". Every player needs the same APIShared version.";
-            if (packet.Version == SavegameLoadPacket.LegacyVersion && packet.Lobby == lobby.id.m_SteamID && packet.Token?.Length == 32)
+            if ((packet.Version == SavegameLoadPacket.LegacyVersion || packet.Version == SavegameLoadPacket.DigestVersion ||
+                    packet.Version == SavegameLoadPacket.PreviousVersion) &&
+                packet.Lobby == lobby.id.m_SteamID && packet.Token?.Length == 32 && packet.Operation == 0)
             {
-                var cancel = new SavegameLoadPacket { Version = SavegameLoadPacket.LegacyVersion, Operation = 3, Lobby = packet.Lobby,
+                var cancel = new SavegameLoadPacket { Version = packet.Version, Operation = 3, Lobby = packet.Lobby,
                     Token = packet.Token, SaveName = packet.SaveName, Checksum = packet.Checksum, Time = packet.Time,
                     Fingerprint = packet.Fingerprint, Roster = packet.Roster };
                 var result = channel.SendToSteamPeer(cancel, sender);
-                if (!result.Submitted) NativeApiLog.Error(log, "Could not cancel the protocol-1 peer's preparation: " + result.Reason);
+                if (!result.Submitted) NativeApiLog.Error(log, "Could not cancel the older peer's save preparation: " + result.Reason);
             }
             if (pending != null) { Abort(text, phase: "protocol"); return; }
             ShowBlocked(text, lobby, packet.Token ?? LobbyReadinessSupport.NewAttemptId(), "protocol", lobby.isHost, packet.SaveName);
@@ -225,6 +235,11 @@ namespace APIShared
                     "Host cancelled the save preparation: " + packet.Reason, notify: false, phase: "host-cancel");
                 return;
             }
+            if (packet.Operation == HostRecordRequest || packet.Operation == HostRecordChunk)
+            {
+                ReceiveHostRecord(packet, message.SenderSteamId, lobby, host);
+                return;
+            }
             if (packet.Lobby != lobby.id.m_SteamID ||
                 packet.Operation < 0 || packet.Operation > 2 || packet.Token?.Length != 32 ||
                 !Guid.TryParseExact(packet.Token, "N", out _) || packet.SaveName?.Length > 1024 ||
@@ -232,20 +247,18 @@ namespace APIShared
                 packet.Roster != Roster(lobby)) return;
             if (lobby.isHost)
             {
-                // The host compares every peer's declared simulation records with its own; a difference
-                // ends the preparation for everyone with the explanation.
                 if (packet.Operation == 1 && pending != null && agreement != null && packet.SaveName == pending.SaveName &&
                     packet.Checksum == pending.Checksum && packet.Time == pending.Time)
                 {
-                    var recordDetails = new List<string>();
-                    if (!agreement.Accept(message.SenderSteamId, packet.Token, packet.Fingerprint, packet.Records,
-                        LobbyReadinessSupport.PlayerName(message.SenderSteamId), out string mismatch, recordDetails) && mismatch != null)
+                    if (!agreement.CanAccept(message.SenderSteamId, packet.Token, packet.Fingerprint)) return;
+                    if (!SavegameRecordComparison.IsValid(packet.Records))
                     {
-                        Abort(mismatch, phase: "peer-comparison", logDetails: "peerSteamId=" + message.SenderSteamId +
-                            " peerSettingsFingerprint=" + packet.Fingerprint +
-                            (recordDetails.Count == 0 ? "" : "; " + string.Join("; ", recordDetails)));
+                        Abort(LobbyReadinessSupport.PlayerName(message.SenderSteamId) +
+                            " sent an invalid list of saved simulation records.", phase: "peer-comparison");
                         return;
                     }
+                    if (agreement.Accept(message.SenderSteamId, packet.Token, packet.Fingerprint))
+                        peerSaveRecords.Add(message.SenderSteamId, packet);
                 }
                 Tick(); return;
             }
@@ -274,10 +287,66 @@ namespace APIShared
                 // Taken from this peer's own copy of the selected save, never from earlier in-memory
                 // state, so a previous single-player session or different local settings do not count.
                 localRecords = VersionedSaveDataRuntime.CaptureSimulationDigests(localSavePath);
+                WarnUnknownSaveRecords();
+                // Matching bytes were validated by the host. A differing local AutoTrade entry
+                // is superseded by the verified host value (including explicit absence).
+                PlanHostRecord(packet, localRecords);
                 deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.PreparationSeconds);
-                PublishPreparingCore(Humans(lobby), Tick);
+                var proposal = pending;
+                PublishPreparingCore(Humans(lobby), () => {
+                    SavegameModSettings.RepublishRequiredPerPlayerReports(proposal.Lobby);
+                    if (IsCurrentProposal(proposal, generation)) Tick();
+                });
             }
             else if (pending?.Token == packet.Token && packet.Operation == 2) ApplyHostRelease();
+        }
+
+        private static string CompareSaveRecords(SavegameLoadPacket packet, ulong sender, bool automatic, out string warning)
+        {
+            var peerName = LobbyReadinessSupport.PlayerName(sender);
+            var confirmed = ConfirmHostRecordAcknowledgement(packet);
+            var reported = SavegameRecordDigest.WithComparisonHint(packet.Records, packet.Reason);
+            string blocked = null;
+            var corrections = new HashSet<string>(StringComparer.Ordinal);
+            string detail = "SAVE_RECORD_MISMATCH attempt=" + attempt + " role=host phase=peer-comparison" +
+                SaveDetails(localSavePath, localSaveHash, pending.Fingerprint, observedFingerprint) +
+                "; peerSteamId=" + sender + " peerSettingsFingerprint=" + packet.Fingerprint;
+            string mismatch = SavegameRecordComparison.Describe(pending.Records, reported, peerName,
+                onDifference: (host, peer, difference) =>
+                {
+                    var record = host ?? peer;
+                    bool hostReplacement = host != null && confirmed.Any(value =>
+                        value.Owner == host.Owner && string.Equals(value.Identifier, host.Identifier, StringComparison.OrdinalIgnoreCase) &&
+                        host.SameStoredData(value)) &&
+                        (peer == null || !host.SameStoredData(peer));
+                    var policy = VersionedSaveDataRuntime.GetSaveMismatchPolicy(record.Owner, record.Identifier);
+                    bool requiresMatch = policy == SavegameMismatchPolicy.RequireMatch ||
+                        (peer != null && host != null && host.Owner != peer.Owner &&
+                         VersionedSaveDataRuntime.GetSaveMismatchPolicy(peer.Owner, peer.Identifier) == SavegameMismatchPolicy.RequireMatch);
+                    bool hasStoredState = (host != null && host.State != SavegameRecordState.Absent) ||
+                        (peer != null && peer.State != SavegameRecordState.Absent);
+                    string correction;
+                    if (hostReplacement) correction = "Verified host data will be applied during loading.";
+                    else if (host?.IsCorrectedEquivalentTo(peer) == true)
+                        correction = "Stale payment receipts will be discarded during loading.";
+                    else if (requiresMatch && hasStoredState)
+                    {
+                        blocked ??= difference;
+                        correction = "Blocked because the difference can affect simulation before any repair.";
+                    }
+                    else if (policy == SavegameMismatchPolicy.AutomaticRepair && automatic &&
+                        host != null && peer != null && host.Owner == peer.Owner &&
+                        host.State != SavegameRecordState.Unreadable && peer.State != SavegameRecordState.Unreadable)
+                        correction = "Automatic resync is expected after the game starts.";
+                    else correction = "No automatic correction has been verified for this difference.";
+
+                    corrections.Add(correction);
+                    Lobby.LobbyLaunchStatus.WriteAttemptError(log, detail,
+                        SavegameRecordComparison.DescribePair(host, peer) + "; " + correction);
+                }, compareOwners: true);
+            warning = mismatch == null ? null : mismatch + " " +
+                string.Join(" ", corrections.OrderBy(value => value, StringComparer.Ordinal));
+            return blocked;
         }
 
         // Vanilla starts clients through the "start" lobby value, which is not ordered with this
@@ -388,6 +457,26 @@ namespace APIShared
                         return;
                     }
                     if (!RequirePreparedLaunchGuards(lobby, allowWaiting: true)) return;
+                    // The save ACK can arrive before the last capability ACK. Only the final agreement
+                    // can establish whether the automatic correction is available for this load.
+                    bool automatic = Multiplayer.SimulationAgreement.IsAutomaticRepairAgreed(pending.Lobby);
+                    string blocked = null;
+                    var warnings = new List<string>();
+                    foreach (var peer in peerSaveRecords)
+                    {
+                        string rejection = CompareSaveRecords(peer.Value, peer.Key, automatic, out string warning);
+                        blocked ??= rejection;
+                        if (warning != null) warnings.Add(warning);
+                    }
+                    peerSaveRecords.Clear();
+                    if (blocked != null)
+                    {
+                        Abort(blocked + ". Use each player's save from the same save event.", phase: "peer-comparison");
+                        return;
+                    }
+                    foreach (string warning in warnings)
+                        Lobby.LobbyLaunchStatus.ReportPreparationWarning(log, warning, string.Empty, pending.Lobby,
+                            broadcast: true, writeLog: false);
                     released = true;
                     deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartWindowSeconds);
                     if (!PublishPhase(MultiplayerSavePreparationPhase.Released)) return;
@@ -402,6 +491,7 @@ namespace APIShared
                 }
                 else if (FingerprintMatches(false) && ModSettings.ModSettingsApplication.PrepareLaunch() && FingerprintMatches(true))
                 {
+                    if (!AdvanceHostRecord()) return;
                     if (!Economy.WorkerProductionAgreement.TryPrepareSaveAdmission(localSavePath, out bool productionWaiting, out string productionReason))
                     {
                         if (!productionWaiting) throw new InvalidOperationException(productionReason);
@@ -410,7 +500,9 @@ namespace APIShared
                     }
                     if (!RequirePreparedLaunchGuards(lobby, allowWaiting: true)) return;
                     SavegameModSettings.AcceptPreparedClient(header.filePath, record);
-                    var result = channel.SendToSteamPeer(Reply(1), SteamMatchmaking.GetLobbyOwner(lobby.id).m_SteamID);
+                    var reply = Reply(1);
+                    reply.Metadata = CompletedHostRecordAcknowledgement();
+                    var result = channel.SendToSteamPeer(reply, SteamMatchmaking.GetLobbyOwner(lobby.id).m_SteamID);
                     if (!result.Submitted) throw new InvalidOperationException(result.Reason);
                     acknowledged = true;
                     PublishPhase(MultiplayerSavePreparationPhase.Acknowledged);
@@ -433,8 +525,7 @@ namespace APIShared
         {
             if (pending == null || !attemptHost || released || loading || DateTime.UtcNow < waitNoticeAt) return;
             string reason = waitingReason ?? (agreement.Ready ? UiText.Get("LobbyLaunch.MapConfigurationWaiting") :
-                UiText.Get("LobbyLaunch.MapAwaitingPeer").Replace("{0}",
-                    string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
+                UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
             if (announcedWaiting == reason) return;
             announcedWaiting = reason;
             Lobby.LobbyLaunchStatus.ReportPreparationWaiting(log, reason,
@@ -516,6 +607,8 @@ namespace APIShared
         private static void ValidatePreparedAdmission(SavegameLoadPacket proposal, string path)
         {
             ValidateAdmissionScope(proposal, path);
+            if (!HostRecordsReady)
+                throw new InvalidDataException("The selected host save records have not been verified for this save.");
             RequireUnchangedFingerprint(proposal);
             if (!ModSettings.ModSettingsApplication.PrepareLaunch())
                 throw new InvalidOperationException("Multiplayer save configuration is still being applied.");
@@ -550,6 +643,15 @@ namespace APIShared
             Abort("Save selection cancelled.", notify: true, showError: false, endReason: MultiplayerSavePreparationEndReason.Cancelled);
             return true;
         }
+        internal static bool RejectNativeAdmission(string operation, string reason, bool receivedFromPeer = false)
+        {
+            if (!Internal.UnityMainThreadDispatch.IsMainThread || operation == null || pending?.Token != operation ||
+                (receivedFromPeer ? !acknowledged && !released : !loading)) return false;
+            if (loading) SavegameModSettings.ClearRejectedNativeLoadRecord();
+            Abort(reason, notify: !receivedFromPeer, phase: "native-start");
+            return true;
+        }
+
         private static void Abort(string reason, bool notify = true, bool showError = true, string phase = "preparation",
             string saveName = null, string logDetails = null,
             MultiplayerSavePreparationEndReason endReason = MultiplayerSavePreparationEndReason.Rejected)
@@ -593,8 +695,11 @@ namespace APIShared
                 rejectedNativeLobby = lobby;
                 rejectedNativePath = localSavePath;
             }
+            if (pending != null) Lobby.LobbyLaunchStatus.ClearPreparationWaiting();
             pending = null; preparingDelivered = null; agreement = null; record = null; owner = null;
+            peerSaveRecords.Clear();
             localSavePath = localSaveHash = null; localRecords = null;
+            ClearHostRecord();
             acknowledged = released = loading = false;
             nextExchangeCheck = 0;
             attempt = observedFingerprint = waitingReason = announcedWaiting = null;
@@ -664,9 +769,11 @@ namespace APIShared
         internal static void FinishLoad()
         {
             string endedOperation = pending?.Token;
+            if (pending != null) Lobby.LobbyLaunchStatus.ClearPreparationWaiting();
             nextExchangeCheck = 0;
             if (pending != null) retired.Add(pending.Token);
             pending = null; preparingDelivered = null; agreement = null; record = null; owner = null;
+            peerSaveRecords.Clear();
             attempt = observedFingerprint = waitingReason = announcedWaiting = null;
             rejectedNativeLobby = null; rejectedNativePath = null;
             try
@@ -674,6 +781,7 @@ namespace APIShared
                 frameWork?.CancelPending();
                 frameWork?.SetContinuous(false);
                 localSavePath = localSaveHash = null; localRecords = null;
+                ClearHostRecord();
                 Economy.WorkerProductionAgreement.SetPreparedSavePath(null);
                 acknowledged = released = loading = false;
             }

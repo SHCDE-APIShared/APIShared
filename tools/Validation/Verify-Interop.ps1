@@ -35,9 +35,14 @@ $expected = @{
     'GameUnit.r_CurrentTilePositionY' = 'System.UInt16|194|2'
     'GameUnit.r_TargetTilePositionX' = 'System.UInt16|196|2'
     'GameUnit.r_TargetTilePositionY' = 'System.UInt16|198|2'
+    # Final requested move tile: 196280 writes its tile arguments to unit +0xE8/+0xEA on every
+    # accepted call (+0xC4 is only the current leg). Formation terminal checks consume it.
+    'GameUnit.r_TargetTilePositionX2' = 'System.UInt16|232|2'
+    'GameUnit.r_TargetTilePositionY2' = 'System.UInt16|234|2'
     # Formation speech consumes these audited tile and leader fields (GameUnit/GameTribe layout).
     'GameUnit.r_CurrentPositionTileId' = 'System.UInt32|208|4'
     'GameUnit.r_IsKilledByProjectile' = 'System.UInt16|668|2'
+    'GameUnit.r_TransformIntoUnitOfType' = 'SHCDESE.Interop.eChimps|710|2'
     'GameUnit.r_TribeId' = 'System.UInt16|724|2'
     'GameUnit.r_AttackMoveToTargetTileX' = 'System.UInt16|728|2'
     'GameUnit.r_AttackMoveToTargetTileY' = 'System.UInt16|730|2'

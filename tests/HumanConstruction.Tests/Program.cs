@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using APIShared;
 using APIShared.Buildings;
+using APIShared.Multiplayer;
 using APIShared.Savegames;
 using SHCDESE.Interop;
 
@@ -23,7 +24,9 @@ internal static class Program
     private static ConstructionObjectIdentity Id(int slot = 1, uint generation = 1) => new ConstructionObjectIdentity(ConstructionObjectKind.Building, slot, generation);
     private static void Main()
     {
-        RefundPrecision(); Ledger(); Transactions(); Console.WriteLine("Human construction: " + checks + " behavior checks passed.");
+        HumanConstructionCosts.RegisterResync();
+        Check(MultiplayerResync.Capture().Length == 4, "unavailable native runtime participates with an empty state");
+        RefundPrecision(); Ledger(); Transactions(); Repair(); Console.WriteLine("Human construction: " + checks + " behavior checks passed.");
     }
     private static void RefundPrecision()
     {
@@ -96,6 +99,14 @@ internal static class Program
         HumanConstructionCosts.SetQuoteEligibility((quotedTarget, player) => player == 1 && !free);
         Check(HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out var effective) && effective[wood] == 5, "human quote shares configured charges");
         Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 2, out effective) && effective.Count == 0, "AI or other ineligible actor has no Human quote");
+        APIShared.VariantOrders.BuildingPlayer = 1;
+        registration.OriginalsOnly = true;
+        Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out _), "variant excludes original quote");
+        Check(HumanConstructionCosts.TryBegin(target, 1, true, false, null, _ => 0, out var variant, out _) &&
+            variant == null, "variant excludes original charge");
+        registration.OriginalsOnly = false;
+        Check(HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out _), "broad contribution remains active");
+        APIShared.VariantOrders.BuildingPlayer = 0;
         free = true;
         Check(!HumanConstructionCosts.TryGetEffectiveCosts(target, 1, out effective) && effective.Count == 0, "free-first construction suppresses Human quote");
         free = false;
@@ -169,5 +180,55 @@ internal static class Program
         ApiShared.Lifecycle.End(new MissionLifecycleNotification()); ApiShared.Lifecycle.Start(new MissionLifecycleNotification());
         Check(HumanConstructionCosts.TryBegin(target, 1, true, false, null, _ => 7, out transaction, out _), "fresh mission restores payment-history writability");
         HumanConstructionCosts.Abort(transaction);
+    }
+
+    private static void Repair()
+    {
+        var wood = eGoods.STORED_WOOD_PLANKS;
+        Check(HumanConstructionCosts.TryRegister("repair-a", "costs", "repair-payments-a", out var a, out _),
+            "first repair registration");
+        Check(HumanConstructionCosts.TryRegister("repair-b", "costs", "repair-payments-b", out var b, out _),
+            "second repair registration");
+        bool matches = true;
+        HumanConstructionCosts.SetIdentityValidator(identity => matches && identity.Equals(Id(9)) ? (int?)1 : null);
+        a.Ledger.Add(Id(9), 1, Amount(wood, 5));
+        b.Ledger.Add(Id(9), 1, Amount(wood, 3));
+        b.Ledger.Add(Id(10), 1, Amount(wood, 1));
+        byte[] host = MultiplayerResync.Capture();
+        Check(b.Ledger.Contains(Id(10)), "repair capture is observational even when it omits stale receipts");
+
+        a.Ledger.Clear();
+        b.Ledger.Clear();
+        a.Ledger.Add(Id(9), 1, Amount(wood, 1));
+        matches = false;
+        bool rejected = false;
+        try { MultiplayerResync.Prepare(host); } catch (InvalidDataException) { rejected = true; }
+        Check(rejected && a.Ledger.Count == 1 && b.Ledger.Count == 0, "identity mismatch leaves every registration untouched");
+        matches = true;
+        Check(HumanConstructionCosts.TryRegister("optional-owner", "costs", "optional-payments", out var optional, out _),
+            "local owner registration after capture");
+        optional.SetCosts(new ConstructionCostTarget(1), Amount(wood, 1));
+        optional.SetActive(true);
+        rejected = false;
+        try { MultiplayerResync.Prepare(host); } catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "local-only active costs cannot be ignored");
+        optional.SetActive(false);
+        optional.Ledger.Add(Id(9), 1, Amount(wood, 1));
+        rejected = false;
+        try { MultiplayerResync.Prepare(host); } catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "local-only payable receipts cannot be ignored");
+        optional.Ledger.Clear();
+        var prepared = MultiplayerResync.Prepare(host);
+        Check(HumanConstructionCosts.TryQuoteRefund(Id(9), 1, 1, true, (_, paid) => paid, out var before) && before[wood] == 1,
+            "prepared receipts are still private");
+        Check(HumanConstructionCosts.TryRegister("late-owner", "costs", "late-payments", out var late, out _),
+            "new registrations remain available after prepare");
+        MultiplayerResync.Commit(prepared);
+        Check(optional.Ledger.Count == 0 && late.Ledger.Count == 0 && !b.Ledger.Contains(Id(10)),
+            "repair tolerates dormant registrations before prepare and before commit");
+        Check(HumanConstructionCosts.TryConsumeRefund(Id(9), 1, 1, true, (_, paid) => paid, out var repaired) && repaired[wood] == 8,
+            "commit publishes the full host refund across owners");
+        Check(!HumanConstructionCosts.TryConsumeRefund(Id(9), 1, 1, true, (_, paid) => paid, out _),
+            "repaired refund is payable only once");
     }
 }

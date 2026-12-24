@@ -3,13 +3,274 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.84.1",
+  "Version": "0.102.6",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.102.6",
+      "Changes": [
+        "Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider."
+      ]
+    },
+    {
+      "Version": "0.102.5",
+      "Changes": [
+        "Prevent two consecutive reservations from claiming the last horse before the game updates the stable counter."
+      ]
+    },
+    {
+      "Version": "0.102.4",
+      "Changes": [
+        "Keep tooltip text at the correct size when reopening the lord overview settings after resolution changes."
+      ]
+    },
+    {
+      "Version": "0.102.3",
+      "Changes": [
+        "Find settings whose titles and tooltips use indexed translations, including Pathfinding and Spectator."
+      ]
+    },
+    {
+      "Version": "0.102.2",
+      "Changes": [
+        "Keep AI market observations available when the sell policy loads at a different memory address."
+      ]
+    },
+    {
+      "Version": "0.102.1",
+      "Changes": [
+          "Avoid duplicate trail controls and save handlers when an older modpack still supplies ExtendedData.",
+          "Keep older Pathfinding command checks compatible and respect command cancellation by other mods."
+      ]
+    },
+    {
+      "Version": "0.102.0",
+      "Changes": [
+        "Mods can share native function hooks and inspect their activation and compatibility."
+      ]
+    },
+    {
+      "Version": "0.101.0",
+      "Changes": [
+        "Coordinate bottom-left HUD panels with the goods and objectives windows."
+      ]
+    },
+    {
+      "Version": "0.100.3",
+      "Changes": [
+        "Mods can now correct the path edges of refreshed tiles (TileRefreshBroker.TryRegisterEdgeAdjustment) and extend the AI's siege-task lists (AiGlobalTaskEvents.TryRegisterAdjustment) before other mods observe them."
+      ]
+    },
+    {
+      "Version": "0.100.2",
+      "Changes": [
+        "Keep locked Trail Maker values on personal reset. Avoid resending unchanged Coop settings and stop setup or launch when the transition cannot be sent."
+      ]
+    },
+    {
+      "Version": "0.100.1",
+      "Changes": [
+        "Reduce time spent checking required save data when many mods are active. Changes to required participants still invalidate the snapshot."
+      ]
+    },
+    {
+      "Version": "0.100.0",
+      "Changes": [
+        "Keep existing map settings by default, replace them with current settings or save without them.",
+        "Trail Maker shows Author, Host/Player and Default values. Only Author values are editable. Test missions use the same rules as regular play."
+      ]
+    },
+    {
+      "Version": "0.99.0",
+      "Changes": [
+        "Integrate ExtendedData support for Maps, Custom Trails, Coop packages, Lord data and Workshop uploads. Remove the standalone ExtendedData plugin when upgrading.",
+        "Choose Fixed, Host or Default on supported mod panels in the Trail Maker. Missing optional mods can be skipped during play and retained or removed when saving."
+      ]
+    },
+    {
+      "Version": "0.98.0",
+      "Changes": [
+        "Add opt-in minimap upload pacing and normal-speed singleplayer clock and buffer draining.",
+        "Account for forced rotation ticks and avoid repeated worker pauses during a single slow Unity frame."
+      ]
+    },
+    {
+      "Version": "0.97.0",
+      "Changes": [
+        "Expose variant identity, order rules, hunter veto queries and gatehouse timing release.",
+        "Allow 128 simulation features and recognize the Windows x64 BepInEx 5.4.23.4 loader."
+      ]
+    },
+    {
+      "Version": "0.96.0",
+      "Changes": [
+        "Let mods use a default minimap refresh rate that respects active performance settings from other mods."
+      ]
+    },
+    {
+      "Version": "0.95.0",
+      "Changes": [
+        "Let mods share high-speed scheduling, merge minimap images safely and show accepted singleplayer input earlier. Refresh the minimap immediately when the map rotates."
+      ]
+    },
+    {
+      "Version": "0.94.2",
+      "Changes": [
+        "Allow multiplayer saves with equivalent construction payment records or stale receipts the game discards during loading. Keep the start blocked when live receipts would produce different refunds.",
+        "Report every affected player when comparing multiplayer saves. Let saves start with a warning when a verified load correction or an agreed automatic resync can resolve their differences.",
+        "Leave native unit variant hooks inactive until a mod registers the variants and properties that need them."
+      ]
+    },
+    {
+      "Version": "0.94.1",
+      "Changes": [
+        "Let mods verify the chosen simulation rule and its fallback before a multiplayer world starts. Report unsafe starts to the other peers."
+      ]
+    },
+    {
+      "Version": "0.94.0",
+      "Changes": [
+        "Share troop variants through the unit catalog, with their own movement rules, attack range, damage and voices.",
+        "Apply variant movement consistently to native paths and give local AI lord files exact troop and building variant entries with reserved recruitment costs.",
+        "Reduce RAM usage for folder-loaded lord graphics by keeping atlas and team-colour mask pixels on the GPU.",
+        "Enable private workshop output in multiplayer with ordinary Armory storage. Scope delivery permission to the current worker and workshop, and restore workshop orders, carried goods and the storage ledger together during resync and save loading.",
+        "Verified on two PCs that an already-paid batch delivers exactly one item after a resync and after saving and reloading. The remaining iron stayed in stock for 100 ticks after delivery in both tests."
+      ]
+    },
+    {
+      "Version": "0.93.0",
+      "Changes": [
+        "Coordinate optional singleplayer mouse-input tick advance with the shared clock, and track the exact Unity render-buffer release."
+      ]
+    },
+    {
+      "Version": "0.92.0",
+      "Changes": [
+        "Add immediate local group commands for movement, ladder placement and attacks with observed dispatch receipts and shared mod command handling."
+      ]
+    },
+    {
+      "Version": "0.91.0",
+      "Changes": [
+        "Coordinate minimap refresh and uploaded projection data among presentation mods.",
+        "Provide exclusive high-speed singleplayer tick scheduling with buffer backpressure and save admission."
+      ]
+    },
+    {
+      "Version": "0.90.0",
+      "Changes": [
+        "Share native player movement, target and waypoint entries, group command scopes and route output among movement mods.",
+        "Expose shared movement surface rules, ladder geometry and lifecycle, gate and portal callbacks, drawbridge topology and rally-point placement requests."
+      ]
+    },
+    {
+      "Version": "0.89.0",
+      "Changes": [
+        "Register multiplayer repair data and callbacks together. The expanded repair protocol requires matching peers."
+      ]
+    },
+    {
+      "Version": "0.88.4",
+      "Changes": [
+        "Add a default-enabled local startup switch for native region-search crash protection under APIShared Mod Options. Disabling it skips both capacity hooks after restart; other mods cannot re-enable it."
+      ]
+    },
+    {
+      "Version": "0.88.3",
+      "Changes": [
+        "Prevent native region searches from overflowing their work buffers when many gate connections share regions. Preserve native admission, route order and fallback state."
+      ]
+    },
+    {
+      "Version": "0.88.2",
+      "Changes": [
+        "Provide opt-in ground connections for drawbridge decks and route continuation through compatible ladders."
+      ]
+    },
+    {
+      "Version": "0.88.1",
+      "Changes": [
+        "Let mods check available system RAM on Windows and Linux, plus remaining system commit where an applicable limit is available."
+      ]
+    },
+    {
+      "Version": "0.88.0",
+      "Changes": [
+        "Provide checked stable horse availability, reservation, transfer, release and consumption APIs for gameplay mods."
+      ]
+    },
+    {
+      "Version": "0.87.6",
+      "Changes": [
+        "When loading a multiplayer save, use the host's AI military and AutoTrade data when the saved values differ. Each player keeps their own save file and player slot. An unfamiliar mod record produces a warning and still loads locally.",
+        "A client can load a multiplayer save with a damaged local AutoTrade record when the host can supply a valid value. The original save stays intact.",
+        "During a multiplayer resync, repair AI military orders and protection, unit variant identities, construction payment history, market price modifiers, AutoTrade permission, and private granary and armoury stock records.",
+        "Mods can opt into periodic sync checks and define when all players may rebuild a record from the repaired world.",
+        "Warn about differences in saved mod data when preparing multiplayer maps and saves. Each player keeps their own save file and player slot.",
+        "Ignore harmless differences in AI recruitment counters and equivalent empty production records. Start tracking AI orders at the same mission phase for every player.",
+        "Allow optional features and optional Steam channels to differ between players when preparing a multiplayer match.",
+        "Retry temporary production synchronization failures while the multiplayer start is being prepared."
+      ]
+    },
+    {
+      "Version": "0.87.5",
+      "Changes": [
+        "Show one main-menu warning when the Script Extender misses a nested mod installation. The warning explains how to fix the folder layout, and the log lists every affected mod.",
+        "Match the Script Extender's mod comparison in the lobby rejection dialog. When only the aggregate hash differs, show the original reason without naming individual mods as blockers.",
+        "Prepare RedBird's Windows imports at startup to reduce the risk of a hang when a mod installs its first hook with thread suspension.",
+        "Verify the final unit move target fields in the installed Script Extender SDK for Pathfinding's formation checks."
+      ]
+    },
+    {
+      "Version": "0.87.4",
+      "Changes": [
+        "Log which mod feature stopped a multiplayer game and link the reporting player's log to the logs on the other computers.",
+        "Let AI lords recruit the next available raid unit when there is no Tunneler's Guild, while preserving Fixes recruitment and tunnelers for moat work.",
+        "Show who is still needed or why preparation stopped when starting a multiplayer map or loading a save.",
+        "Add custom stockpile sector storage with fixed or quantity-based graphics for single-player and editor worlds. Saved claims require NativeStorage record version 4 and a version 4 reader.",
+        "Keep manual, quick and editor saves working if the normal save context is unavailable; save records that require it stay off and log an error instead of refusing every save."
+      ]
+    },
+    {
+      "Version": "0.87.3",
+      "Changes": [
+        "Correct the hit unit and projectile IDs reported by the Script Extender's projectile damage and kill events on supported builds."
+      ]
+    },
+    {
+      "Version": "0.87.2",
+      "Changes": [
+        "Keep Custom Lord names and portraits when a loaded Coop Trail save is saved again, manually or automatically.",
+        "Retry the multiplayer packet route report while waiting for players to confirm a save load."
+      ]
+    },
+    {
+      "Version": "0.87.1",
+      "Changes": [
+        "Keep the matching subtitles for Custom Lords embedded in Trails when different messages are queued with Script Extender 2.15.1 or later.",
+        "Count custom foods toward Granary capacity when the game processes worker deliveries.",
+        "Add an opt-in reachability scope for audited boolean checks in functions called only by the input dispatcher, starting with the move order acknowledgment.",
+        "Tell mods which Hunter and which butchered animal (GlobalIds) a Hunter meat yield belongs to.",
+        "Add a terrain cell edit broker so several mods can observe the cells the map editor's tile-type and clear brushes write, each before and after the write."
+      ]
+    },
+    {
+      "Version": "0.86.0",
+      "Changes": [
+        "Support complete native-domain multiplayer repair snapshots with individually declared records up to 16 MiB and a 64 MiB cohort; preserve bounded chunks. Use per-peer inactivity deadlines and validated host progress notifications so slow transfers do not time out while advancing."
+      ]
+    },
+    {
+      "Version": "0.85.0",
+      "Changes": [
+        "Allow lord graphic variants to recognize original sprites repacked by an atlas optimizer.",
+        "Share the native tile refresh and reachability hooks with Pathfinding and expose the final reachability result to observers."
+      ]
+    },
     {
       "Version": "0.84.1",
       "Changes": [
@@ -24,20 +285,115 @@
     {
       "Version": "0.84.0",
       "Changes": [
-        "Support Script Extender 2.15 when retaining interpolation notifications and calculating construction costs for projectile decorations.",
-        "Keep building placement and adjacency observations accurate when Script Extender 2.15 reuses event arguments.",
-        "Install explicitly selected nested Workshop mods as ordinary plugin roots and migrate retained player files on package updates.",
-        "Register wrapped Steam-dependent client assets through the Script Extender's public API."
+        "Prepare explicitly selected nested Workshop mods as ordinary plugin roots and migrate retained player files when updating an owned package.",
+        "Load Steam-dependent client asset packages through the public Script Extender registration API.",
+        "Use normal Script Extender compatibility checks for delivered plugin roots."
+      ]
+    },
+    {
+      "Version": "0.83.0",
+      "Changes": [
+        "Support Script Extender 2.15's reused event arguments while keeping interpolation data available to observers that retain it.",
+        "Expose the final placement and adjacency arguments after all Pre callbacks have run.",
+        "Keep editor terrain and deletion events available after Script Extender 2.15 moves brush operations into helpers.",
+        "Keep construction cost transactions available for projectile-based decorations under Script Extender 2.15."
+      ]
+    },
+    {
+      "Version": "0.82.0",
+      "Changes": [
+        "Let mods declare which AI buildings can be built, rebuilt, and kept without a route to the keep, including in completed starting castles.",
+        "Agree on AI building access rules across multiplayer peers before native map initialization.",
+        "Notify multiplayer peers when a confirmed AI building access rule cannot be activated during loading, so they can end the same load attempt."
+      ]
+    },
+    {
+      "Version": "0.81.0",
+      "Changes": [
+        "Let mods observe whether an executed AI group attack on a building found a melee attack point, with the order and target identities."
+      ]
+    },
+    {
+      "Version": "0.79.5",
+      "Changes": [
+        "Let mods opt in to admitting AI raid tunnelers as melee troops."
+      ]
+    },
+    {
+      "Version": "0.79.4",
+      "Changes": [
+        "Add order-independent network channels and check multiplayer packet compatibility before the game starts."
+      ]
+    },
+    {
+      "Version": "0.79.3",
+      "Changes": [
+        "Let mods define visibility per Lord Overview column and opt in to using hidden values for ranking."
+      ]
+    },
+    {
+      "Version": "0.79.2",
+      "Changes": [
+        "Fix Trail exports that could fail because of required mod data registered only for saved games.",
+        "Report unavailable protected save routes during startup and preserve the existing file if required mod data cannot be saved.",
+        "Preserve staged Workshop updates if the game is interrupted while restoring files kept from a previous installation."
+      ]
+    },
+    {
+      "Version": "0.79.1",
+      "Changes": [
+        "Fix a BuildingCosts issue that could block construction even when you had enough resources to cover both the base cost and the extra charge."
+      ]
+    },
+    {
+      "Version": "0.79.0",
+      "Changes": [
+        "Provide one shared native unit-relocation owner with ordered, type-filtered veto policies and explicit logical activation.",
+        "Expose exact-lifetime guarded relocation requests in current simulation ticks, with source/destination occupancy validation and qualified outcomes.",
+        "Keep native hook availability independent of diagnostic deduplication and permanently revoke the service after integrity loss."
+      ]
+    },
+    {
+      "Version": "0.78.0",
+      "Changes": [
+        "Share effective construction, editor terrain, moat-work and demolition observations with private invocation receipts, complete outer batches and native-world identities.",
+        "Expose final effective unit-move arguments and native results, with guarded single-wrapper calls that preserve independent nested orders and ignore mutable Post return replacements.",
+        "Observe selected plugins before activation through guarded bootstrap observers and deferred assembly declarations, with explicit identity and failure contracts.",
+        "Allow automation callers to prepare the actual owned Skirmish lobby before launch."
+      ]
+    },
+    {
+      "Version": "0.77.0",
+      "Changes": [
+        "Keep queued custom-lord subtitles with the matching message, including lords loaded from packaged metadata. Generic game notifications use their own text.",
+        "Refresh the text bar when a new notification replaces one that is still visible.",
+        "Let mods identify individual rendered notifications so they can act on the correct text, video and speech."
+      ]
+    },
+    {
+      "Version": "0.76.0",
+      "Changes": [
+        "Preserve the confirmed Vanilla AutoTrade option in local and multiplayer saves and expose it to mods as a shared read-only permission.",
+        "Let mods guard shared view commands before observers can change the input, before the original or a replacement runs, and during nested calls.",
+        "Restore the complete previous paint result and claim when a rendering callback throws.",
+        "Keep required mod save data attached when the game uses mixed Windows path separators or writes a Trail mission to a different file.",
+        "Keep an exact retry of a custom-goods storage exchange from evicting its own receipt during cleanup, so the exchange is recognized without charging or moving goods again."
+      ]
+    },
+    {
+      "Version": "0.75.0",
+      "Changes": [
+        "Let mods explain how a market price was composed and compare it with the value currently in the game.",
+        "Give mods shared inventories and transactions for custom goods, with support for native storage and workshop production.",
+        "Add protected mod save participation, atomic imports of older storage data, and safer association of save and load callbacks with the active mission.",
+        "Add shared rendering and market UI hooks, troop variant identity, and read-only observations of native worlds and workshop batches."
       ]
     },
     {
       "Version": "0.74.0",
       "Changes": [
-        "Add a public Steam app access query and optional SteamAppDependencies for client asset mods. The bootstrap supports both loose folders and .semod packages.",
-        "Keep Trail Maker saves separate from gameplay saves so required gameplay records do not block writing a Trail mission.",
-        "Keep interrupted Workshop rollback consistent when recovery is itself interrupted.",
-        "Clear a human building's placement check against its own cost reservation while still enforcing the base cost and other reservations.",
-        "Use matching AI lord IDs when automation starts and confirms a skirmish."
+        "Let client-side asset mods declare Steam game dependencies in info.json. When the matching APIShared preloader is active, the Script Extender loads the mod's graphics and other assets only if Steam reports access to every required game.",
+        "Give C# mods a Steam access query so they can enable individual local features for players with access to a related game."
       ]
     },
     {

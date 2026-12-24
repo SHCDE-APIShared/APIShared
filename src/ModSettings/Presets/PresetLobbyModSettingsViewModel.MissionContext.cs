@@ -139,6 +139,12 @@ namespace APIShared.ModSettings
             RaiseAccessProperties();
         }
 
+        internal void SetCoopDraftEditable(bool editable)
+        {
+            missionPresetEditable = editable;
+            RaiseAccessProperties();
+        }
+
         /// <summary>Leaves temporary mission settings and restores the personal preset context.
         /// If restoration throws, the context remains active so Exit can be retried.</summary>
         public void System_ExitMissionPreset()

@@ -10,6 +10,34 @@ namespace LobbyModSettingsPresetTests
     public partial class PresetTests
     {
         [TestMethod]
+        public void CoopSetupUnlocksOnlyTheSamePreparedSelection()
+        {
+            var settings = StartDocuments();
+            settings.Number = 23;
+            byte[] personal = File.ReadAllBytes(NewFile);
+            var participants = new Dictionary<string, IModSettingsPresetEndpoint> { [TargetGuid] = settings };
+            var document = new MissionModSettingsDocument();
+            document.Mods[TargetGuid] = new MissionModSettingsEntry {
+                Overrides = new Dictionary<string, object> { [nameof(settings.Number)] = 91L } };
+            var session = new MissionModSettingsSession();
+            Assert(!session.TryOpenCoopDraft(participants), "Unprepared lobby became editable.");
+            session.Apply(document, participants, MissionModSettingsApplicationKind.Playable);
+            var different = new Dictionary<string, IModSettingsPresetEndpoint> { ["other"] = settings };
+            Assert(!session.TryOpenCoopDraft(different) && !settings.MissionPresetEditable, "Changed participants reused the selection.");
+            Assert(session.TryOpenCoopDraft(participants) && settings.MissionPresetEditable && settings.Number == 91,
+                "Setup did not preserve the selected mission.");
+            settings.Number = 120;
+            Assert(!session.TryOpenCoopDraft(participants) && settings.Number == 120, "Reopening overwrote an edit.");
+            session.Exit();
+            Assert(settings.Number == 23, "Leaving customization lost the personal value.");
+            CollectionAssert.AreEqual(personal, File.ReadAllBytes(NewFile));
+            session.Apply(document, participants, MissionModSettingsApplicationKind.Playable);
+            session.ConfirmStarted(1);
+            Assert(!session.TryOpenCoopDraft(participants) && !settings.MissionPresetEditable, "A running mission became editable.");
+            session.Exit();
+        }
+
+        [TestMethod]
         public void MissionSessionPreservesPersonalStorageThroughAuthoringTestAndExit()
         {
             var settings = StartDocuments();
