@@ -5,6 +5,7 @@ using CrusaderDE;
 using MonoMod.RuntimeDetour;
 using R3;
 using SHCDESE.EventAPI;
+using APIShared.Buildings;
 using APIShared.Internal;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,7 @@ namespace APIShared
         private readonly ManualLogSource log;
         private readonly int unityThread;
         private readonly MissionLifecycleState state;
+        private readonly MissionExecutionSession executionSession = new MissionExecutionSession();
         private readonly List<Hook> hooks = new List<Hook>();
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
         private Operation executing;
@@ -54,6 +56,21 @@ namespace APIShared
         // observer sees it regardless of observer order.
         internal static bool HasStartedMission => published?.state.Current != null;
         internal static MissionContext ActiveContext => published?.state.Context;
+        internal static long LastAttemptId => published?.state.LastAttemptId ?? 0;
+        internal static long? IdleNativeLoadBoundary => published?.state.IdleNativeLoadBoundary;
+        // Capture only while this caller is synchronously executing a tracked mission attempt.
+        // Pending context is installed before replacement End observers run, even before op.Id
+        // receives Begin's return value. A ready/outside context never lends its identity to a load.
+        internal static long ExecutingSessionId
+        {
+            get
+            {
+                var service = published;
+                if (service == null) return 0;
+                var operation = service.executing;
+                return service.executionSession.Read(service.state, operation != null, operation?.Id ?? 0);
+            }
+        }
         internal static MissionLifecycleState.NativeClockState NativeClock => published?.state.NativeClock;
         // Identity of the currently loaded native world; null between invalidation and the next successful load.
         internal static MissionLifecycleState.NativeWorldState NativeWorld => NativeClock?.World;
@@ -81,6 +98,10 @@ namespace APIShared
             internal bool Multiplayer, Restart, NativeFailed, NativeSucceeded, ManagedSucceeded;
             internal long? RestartedFrom;
             internal Multiplayer.SimulationAgreement.Attempt SimulationAttempt;
+            internal AiBuildingAccessSelection LocalAiBuildingAccess;
+            internal bool LocalAiBuildingAccessCaptured;
+            internal bool InAiBuildingAccessLoad;
+            internal string PreparationToken, NativeAdmissionRejection;
             internal GameModeSnapshot? RestartMode;
             internal EngineInterface.LoadMapReturnData? Data;
             internal string MapAlias, MapAliasPath;
@@ -104,6 +125,13 @@ namespace APIShared
             this.log = log;
             unityThread = Thread.CurrentThread.ManagedThreadId;
             this.state = state ?? new MissionLifecycleState(ex => Report(ex));
+            this.state.Register(APISharedPlugin.PluginGuid, "ai-building-access-exemptions", note =>
+            {
+                if (note.Kind != MissionLifecycleKind.End) return;
+                object monitor = EngineMonitor.Current;
+                if (monitor == null) return;
+                lock (monitor) AiBuildingAccessExemptions.Retire(note.Context.SessionId);
+            });
         }
 
         // Script Extender and game members this service's own code binds; checked once at creation (issue #7).
@@ -115,6 +143,7 @@ namespace APIShared
             .Field(typeof(global::CrusaderDE.FRONT_Multiplayer), "trailMakerMode", typeof(bool))
             .Field(typeof(global::CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo), "selectedHeader", typeof(global::FileHeader))
             .Field(typeof(global::CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo), "customTestMission", typeof(bool))
+            .Field(typeof(global::Director), "instance", typeof(global::Director))
             .Field(typeof(global::EditorDirector), "instance", typeof(global::EditorDirector))
             .Field(typeof(global::EngineInterface.LoadMapReturnData), "coopMissionID", typeof(int))
             .Field(typeof(global::EngineInterface.LoadMapReturnData), "difficulty_level", typeof(int))
@@ -132,6 +161,7 @@ namespace APIShared
             .Field(typeof(global::FileHeader), "missionMap", typeof(bool))
             .Field(typeof(global::FileHeader), "skirmishMap", typeof(bool))
             .Field(typeof(global::Platform_Multiplayer), "activeLobby", typeof(global::Platform_Multiplayer.MPLobby))
+            .Field(typeof(global::Platform_Multiplayer), "gameMembers", typeof(global::System.Collections.Generic.List<global::Platform_Multiplayer.MPGameMember>))
             .Field(typeof(global::Platform_Multiplayer.MPLobby), "id", typeof(global::Steamworks.CSteamID))
             .Field(typeof(global::Platform_Multiplayer.MPLobby), "mapFileName", typeof(string))
             .Field(typeof(global::Platform_Multiplayer.MPLobby), "isHost", typeof(bool))
@@ -146,7 +176,10 @@ namespace APIShared
             .Field(typeof(global::SHCDESE.EventAPI.MapLoaderR3EventHooks), "OnStartMap", typeof(global::SHCDESE.EventAPI.R3EventHook<global::SHCDESE.EventAPI.MapLoader.MapStartEventArgs>))
             .Field(typeof(global::SHCDESE.EventAPI.MapLoaderR3EventHooks), "OnUnloadMap", typeof(global::SHCDESE.EventAPI.R3EventHook<global::SHCDESE.EventAPI.MapLoader.MapUnloadEventArgs>))
             .Method(typeof(global::Platform_Multiplayer), "get_Instance", typeof(global::Platform_Multiplayer))
+            .Method(typeof(global::Platform_Multiplayer), "get_MPGameActive", typeof(bool))
             .Method(typeof(global::Platform_Multiplayer), "IsGameMemberHost", typeof(bool))
+            .Method(typeof(global::Platform_Multiplayer), "LeaveLobby", typeof(void), typeof(bool))
+            .Method(typeof(global::Platform_Multiplayer), "exitMP", typeof(void))
             .Method(typeof(global::Platform_Multiplayer.MPLobby), "AIVDataChecksum", typeof(string))
             .Method(typeof(global::Platform_Multiplayer.MPLobby), "getTeam", typeof(int), typeof(global::Platform_Multiplayer.MPLobbyMember))
             .Method(typeof(global::Platform_Multiplayer.MPLobby), "CountTeamMembers", typeof(int), typeof(int))
@@ -154,8 +187,12 @@ namespace APIShared
             .Method(typeof(global::Platform_Multiplayer.MPLobbyMember), "GetLordType", typeof(int))
             .Method(typeof(global::Platform_Multiplayer.MPLobbyMember), "GetLordSubType", typeof(int))
             .Method(typeof(global::CrusaderDE.MainViewModel), "get_Instance", typeof(global::CrusaderDE.MainViewModel))
+            .Method(typeof(global::CrusaderDE.MainViewModel), "get_Show_MP_LoadingBlack", typeof(bool))
             .Method(typeof(global::CrusaderDE.MainViewModel), "set_Show_BlackOut", typeof(void), typeof(bool))
             .Method(typeof(global::CrusaderDE.MainViewModel), "InitNewScene", typeof(void), typeof(global::Enums.SceneIDS))
+            .Method(typeof(global::Director), "get_SimRunning", typeof(bool))
+            .Method(typeof(global::Director), "EndMultiplayer", typeof(void))
+            .Method(typeof(global::Director), "GenericDelayCoroutine", typeof(void), typeof(Action), typeof(float))
             .Method(typeof(global::CrusaderDE.HUD_ConfirmationPopup), "ShowConfirmationOKMessage", typeof(void),
                 typeof(string), typeof(Action), typeof(string), typeof(bool))
             .Method(typeof(global::SHCDESE.EventAPI.EventHookBase), "get_Phase", typeof(global::SHCDESE.EventAPI.EventHookPhase))
@@ -261,7 +298,7 @@ namespace APIShared
             multiplayerSave = Hook<MultiplayerSave>(typeof(Platform_Multiplayer), nameof(Platform_Multiplayer.StartSave), (self, setup, map) =>
             {
                 SavegameModSettings.BeginLoad(map?.filePath, true);
-                var operation = new Operation { Kind = MissionStartKind.LoadedSave, Intent = GameModeKind.Unknown, Multiplayer = true };
+                var operation = new Operation { Kind = MissionStartKind.LoadedSave, Intent = GameModeKind.Unknown, Multiplayer = true, File = map?.filePath };
                 Run(operation, () =>
                 {
                     var receipt = ScriptExtenderFixes.LobbyStartPacketRuntime.BeginNativeStart(self, operation.Id);
@@ -278,23 +315,26 @@ namespace APIShared
             });
             multiplayerInit = Hook<MultiplayerInit>(typeof(EngineInterface), nameof(EngineInterface.initMultiplayerGame), (skirmishGame, restart, coop, mission, test, custom, extreme) =>
             {
-                Safe(() =>
+                using (state.EnterNativeLoadWrapper())
                 {
-                    if (executing == null) return;
-                    executing.CoopTrail = coop;
-                    if (coop > 0) { executing.Intent = GameModeKind.CoopTrail; executing.MissionIndex = mission; }
-                    else if (custom && executing.Intent == GameModeKind.CustomGame) executing.Intent = GameModeKind.CustomTrail;
-                });
-                // Vanilla's Coop branch uploads AI castles right after this call; collect the plans first.
-                if (executing != null && coop > 0)
-                    Safe(() => CoopAiStartImportService.NotifyCoopInitialization(coop, mission));
-                // Lobby settings received during this start must reach the models before the map loads.
-                if (executing != null && executing.Multiplayer)
-                    Safe(ModSettings.LobbySettingsReceiveRuntime.FlushBeforeMultiplayerStart);
-                if (executing?.PendingCoopSaveRestart != null && Thread.CurrentThread.ManagedThreadId == unityThread)
-                    restart = Presentation.CoopLordRestartPresentation.ConsumeSavedRestart(
-                        ref executing.PendingCoopSaveRestart, restart, Presentation.CoopLordRestartPresentation.ReadSaveHeader);
-                return multiplayerInit(skirmishGame, restart, coop, mission, test, custom, extreme);
+                    Safe(() =>
+                    {
+                        if (executing == null) return;
+                        executing.CoopTrail = coop;
+                        if (coop > 0) { executing.Intent = GameModeKind.CoopTrail; executing.MissionIndex = mission; }
+                        else if (custom && executing.Intent == GameModeKind.CustomGame) executing.Intent = GameModeKind.CustomTrail;
+                    });
+                    // Vanilla's Coop branch uploads AI castles right after this call; collect the plans first.
+                    if (executing != null && coop > 0)
+                        Safe(() => CoopAiStartImportService.NotifyCoopInitialization(coop, mission));
+                    // Lobby settings received during this start must reach the models before the map loads.
+                    if (executing != null && executing.Multiplayer)
+                        Safe(ModSettings.LobbySettingsReceiveRuntime.FlushBeforeMultiplayerStart);
+                    if (executing?.PendingCoopSaveRestart != null && Thread.CurrentThread.ManagedThreadId == unityThread)
+                        restart = Presentation.CoopLordRestartPresentation.ConsumeSavedRestart(
+                            ref executing.PendingCoopSaveRestart, restart, Presentation.CoopLordRestartPresentation.ReadSaveHeader);
+                    return multiplayerInit(skirmishGame, restart, coop, mission, test, custom, extreme);
+                }
             });
             message = Hook<Message>(typeof(Platform_Multiplayer), "processMessage", ProcessMessage);
             postLoad = Hook<PostLoad>(typeof(EditorDirector), nameof(EditorDirector.postLoading), (self, data, thread, fromSave) =>
@@ -462,57 +502,152 @@ namespace APIShared
         private T Run<T>(Operation op, Func<T> original)
         {
             if (executing != null) return original(); // Nested custom-trail -> skirmish belongs to the outer attempt.
-            executing = op;
-            completedMap = null;
-            completedMapSession = 0;
-            if (waiting?.Kind == MissionStartKind.LoadedSave && op.Kind != MissionStartKind.LoadedSave)
-                SavegameModSettings.FinishLoad();
-            waiting = null;
-            bool normal = false;
-            GameModeHelper.BeginModeDecisions();
-            op.SimulationAttempt = Multiplayer.SimulationAgreement.PrepareAttempt(op.RestartedFrom);
-            Safe(() => op.Id = state.Begin(Capture(op)));
+            var previousExecution = executionSession.Enter(state);
             try
             {
-                if (op.Kind == MissionStartKind.LoadedSave) SavegameModSettings.ApplyBeforeLoad(op.Multiplayer);
-                T result = InvokeNativeAdmission(original, out normal);
-                if (!normal) op.NativeFailed = true;
-                return result;
-            }
-            finally
-            {
-                executing = null;
-                if (op.NativeFailed || !normal)
-                    Multiplayer.SimulationAgreement.Retire(op.Id);
-                Safe(CoopAiStartImportService.NotifyAttemptFinished);
-                if (op.Kind == MissionStartKind.LoadedSave && normal && op.NativeSucceeded &&
-                    !op.NativeFailed && op.ManagedSucceeded)
-                {
-                    try { SavegameModSettings.ApplyLoadedSettings(Capture(op)); }
-                    catch (Exception error) { SavegameModSettings.ReportRestoreFailure(error); }
-                }
-                Safe(() =>
-                {
-                    var context = Capture(op);
-                    if (normal && op.NativeSucceeded && !op.NativeFailed && op.ManagedSucceeded)
-                        PublishCompletedMap(op, context);
-                    if (state.Finish(op.Id, context, normal, op.NativeSucceeded && !op.NativeFailed,
-                        op.ManagedSucceeded, op.Multiplayer && context.IsHost == false)) waiting = op;
-                });
-                if (op.Kind == MissionStartKind.LoadedSave && waiting == null)
+                executing = op;
+                completedMap = null;
+                completedMapSession = 0;
+                if (waiting?.Kind == MissionStartKind.LoadedSave && op.Kind != MissionStartKind.LoadedSave)
                     SavegameModSettings.FinishLoad();
-                if (op.Kind == MissionStartKind.NewGame && op.Multiplayer && waiting == null && !op.DirectMultiplayerRestart)
-                    MapRecordLoadCoordinator.FinishLoad();
-                if (op.MapAliasFailure != null && !op.Multiplayer)
+                waiting = null;
+                bool normal = false;
+                GameModeHelper.BeginModeDecisions();
+                op.PreparationToken = CapturePreparationToken(op);
+                op.SimulationAttempt = Multiplayer.SimulationAgreement.PrepareAttempt(op.RestartedFrom, op.PreparationToken);
+                Safe(() => op.Id = state.Begin(Capture(op)));
+                try
                 {
+                    if (op.Kind == MissionStartKind.LoadedSave) SavegameModSettings.ApplyBeforeLoad(op.Multiplayer);
+                    T result = InvokeNativeAdmission(original, out normal);
+                    if (!normal) op.NativeFailed = true;
+                    return result;
+                }
+                finally
+                {
+                    if (op.NativeAdmissionRejection != null && state.IsPending(op.Id))
+                        Safe(() =>
+                        {
+                            Multiplayer.SimulationAgreement.SendNativeAdmissionFault(op.SimulationAttempt);
+                            QueueNativeAdmissionLaunchRecovery(op.Id,
+                                op.SimulationAttempt?.PreparationToken ?? op.PreparationToken, op.NativeAdmissionRejection,
+                                allowOutboundDelivery: true);
+                        });
+                    executing = null;
+                    if (op.NativeFailed || !normal)
+                        Multiplayer.SimulationAgreement.Retire(op.Id);
+                    Safe(CoopAiStartImportService.NotifyAttemptFinished);
+                    if (op.Kind == MissionStartKind.LoadedSave && normal && op.NativeSucceeded &&
+                        !op.NativeFailed && op.ManagedSucceeded)
+                    {
+                        try { SavegameModSettings.ApplyLoadedSettings(Capture(op)); }
+                        catch (Exception error) { SavegameModSettings.ReportRestoreFailure(error); }
+                    }
                     Safe(() =>
                     {
-                        if (!MainViewModel.viewModelLoaded) return;
-                        MainViewModel.Instance.Show_BlackOut = false;
-                        MainViewModel.Instance.InitNewScene(Enums.SceneIDS.FrontEnd);
+                        var context = Capture(op);
+                        if (normal && op.NativeSucceeded && !op.NativeFailed && op.ManagedSucceeded)
+                            PublishCompletedMap(op, context);
+                        if (state.Finish(op.Id, context, normal, op.NativeSucceeded && !op.NativeFailed,
+                            op.ManagedSucceeded, op.Multiplayer && context.IsHost == false)) waiting = op;
                     });
-                    ReportLocalMapRejection(log, op.MapAliasFailure);
+                    if (op.NativeAdmissionRejection != null && op.PreparationToken != null)
+                    {
+                        // Only the old preparation can be cancelled. Ending the mission may
+                        // synchronously start a replacement preparation on an observer.
+                        if (op.Kind == MissionStartKind.LoadedSave)
+                            Safe(() => SavegameLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.NativeAdmissionRejection));
+                        else if (op.Kind == MissionStartKind.NewGame)
+                            Safe(() => MapRecordLoadCoordinator.RejectNativeAdmission(op.PreparationToken, op.NativeAdmissionRejection));
+                    }
+                    else
+                    {
+                        if (op.Kind == MissionStartKind.LoadedSave && waiting == null)
+                            SavegameModSettings.FinishLoad();
+                        if (op.Kind == MissionStartKind.NewGame && op.Multiplayer && waiting == null && !op.DirectMultiplayerRestart)
+                            MapRecordLoadCoordinator.FinishLoad();
+                    }
+                    if (op.MapAliasFailure != null && !op.Multiplayer)
+                    {
+                        Safe(() =>
+                        {
+                            if (!MainViewModel.viewModelLoaded) return;
+                            MainViewModel.Instance.Show_BlackOut = false;
+                            MainViewModel.Instance.InitNewScene(Enums.SceneIDS.FrontEnd);
+                        });
+                        ReportLocalMapRejection(log, op.MapAliasFailure);
+                    }
                 }
+            }
+            finally { executionSession.Restore(previousExecution); }
+        }
+
+        private static string CapturePreparationToken(Operation op)
+        {
+            if (!op.Multiplayer || op.RestartedFrom.HasValue) return null;
+            if (op.Kind == MissionStartKind.LoadedSave)
+                return Savegames.MultiplayerSavePreparation.Current?.OperationId;
+            return MapRecordLoadCoordinator.TryGetLobbyPacketAdmission(out string token, out _, out _, out _)
+                ? token : null;
+        }
+
+        internal static bool QueueNativeAdmissionLaunchRecovery(long session, string preparationToken, string reason,
+            bool allowOutboundDelivery = false)
+        {
+            var service = published;
+            if (!UnityMainThreadDispatch.IsMainThread || service == null || service.state.Context?.SessionId != session ||
+                !MainViewModel.viewModelLoaded) return false;
+            var platform = Platform_Multiplayer.Instance;
+            var lobby = platform?.activeLobby;
+            var members = platform?.gameMembers;
+            var director = Director.instance;
+            var view = MainViewModel.Instance;
+            if (lobby == null || !CanRecover(afterLeavingLobby: false)) return false;
+            // Vanilla's caller sets its loading flags again after the void StartGame/StartSave call.
+            // Run the stock CancelConnecting operations separately after the caller has returned,
+            // since leaving the lobby can synchronously publish a replacement preparation.
+            if (!allowOutboundDelivery) return UnityMainThreadDispatch.TryEnqueue(Recover);
+
+            // Closing the Steam message session can discard unsent reliable packets.
+            // Give outbound cancellation the same one-second opportunity as Vanilla's
+            // ExitMP. Every attempt has its own delay and still rechecks its ownership.
+            director.GenericDelayCoroutine(Recover, 1f);
+            return true;
+
+            void Recover() => service.Safe(() =>
+            {
+                if (!CanRecover(afterLeavingLobby: false)) return;
+                platform.LeaveLobby();
+                if (!CanRecover(afterLeavingLobby: true)) return;
+                platform.exitMP();
+                if (!CanRecover(afterLeavingLobby: true)) return;
+                director.EndMultiplayer();
+                view.InitNewScene(Enums.SceneIDS.FrontEnd);
+                if (service.state.IsLatestAttempt(session) && IsSamePreparation() &&
+                    FatControler.currentScene == Enums.SceneIDS.FrontEnd)
+                    HUD_ConfirmationPopup.ShowConfirmationOKMessage(Localization.UiText.Get("Savegames.LoadTitle"),
+                        () => { }, reason);
+            });
+
+            bool CanRecover(bool afterLeavingLobby)
+            {
+                if (!service.state.IsLatestAttempt(session) ||
+                    !ReferenceEquals(platform, Platform_Multiplayer.Instance) ||
+                    (afterLeavingLobby ? platform.activeLobby != null : !ReferenceEquals(lobby, platform.activeLobby)) ||
+                    (!ReferenceEquals(members, platform.gameMembers) && !(afterLeavingLobby && platform.gameMembers == null)) ||
+                    director == null || director != Director.instance ||
+                    director.SimRunning || Platform_Multiplayer.MPGameActive || !MainViewModel.viewModelLoaded ||
+                    !ReferenceEquals(view, MainViewModel.Instance) || FatControler.currentScene != Enums.SceneIDS.ActualMainGame ||
+                    !view.Show_MP_LoadingBlack) return false;
+                return IsSamePreparation();
+            }
+
+            bool IsSamePreparation()
+            {
+                string saveToken = Savegames.MultiplayerSavePreparation.Current?.OperationId;
+                string mapToken = MapRecordLoadCoordinator.PendingPreparationToken;
+                return (saveToken == null || saveToken == preparationToken) &&
+                    (mapToken == null || mapToken == preparationToken);
             }
         }
 
@@ -527,23 +662,28 @@ namespace APIShared
                 MapRecordLoadCoordinator.FinishLoad();
             }
             if (thread || op == null || !state.IsPending(op.Id) || executing != null) return message(self, data, member, thread);
-            executing = op;
-            bool normal = false;
-            try { bool result = message(self, data, member, thread); normal = true; return result; }
-            finally
+            var previousExecution = executionSession.Enter(state);
+            try
             {
-                executing = null;
-                if (!normal)
+                executing = op;
+                bool normal = false;
+                try { bool result = message(self, data, member, thread); normal = true; return result; }
+                finally
                 {
-                    waiting = null;
-                    FailDeferredMessage(op);
-                }
-                else if (op.ManagedSucceeded)
-                {
-                    waiting = null;
-                    CompleteDeferredMessage(op);
+                    executing = null;
+                    if (!normal)
+                    {
+                        waiting = null;
+                        FailDeferredMessage(op);
+                    }
+                    else if (op.ManagedSucceeded)
+                    {
+                        waiting = null;
+                        CompleteDeferredMessage(op);
+                    }
                 }
             }
+            finally { executionSession.Restore(previousExecution); }
         }
 
         // Runs for every multiplayer message: the lambdas capturing op live in these slow-path
@@ -591,6 +731,21 @@ namespace APIShared
         private EngineInterface.LoadMapReturnData CaptureNative(Func<EngineInterface.LoadMapReturnData> original)
         {
             var op = executing;
+            // An inner wrapper can fail and return control to the still-running outer
+            // loader. The outer attempt owns publication and failure retirement.
+            bool ownsAiBuildingAccess = op != null && !op.InAiBuildingAccessLoad;
+            if (ownsAiBuildingAccess) op.InAiBuildingAccessLoad = true;
+            try
+            {
+                using (state.EnterNativeLoadWrapper())
+                    return CaptureNativeCore(original, op, ownsAiBuildingAccess);
+            }
+            finally { if (ownsAiBuildingAccess) op.InAiBuildingAccessLoad = false; }
+        }
+
+        private EngineInterface.LoadMapReturnData CaptureNativeCore(Func<EngineInterface.LoadMapReturnData> original,
+            Operation op, bool ownsAiBuildingAccess)
+        {
             if (op?.DirectMultiplayerRestart == true)
             {
                 if (!MapRecordLoadCoordinator.MatchesFile(op.ConfirmedMapFile, op.File))
@@ -619,15 +774,21 @@ namespace APIShared
                 Safe(()=>state.CompleteNativeLoad(op.Id,false));
                 throw new NativeAdmissionAbort(productionRejection);
             }
-            string simulationRejection = op == null ? null : Multiplayer.SimulationAgreement.Admit(Capture(op), op.SimulationAttempt);
+            var context = op == null ? null : Capture(op);
+            bool notifyPeerRejection = false;
+            string simulationRejection = op == null ? null : Multiplayer.SimulationAgreement.Admit(
+                context, op.SimulationAttempt, out notifyPeerRejection);
             if (!string.IsNullOrEmpty(simulationRejection))
             {
                 op.NativeFailed = true;
                 if (op.DirectMultiplayerRestart) op.RestartFailure = simulationRejection;
+                if (notifyPeerRejection) op.NativeAdmissionRejection = simulationRejection;
                 Safe(() => state.CompleteNativeLoad(op.Id, false));
                 Report(new InvalidOperationException(simulationRejection));
                 throw new NativeAdmissionAbort(simulationRejection);
             }
+            if (op?.Kind == MissionStartKind.LoadedSave && !op.Multiplayer)
+                Safe(() => Economy.AutoTrade.PrepareLegacy(op.Id, op.File));
             long nativeGeneration = Units.AiMilitary.AiMilitaryService.Instance.Generation;
             EngineInterface.LoadMapReturnData result;
             bool returned = false;
@@ -637,31 +798,52 @@ namespace APIShared
                 // simulation-thread gap before internal state reconciliation. Public notifications
                 // below retain their previous position outside this internal critical section.
                 object engine = Internal.EngineMonitor.Current;
-                if (engine == null) { result = original(); returned = true; }
+                if (engine == null)
+                {
+                    if (ownsAiBuildingAccess && op.SimulationAttempt?.AiBuildingAccessEnabled == true)
+                        RejectAiBuildingAccess(op, "The engine monitor for the agreed AI building access rules is unavailable.");
+                    result = original();
+                    returned = true;
+                }
                 else lock (engine)
                 {
-                    // A synchronous load can be nested inside an old placement callback. Its new
-                    // world must initialize within its own scope, rather than inherit the retired
-                    // parent's mutation receipt. The parent becomes invalid again on return.
-                    using (Units.AiMilitary.Orders.AiRecruitMutationReceipts.Enter(() =>
-                        nativeGeneration == Units.AiMilitary.AiMilitaryService.Instance.Generation))
-                        result = original();
-                    returned = true;
-                    if (nativeGeneration != Units.AiMilitary.AiMilitaryService.Instance.Generation ||
-                        Units.AiMilitary.AiMilitaryService.Instance.DidRawRestoreFail) result.errorCode = 0;
-                    if (result.errorCode != 1 && op != null &&
-                        (Units.AiMilitary.AiMilitaryService.Instance.DidRawRestoreFail ||
-                            op.Multiplayer && op.Kind == MissionStartKind.NewGame))
+                    bool aiBuildingAccessLoadSucceeded = false;
+                    try
                     {
-                        op.NativeFailed = true;
-                        if (op.DirectMultiplayerRestart)
-                            op.RestartFailure = "Protected multiplayer map initialization failed.";
-                        else if (op.Kind == MissionStartKind.NewGame)
-                            MapRecordLoadCoordinator.Abort("The multiplayer map could not complete protected native initialization.");
-                        throw new NativeAdmissionAbort("Protected multiplayer map initialization failed.");
+                        if (ownsAiBuildingAccess) ArmAiBuildingAccess(op, context?.Mode.IsRealMultiplayer == true);
+                        // A synchronous load can be nested inside an old placement callback. Its new
+                        // world must initialize within its own scope, rather than inherit the retired
+                        // parent's mutation receipt. The parent becomes invalid again on return.
+                        using (Units.AiMilitary.Orders.AiRecruitMutationReceipts.Enter(() =>
+                            nativeGeneration == Units.AiMilitary.AiMilitaryService.Instance.Generation))
+                            result = original();
+                        returned = true;
+                        if (nativeGeneration != Units.AiMilitary.AiMilitaryService.Instance.Generation ||
+                            Units.AiMilitary.AiMilitaryService.Instance.DidRawRestoreFail) result.errorCode = 0;
+                        if (result.errorCode != 1 && op != null &&
+                            (Units.AiMilitary.AiMilitaryService.Instance.DidRawRestoreFail ||
+                                op.Multiplayer && op.Kind == MissionStartKind.NewGame))
+                        {
+                            op.NativeFailed = true;
+                            if (op.DirectMultiplayerRestart)
+                                op.RestartFailure = "Protected multiplayer map initialization failed.";
+                            else if (op.Kind == MissionStartKind.NewGame)
+                                MapRecordLoadCoordinator.Abort("The multiplayer map could not complete protected native initialization.");
+                            throw new NativeAdmissionAbort("Protected multiplayer map initialization failed.");
+                        }
+                        if (result.errorCode == 1)
+                            Safe(() => Units.AiMilitary.AiMilitaryService.Instance.CompleteNativeLoad());
+                        if (result.errorCode == 1 && op != null && !op.NativeFailed && state.IsPending(op.Id))
+                        {
+                            Economy.AutoTrade.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
+                            aiBuildingAccessLoadSucceeded = true;
+                        }
                     }
-                    if (result.errorCode == 1)
-                        Safe(() => Units.AiMilitary.AiMilitaryService.Instance.CompleteNativeLoad());
+                    finally
+                    {
+                        if (ownsAiBuildingAccess && !aiBuildingAccessLoadSucceeded)
+                            AiBuildingAccessExemptions.Retire(op.Id);
+                    }
                 }
             }
             finally { if (!returned) Safe(() => { if (op != null) state.CompleteNativeLoad(op.Id, false); }); }
@@ -672,10 +854,46 @@ namespace APIShared
                 op.NativeSucceeded = result.errorCode == 1;
                 state.CompleteNativeLoad(op.Id, op.NativeSucceeded && !op.NativeFailed);
                 if (op.NativeSucceeded && !op.NativeFailed)
+                {
+                    // Isolate the call itself: even an optional observer's type initializer must
+                    // not suppress the existing NativeLoaded checkpoint or alter native admission.
+                    try { Economy.WeaponProductionRuntime.BindWorkerObservationWorld(op.Id, state.NativeClock?.World); }
+                    catch (Exception error) { Report(error); }
                     state.Checkpoint(op.Id, Capture(op), MissionInitializationPhase.NativeLoaded);
+                }
             });
             return result;
         }
+
+        private void ArmAiBuildingAccess(Operation op, bool realMultiplayer)
+        {
+            if (op == null || !state.IsPending(op.Id)) return;
+            AiBuildingAccessSelection selection;
+            if (realMultiplayer)
+                selection = op.SimulationAttempt?.AiBuildingAccessEnabled == true
+                    ? op.SimulationAttempt.AiBuildingAccess : AiBuildingAccessSelection.Empty;
+            else
+            {
+                if (!op.LocalAiBuildingAccessCaptured)
+                {
+                    op.LocalAiBuildingAccess = AiBuildingAccessExemptions.CaptureRequested();
+                    op.LocalAiBuildingAccessCaptured = true;
+                }
+                selection = op.LocalAiBuildingAccess;
+            }
+            if (!AiBuildingAccessExemptions.TryArm(op.Id, selection) && realMultiplayer)
+                RejectAiBuildingAccess(op, "The agreed AI building access rules could not be activated.");
+        }
+
+        private void RejectAiBuildingAccess(Operation op, string reason)
+        {
+            op.NativeFailed = true;
+            op.NativeAdmissionRejection = reason;
+            if (op.DirectMultiplayerRestart) op.RestartFailure = reason;
+            Report(new InvalidOperationException(reason));
+            throw new NativeAdmissionAbort(reason);
+        }
+
         private void MarkManaged() => Safe(() => { if (executing != null) executing.ManagedSucceeded = true; });
         private void End(MissionEndReason reason)
         {

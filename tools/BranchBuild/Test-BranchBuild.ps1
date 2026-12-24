@@ -93,6 +93,10 @@ function Assert-ApiBuildProof([string]$Root) {
     $plugin = Join-Path $game 'BepInEx/plugins/APIShared_Serp/fixture.txt'
     $publisher = Join-Path $game 'BepInEx/tools/APISharedWorkshopPublisher/fixture.txt'
     Assert-Fixture ([IO.File]::ReadAllText($plugin) -ceq 'API_MAIN_COMMIT') 'Standalone main installation failed'
+    $mainRunFile = Get-ChildItem -LiteralPath (Join-Path $repo '.release-output/branch-builds/main') -Filter '*.lifecycle.json' -File
+    $mainRun = [IO.File]::ReadAllText($mainRunFile.FullName) | ConvertFrom-Json
+    Assert-Fixture ($mainRun.Phase -ceq 'cleaned' -and -not [IO.Directory]::Exists($mainRun.Root)) 'Installed full build retained its worktree'
+    Assert-Fixture ([IO.File]::Exists((Join-Path ($mainRun.Root + '.evidence') '.local/build-proof.json'))) 'Installed build proof was not kept outside the worktree'
     $pluginHash = Get-BranchHash $plugin; $publisherHash = Get-BranchHash $publisher
     $output = Run-Fixture 'build.bat' @('/branch:develop','/nopause','/noinstall') 0
     Assert-Fixture ($output -match 'API_DEVELOP_COMMIT' -and $output -match 'APIShared_Serp_dev') 'Standalone develop selection failed'
@@ -134,6 +138,9 @@ function Assert-ApiBuildProof([string]$Root) {
     foreach ($mode in @('quick','none')) {
         $output = Run-Fixture 'build.bat' @('/branch:develop','/nopause',"/tests:$mode") 0
         Assert-Fixture ($output -match "TEST_MODE=$mode") 'Installing branch lost reduced mode'
+        $last = @(Get-ChildItem -LiteralPath (Join-Path $repo '.release-output/branch-builds/develop') -Filter '*.lifecycle.json' -File | Sort-Object Name)[-1]
+        $installed = [IO.File]::ReadAllText($last.FullName) | ConvertFrom-Json
+        Assert-Fixture ($installed.Phase -ceq 'cleaned' -and -not [IO.Directory]::Exists($installed.Root)) "Installed tests:$mode build retained its worktree"
         Assert-Fixture ([IO.File]::ReadAllText((Join-Path $game 'BepInEx/plugins/APIShared_Serp_dev/fixture.txt')) -ceq 'API_DEVELOP_COMMIT') 'Reduced development installation failed'
         Assert-Fixture ((Get-BranchHash $plugin) -ceq $pluginHash -and (Get-BranchHash $publisher) -ceq $publisherHash) 'Reduced development build changed main installation'
     }

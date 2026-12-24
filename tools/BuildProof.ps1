@@ -121,8 +121,12 @@ function Invoke-ApiValidatedReleaseBuild([string]$Root,[scriptblock]$Build) {
 function Write-ApiBuildProof([string]$Root, [string]$GameDir, [string]$ExtenderDir, [string]$MSBuild, $InitialState, [ValidateSet('full','quick','none')][string]$TestMode = 'full') {
     $final = Get-ApiInputState $Root $GameDir $ExtenderDir $MSBuild
     if ($InitialState.Fingerprint -ne $final.Fingerprint) { throw 'APIShared inputs changed during the build. Build again.' }
-    $commit = (& git -C $Root rev-parse HEAD 2>$null)
-    if ($LASTEXITCODE -ne 0) { $commit = $null }
+    # A source archive has no commit. Never attribute a parent checkout to it.
+    $commit = $null
+    if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+        $commit = (& git -C $Root rev-parse --verify --quiet HEAD)
+        if ($LASTEXITCODE -ne 0) { $commit = $null }
+    }
     . (Join-Path $Root 'tools/WorkshopPackage.ps1')
     . (Join-Path $Root 'tools/DependencyBootstrapPackage.ps1')
     Assert-ApiBootstrapPair $Root
@@ -155,6 +159,7 @@ function Assert-ApiBuildProof([string]$Root, [switch]$Release) {
         if ($match.Count -ne 1) { throw "APIShared package hash mismatch: $($file.Path). Build APIShared again." }
     }
     if ($Release) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root '.git'))) { throw 'APIShared release requires a Git checkout.' }
         $commit = (& git -C $Root rev-parse HEAD).Trim()
         if ($LASTEXITCODE -ne 0 -or -not $commit) { throw 'Cannot determine the reviewed APIShared source commit.' }
         $status = @(& git -C $Root status --porcelain --untracked-files=normal)

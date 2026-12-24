@@ -1,0 +1,8 @@
+<Project>
+  <!-- Console harnesses with their own entry points, independent of MSTest. -->
+  <Import Project="../../Directory.Build.props" />
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <ApiSharedDir Condition="'$(ApiSharedDir)' == ''">$(MSBuildThisFileDirectory)..\..\BepInEx\plugins\APIShared_Serp</ApiSharedDir>
+  </PropertyGroup>
+</Project>

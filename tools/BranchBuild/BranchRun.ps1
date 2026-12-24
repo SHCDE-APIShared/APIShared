@@ -12,7 +12,10 @@ function New-ApiBranchRun([string]$Repository, [string]$Branch, [string]$Driver,
     $base = Join-Path $repositoryPath ('.release-output/branch-builds/' + $Branch)
     Assert-BranchUnlinkedPath $base
     [void][IO.Directory]::CreateDirectory($base)
-    $legacy = @(Get-ChildItem -LiteralPath $base -Directory | Where-Object { -not [IO.File]::Exists($_.FullName + '.lifecycle.json') })
+    $legacy = @(Get-ChildItem -LiteralPath $base -Directory | Where-Object {
+        -not $_.Name.EndsWith('.evidence', [StringComparison]::OrdinalIgnoreCase) -and
+            -not [IO.File]::Exists($_.FullName + '.lifecycle.json')
+    })
     if ($legacy.Count) { Write-BranchMessage ("Legacy APIShared sources retained for review: " + $legacy.Count) }
     $number = 1
     do { $root = Join-Path $base ($number.ToString('D3')); $number++ } while ([IO.Directory]::Exists($root) -or [IO.File]::Exists($root + '.lifecycle.json') -or [IO.File]::Exists($root + '.lease'))
@@ -68,7 +71,7 @@ function Assert-ApiBranchRunInactive($Run) {
     if (@($processes | Where-Object { $_.ParentProcessId -eq $Run.State.OwnerPid }).Count) { throw 'Run subprocess is still active.' }
     if (@($processes | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($Run.Root,[StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count) { throw 'Source path is used by a running process.' }
 }
-function Export-ApiBranchRunEvidence($Run) {
+function Export-ApiBranchRunEvidence($Run, [switch]$SkipInstalledArtifacts) {
     Assert-ApiBranchRunPath $Run
     $root = $Run.Root
     if (@(Invoke-BranchGit $root @('diff','--cached','--name-only')).Count) { throw 'Staged source changes retained.' }
@@ -119,7 +122,7 @@ function Export-ApiBranchRunEvidence($Run) {
         }
     }
     # Installed bytes can be important forensic evidence. No-install outputs are reproducible.
-    if ($record -and -not $record.NoInstall) {
+    if ($record -and -not $record.NoInstall -and -not $SkipInstalledArtifacts) {
         foreach ($relative in @('BepInEx','.local/WorkshopUploader')) {
             $source = Join-Path $root $relative
             if (-not [IO.Directory]::Exists($source)) { continue }

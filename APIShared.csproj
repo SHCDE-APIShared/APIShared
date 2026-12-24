@@ -13,7 +13,13 @@
     <LangVersion>latest</LangVersion>
     <DefineConstants>$(DefineConstants);API_SHARED_LOBBY_OBSERVER;API_SHARED_INTERNAL_JSON;API_SHARED_INTERNAL_TOOLTIP</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OutputPath>BepInEx\plugins\APIShared_Serp\</OutputPath>
+    <!-- Only the package driver writes the files covered by the bootstrap manifest.
+         Separate clean inventories keep Rebuild via a ProjectReference out of that package. -->
+    <OutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' == 'true'">BepInEx\plugins\APIShared_Serp\</OutputPath>
+    <OutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' != 'true'">bin\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath Condition="'$(APISharedArtifactsRoot)' == '' and '$(APISharedPackageBuild)' != 'true'">obj\standalone\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath Condition="'$(APISharedArtifactsRoot)' != ''">$(BaseOutputPath)$(Configuration)\$(TargetFrameworkVersion)\</OutputPath>
+    <IntermediateOutputPath Condition="'$(APISharedArtifactsRoot)' != ''">$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFrameworkVersion)\</IntermediateOutputPath>
     <DebugSymbols>true</DebugSymbols>
     <DebugType>portable</DebugType>
     <Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize>
@@ -24,7 +30,7 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
-    <Reference Include="APIShared.Content"><HintPath>Content\bin\$(Configuration)\netstandard2.0\APIShared.Content.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="APIShared.Content"><HintPath Condition="'$(APISharedArtifactsRoot)' == ''">Content\bin\$(Configuration)\netstandard2.0\APIShared.Content.dll</HintPath><HintPath Condition="'$(APISharedArtifactsRoot)' != ''">$(_APISharedArtifactsRoot)bin\APIShared.Content\$(Configuration)\netstandard2.0\APIShared.Content.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="ICSharpCode.SharpZipLib"><HintPath>$(ExtenderDir)\ICSharpCode.SharpZipLib.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Numerics" />
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
@@ -43,6 +49,12 @@
     <Reference Include="UnityEngine"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <!-- Tilemap (sprite probes) derives from GridLayout in GridModule, so the compiler needs its metadata. The alias keeps
+         UnityEngine.Grid out of the global namespace, where it would clash with Noesis.Grid in existing code. -->
+    <Reference Include="UnityEngine.GridModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.GridModule.dll</HintPath><Private>false</Private><Aliases>UnityGridModule</Aliases></Reference>
+    <Reference Include="UnityEngine.ScreenCaptureModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.ScreenCaptureModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TilemapModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.TilemapModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SHCDESE"><HintPath>$(ExtenderDir)\SHCDESE.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MessagePack"><HintPath>$(ExtenderDir)\MessagePack.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MessagePack.Annotations"><HintPath>$(ExtenderDir)\MessagePack.Annotations.dll</HintPath><Private>false</Private></Reference>
@@ -55,7 +67,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="src\**\*.cs" />
+    <Compile Include="src\**\*.cs" Exclude="src\ScriptExtenderFixes\ProjectileEvents\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Patches\**\*.xaml"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
@@ -71,7 +83,10 @@
        Let the SDK own incremental checks, including nested/removed sources and imports. -->
   <Target Name="BuildContentLibrary" BeforeTargets="ResolveAssemblyReferences"
           Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)Content\APIShared.Content.csproj&quot; --configuration &quot;$(Configuration)&quot; --nologo" />
+    <!-- Environment forwarding avoids shell quoting of roots containing spaces or
+         a trailing separator. These defaults affect this child process only. -->
+    <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)Content\APIShared.Content.csproj&quot; --configuration &quot;$(Configuration)&quot; --nologo"
+          EnvironmentVariables="DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false;DOTNET_GENERATE_ASPNET_CERTIFICATE=false;APISharedArtifactsRoot=$(_APISharedArtifactsRoot)" />
   </Target>
   <Target Name="ValidateReferences" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(ExtenderDir)\SHCDESE.dll')" Text="SHCDESE.dll was not found: $(ExtenderDir)" />

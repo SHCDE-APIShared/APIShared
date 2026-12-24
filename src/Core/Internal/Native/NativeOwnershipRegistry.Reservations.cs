@@ -45,6 +45,25 @@ namespace APIShared
             }
         }
 
+        // Called only after the timing service verified restoration under its mutation lock.
+        // Installed sites and other capabilities are independent of this logical reservation.
+        internal bool ReleaseTiming(string owner, string capability, IReadOnlyList<NativeInterval> intervals)
+        {
+            lock (sync)
+            {
+                for (int i = 0; i < reservations.Count; ++i)
+                {
+                    Reservation item = reservations[i];
+                    if (item.OwnerGuid != owner || item.CapabilityId != capability ||
+                        !IntervalsEqual(item.Intervals, intervals)) continue;
+                    reservations.RemoveAt(i);
+                    Publish();
+                    return true;
+                }
+                return false;
+            }
+        }
+
         // Absolute capability intervals become RVAs once the module is bound. An unbound registry (an
         // isolated test runtime) publishes values that already fit the RVA range unchanged.
         private NativeSiteRegistration[] CreateViews(Reservation reservation)

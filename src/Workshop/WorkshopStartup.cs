@@ -34,8 +34,8 @@ namespace APIShared.Workshop
                 if (failures != 0) return;
                 step = "startup conditions";
                 if (WorkshopRuntime.IsExternallyManaged) {
-                    blocked = true; result = "blocked";
-                    WorkshopRuntime.WriteDiagnostic(WorkshopDiagnosticLevel.Warning, "Workshop step=startup conditions; Managed by external mod manager");
+                    blocked = true; result = "externally-managed";
+                    WorkshopRuntime.WriteDiagnostic(WorkshopDiagnosticLevel.Info, "Workshop step=startup conditions; Managed by external mod manager");
                     return;
                 }
                 if (!WorkshopRuntime.InstallerActive) {

@@ -6,6 +6,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using APIShared.GameModes;
 using APIShared.Internal;
+using APIShared.Localization;
+using APIShared.Multiplayer;
 using BepInEx.Logging;
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -33,6 +35,7 @@ namespace APIShared.Economy
         private static Wildlife.HuntablePreyCatalog frozenHuntingCatalog;
         private static byte[] selectedWeaponSave;
         private static string selectedWeaponDigest = "", selectedWeaponError;
+        private static string selectedWorkshopStorageFingerprint = "", selectedWorkshopStorageError;
         private static WorkerProductionCompiledRules activeRules;
         private static WorkerProductionStateRequirement selectedRequirement=noSavedState;
         private static ulong[] selectedDenominators=Array.Empty<ulong>();
@@ -96,9 +99,25 @@ namespace APIShared.Economy
             WorkerProductionStateRuntime.CompleteIntegration();
             initialized=true;WorkerProductionModifiers.Prepare(default);
         }
+        internal static string StoredOutputMultiplayerDiagnostic => WorkshopMultiplayerDiagnostic(
+            frozenWeaponCatalog ?? WeaponProductionRuntime.PrepareCatalog(),
+            NativeStorageRuntime.Instance.SupportsMultiplayerWorkshop, selectedWorkshopStorageError);
+
+        internal static string WorkshopMultiplayerDiagnostic(WeaponProductionCatalog catalog, bool storageReady, string archiveError)
+        {
+            if (!catalog.HasStoredOutputs) return null;
+            if (!storageReady) return UiText.Get("WorkerProductionAgreement.Unavailable");
+            return archiveError == null ? null : UiText.Get("WorkerProductionAgreement.InvalidData");
+        }
+
         internal static string ValidateNativeAdmission(MissionContext context)
         {
             if(context==null)return null;
+            if(context.Mode.IsRealMultiplayer)
+            {
+                string storedOutputReason = StoredOutputMultiplayerDiagnostic;
+                if(storedOutputReason != null)return storedOutputReason;
+            }
             if(initialized)
                 return WorkerProductionWorldSafety.IsFaulted ? "Production initialization failed before native loading." : null;
             // The lifecycle calls this independently of a successful production startup.
@@ -155,10 +174,14 @@ namespace APIShared.Economy
             selectedWeaponSave = null;
             selectedWeaponDigest = "";
             selectedWeaponError = null;
+            selectedWorkshopStorageFingerprint = "";
+            selectedWorkshopStorageError = null;
             if (selectedPath != null)
                 try
                 {
-                    selectedWeaponSave = WeaponProductionRuntime.InspectSave(selectedPath);
+                    var catalog = frozenWeaponCatalog ?? WeaponProductionRuntime.PrepareCatalog();
+                    selectedWeaponSave = WeaponProductionRuntime.InspectSave(selectedPath, catalog.HasStoredOutputs,
+                        out selectedWorkshopStorageFingerprint, out selectedWorkshopStorageError);
                     selectedWeaponDigest = WeaponProductionRuntime.SavedDigest(selectedWeaponSave);
                 }
                 catch (Exception error) { selectedWeaponError = error.Message; }
@@ -190,6 +213,12 @@ namespace APIShared.Economy
             if (hunting.HasRegistrations) rulesDigest = WeaponProductionRuntime.CombineDigest(rulesDigest, "huntable-prey:" + hunting.Digest);
             string saveDigest = selectedWeaponSave != null ? WeaponProductionRuntime.CombineDigest(saved.Digest, selectedWeaponDigest) : saved.Digest;
             string wire = weapons.HasOptions ? "extended-row32+weapon-workshop/1" : extended ? "extended-row32/1" : "native";
+            if (weapons.HasStoredOutputs)
+            {
+                wire = "extended-row32+weapon-workshop/2";
+                if (!string.IsNullOrEmpty(selectedWorkshopStorageFingerprint))
+                    saveDigest = WeaponProductionRuntime.CombineDigest(saveDigest, selectedWorkshopStorageFingerprint);
+            }
             return new WorkerProductionAgreementDescriptor(ServiceKey(),rulesDigest,wire,
                 extended && BaseAvailable?WorkerProductionStateRuntime.CapabilityKey:"",extended?1:0,
                 extended?Math.Max(1,saved.MinimumReaderSchema):0,
@@ -362,7 +391,7 @@ namespace APIShared.Economy
             frozenWeaponCatalog = context.Mode.Kind == GameModeKind.Unknown || context.Mode.IsMapEditor || context.Mode.AllowsCustomGameMods
                 ? WeaponProductionRuntime.PrepareCatalog()
                 : WeaponProductionCatalog.Empty;
-            WeaponProductionRuntime.BeginWorld(frozenWeaponCatalog);
+            WeaponProductionRuntime.BeginWorld(frozenWeaponCatalog, session);
             frozenHuntingCatalog = context.Mode.Kind == GameModeKind.Unknown || context.Mode.IsMapEditor || context.Mode.AllowsCustomGameMods
                 ? Wildlife.HuntablePreyRuntime.PrepareCatalog()
                 : Wildlife.HuntablePreyCatalogBuilder.VanillaOnly;
@@ -395,6 +424,14 @@ namespace APIShared.Economy
             var status=WorkerProductionModifiers.Prepare(mode);var candidate=WorkerProductionModifiers.CurrentPrepared;
             if(!status.CanStart || candidate==null || !WorkerProductionModifiers.IsCandidateInBundle(frozenBundle,mode,candidate))
             { reason="The actual production rules do not match the prepared launch bundle.";return false; }
+            bool pooledMultiplayer = mode.IsRealMultiplayer && frozenWeaponCatalog.HasStoredOutputs;
+            if (pooledMultiplayer)
+            {
+                reason = StoredOutputMultiplayerDiagnostic;
+                if (reason != null || !requireKnown) return false;
+                if (!SimulationAgreement.IsResyncCohortAdmitted)
+                { reason = "The multiplayer workshop requires the admitted shared resync cohort."; return false; }
+            }
             if(mode.IsRealMultiplayer)
             {
                 // The first startup may recommit a legacy provider at a later initialization
@@ -414,6 +451,8 @@ namespace APIShared.Economy
                 }
             }
             if(!WorkerProductionModifiers.ActivatePrepared(candidate,out reason))return false;
+            if (pooledMultiplayer)
+                WeaponProductionRuntime.CompleteMultiplayerWorkshopRestore(session, selectedWeaponSave, selectedWorkshopStorageFingerprint);
             if (!WeaponProductionRuntime.Activate(mode.IsMapEditor || mode.AllowsCustomGameMods, out reason)) return false;
             Wildlife.HuntablePreyRuntime.Activate(mode.IsMapEditor || mode.AllowsCustomGameMods);
             if(requireKnown&&!ProductionGoodsReceived.Admit(session,mode,out reason))return false;
@@ -435,11 +474,12 @@ namespace APIShared.Economy
             if(WorkerProductionStateRuntime.LoadedRequiresExtended && !BaseAvailable){reason=BackendDiagnostic();return false;}
             if(selectedRequirement.Digest!=WorkerProductionStateRuntime.SavedRecordDigest)
             {reason="The production save record changed after launch preparation.";return false;}
-            if (!WeaponProductionRuntime.RestoreVerified(selectedWeaponSave))
+            var mode=MissionLifecycleService.ActiveContext?.Mode ?? default;
+            if (!WeaponProductionRuntime.RestoreVerified(selectedWeaponSave,
+                deferred: mode.IsRealMultiplayer && frozenWeaponCatalog.HasStoredOutputs))
             { reason = "The weapon-workshop save record changed or was not restored."; return false; }
             restored=true;
             // Membership includes the saved denominators; no credit is rebased or rounded.
-            var mode=MissionLifecycleService.ActiveContext?.Mode ?? default;
             if(mode.Kind==GameModeKind.Unknown)
             {
                 bool needsArithmetic=WorkerProductionStateStore.WorldMode==WorkerProductionWorldMode.Extended ||
@@ -516,6 +556,7 @@ namespace APIShared.Economy
                 {
                     selectedPath=null;selectedRequirement=noSavedState;selectedDenominators=Array.Empty<ulong>();
                     selectedWeaponSave=null;selectedWeaponDigest="";selectedWeaponError=null;
+                    selectedWorkshopStorageFingerprint="";selectedWorkshopStorageError=null;
                 }
                 WorkerProductionModifiers.ClearRuntimeFault();
                 WorkerProductionModifiers.Prepare(default);

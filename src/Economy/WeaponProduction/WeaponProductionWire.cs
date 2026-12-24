@@ -141,6 +141,14 @@ namespace APIShared.Economy
             var type = (eStructs)BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(6));
             if (!TryBuilding(id, gid, out var building) || !ValidateBuildingWire(id, gid, building->r_BuildingType, source))
                 throw new InvalidDataException("Workshop transfer does not match the restored native building.");
+            var state = DecodeBuildingWire(id, gid, type, source, workers);
+            buildings[id] = state;
+            UpdateDemand(id, state);
+        }
+
+        private static BuildingState DecodeBuildingWire(int id, uint gid, eStructs type, ReadOnlySpan<byte> source,
+            System.Collections.Generic.Dictionary<int, Batch> candidateWorkers)
+        {
             var current = frozen.At(source[9] & OptionMask);
             Batch batch = null;
             if (current != null)
@@ -148,17 +156,16 @@ namespace APIShared.Economy
                 int unitId = BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(10));
                 uint unitGid = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(12));
                 var phase = (BatchPhase)(source[9] >> PhaseShift);
-                batch = FindBatch(id, gid, unitId, unitGid);
-                if (batch?.Option != current || batch.Phase != phase)
+                candidateWorkers.TryGetValue(unitId, out batch);
+                if (batch == null || batch.BuildingId != id || batch.BuildingGlobalId != gid ||
+                    batch.UnitGlobalId != unitGid || batch.Option != current || batch.Phase != phase)
                     batch = new Batch
                     {
                         BuildingId = id, BuildingGlobalId = gid, UnitId = unitId, UnitGlobalId = unitGid,
                         Option = current, Phase = phase
                     };
             }
-            var state = new BuildingState { GlobalId = gid, Type = type, Next = frozen.At(source[8]), Current = batch };
-            buildings[id] = state;
-            UpdateDemand(id, state);
+            return new BuildingState { GlobalId = gid, Type = type, Next = frozen.At(source[8]), Current = batch };
         }
 
         internal static void ReadWorkerWire(int id, ReadOnlySpan<byte> source)
@@ -173,7 +180,17 @@ namespace APIShared.Economy
             uint gid = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(2));
             if (!TryUnitKind(id, gid, out var kind) || !ValidateWorkerWire(id, gid, kind, source))
                 throw new InvalidDataException("Workshop transfer does not match the restored native worker.");
-            var batch = new Batch
+            var batch = DecodeWorkerWire(id, gid, source);
+            workers[id] = batch;
+            var state = FindState(batch.BuildingId, batch.BuildingGlobalId, batch.Option.BuildingType);
+            if (state?.Current?.UnitId == id && state.Current.UnitGlobalId == gid && state.Current.Option == batch.Option &&
+                state.Current.Phase == batch.Phase)
+                state.Current = batch;
+            PublishWorker(batch);
+        }
+
+        private static Batch DecodeWorkerWire(int id, uint gid, ReadOnlySpan<byte> source) =>
+            new Batch
             {
                 UnitId = id, UnitGlobalId = gid,
                 BuildingId = BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(6)),
@@ -184,13 +201,6 @@ namespace APIShared.Economy
                 HasTick = (source[19] & TickMask) != 0,
                 Phase = (BatchPhase)(source[19] >> 1)
             };
-            workers[id] = batch;
-            var state = FindState(batch.BuildingId, batch.BuildingGlobalId, batch.Option.BuildingType);
-            if (state?.Current?.UnitId == id && state.Current.UnitGlobalId == gid && state.Current.Option == batch.Option &&
-                state.Current.Phase == batch.Phase)
-                state.Current = batch;
-            PublishWorker(batch);
-        }
 
         private static bool MatchesWorkerRole(eStructs type, eChimps kind) => ExpectedWorkerRole(type) == kind;
 

@@ -486,10 +486,12 @@ public sealed class NativeHookPublicationTests
 
             var owners = new (string Type, string Method)[]
             {
+                ("APIShared.Buildings.AiBuildingAccessNativeRuntime", "Initialize"),
                 ("APIShared.Economy.AiMarketSellNativeRuntime", "Install"),
                 ("APIShared.Economy.WorkerProductionBonusNativeRuntime", "Install"),
                 ("APIShared.Economy.WorkerProductionOutputNativeRuntime", "Install"),
                 ("APIShared.Economy.WeaponProductionNativeRuntime/Adapter", "Install"),
+                ("APIShared.Economy.WeaponProductionNativeRuntime/StoredDeliveryAdapter", "Install"),
                 ("APIShared.Wildlife.HunterNativeSites", "Initialize"),
                 ("APIShared.Wildlife.HunterOwnerGates", "TryEnsureInstalled"),
                 ("APIShared.Wildlife.HerdRuntime", "TryEnsureFlightGates"),
@@ -511,6 +513,7 @@ public sealed class NativeHookPublicationTests
     {
         string[] owners =
         {
+            "APIShared.Buildings.AiBuildingAccessNativeRuntime",
             "APIShared.Economy.MarketPriceNativeRuntime",
             "APIShared.Economy.AiMarketSellNativeRuntime",
             "APIShared.NativeInlineStubGroup",

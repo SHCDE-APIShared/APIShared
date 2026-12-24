@@ -20,6 +20,81 @@ rules, not by the registry. An accepted overlap (`Compatible`, `SameEntryChain`)
 a compatibility guarantee either: it only means the spans do not overlap in a way that
 corrupts bytes. Whether two hooks behave correctly together is still untested.
 
+## Shared function entries
+
+Use existing services first. For a free function that several mods need, each
+participant supplies its own audited target. Compare [Mod A](../examples/SharedDetours/ModA.cs)
+and [Mod B](../examples/SharedDetours/ModB.cs). Call their registration methods
+from the synchronous LibraryLoaded handler after APIShared initialization.
+Handle refusal at your feature boundary. No provider mod or common delegate DLL
+is needed. No hook is installed until a consumer asks for it.
+
+- Supply the exact CrusaderDE.dll SHA-256, RVA and whole displaced instructions
+  of the Indirect detour. The consumer must audit the entry, callers, incoming
+  branches, pointer lifetime and side effects. Matching bytes cannot prove an ABI.
+  An adapter can serve many entries with the same exact signature.
+  The descriptors below use Win64 Cdecl. A different layout requires independent validation.
+- APIShared rejects conflicting descriptions, built-in protected spans and
+  foreign patches. Only participants using this API join an existing shared
+  entry. Registration IDs and group IDs must be stable and unique within a mod.
+  A group starts enabled. SetEnabled changes logical participation for future
+  calls across all its sites. A rejected group contributes no callbacks.
+  Published code stays rooted even if final validation fails.
+- Both phases run synchronously in ascending Order, ordinal GUID and ordinal ID.
+  A thread-local recursion guard bypasses this site's callbacks during reentry
+  from them. Native recursion outside a callback dispatches normally.
+  Pointers always pass through unchanged. Use `MatchesContextRva` for an
+  audited manager located directly in the loaded module. It cannot identify
+  heap objects or compare a pointer stored in a global slot.
+- `OriginalArguments` captures the numeric input before any participant.
+  `Arguments` reflects current edits. Both use one-based indexing, omitting
+  pointers. Use `SetArgument(index, value)` in Pre or First through Fourth for
+  signed Int32 values. Narrowing and unsigned overflow throw before writing.
+  `PassedArguments` becomes available only when the original returned.
+- Use SkipWithResult or SkipWithWideResult in Pre, or Skip for void.
+  A veto sticks. Subsequent callbacks see the first committed VetoOwner and
+  VetoId and can replace the result. Post runs even after veto or failed Pre.
+  Check OriginalCompleted before updating state derived from native effects.
+  OriginalResult retains the native value or null. Result is a checked
+  Int32 view of WideResult. Use WideResult for the complete Int64 range.
+- The six-argument registration constructor adds optional cleanup. It runs
+  after all Post callbacks, in reverse order, even after veto or managed failure.
+  Cleanup observes the final result read-only. State is private to the registration,
+  and null after a failed Pre. The participant snapshot lasts until cleanup,
+  including when a group is disabled mid-call. Managed callback exceptions discard
+  context edits. External effects require explicit restoration. Other participants
+  can observe temporary external changes before cleanup. This is unsuitable for
+  state that must be invisible to others. Native faults and process termination
+  cannot be recovered. Keep simulation decisions identical on peers.
+- `GetDiagnostics()` returns counts for validated physical sites, distinct
+  owners, registrations, configured callback phases, active and inactive groups,
+  entries with multiple active owners, and rejected requests. `GetSnapshot()`
+  returns the same sorted participant rows as `GetDiagnostics().Entries`.
+  Only the first 256 refusal rows are retained. Rva zero means missing target.
+  Installed on a refusal describes the site at refusal time. Enabled describes
+  logical participation. The startup log contains totals and optional details.
+
+### Supported shared signatures in 0.102.0
+
+| DetourSignature | Native function |
+| --- | --- |
+| `Int32PointerThreeInt32` | `int(IntPtr, int, int, int)` |
+| `VoidPointerInt32` | `void(IntPtr, int)` |
+| `Int32PointerInt32` | `int(IntPtr, int)` |
+| `VoidPointerTwoInt32` | `void(IntPtr, int, int)` |
+| `Int32PointerTwoInt32` | `int(IntPtr, int, int)` |
+| `VoidPointer` | `void(IntPtr)` |
+| `Void` | `void()` |
+| `VoidPointerThreeInt32` | `void(IntPtr, int, int, int)` |
+| `VoidPointerTwoInt32Byte` | `void(IntPtr, int, int, byte)` |
+| `BytePointerInt32Byte` | `byte(IntPtr, int, byte)` |
+| `BytePointerInt32` | `byte(IntPtr, int)` |
+| `VoidThreeInt32` | `void(int, int, int)` |
+| `VoidPointerTwoInt32TwoPointers` | `void(IntPtr, int, int, IntPtr, IntPtr)` |
+| `Int64PointerInt32TwoUInt32Int32` | `long(IntPtr, int, uint, uint, int)` |
+| `VoidPointerTwoInt32Int16Int32` | `void(IntPtr, int, int, short, int)` |
+| `Int32PointerFourInt32` | `int(IntPtr, int, int, int, int)` |
+
 ## When to use which
 
 | Situation | Use | Examples |
@@ -160,6 +235,7 @@ spans are built from each service's native contract constants in
 
 | Group | Spans | When |
 |---|---|---|
+| `Units.Relocation` | Exclusive0x19BA40/16; Observe0x19BA50/265 and0x18300F/5 | Explicit startup acquisition; [contract](UNIT_RELOCATION.md) |
 | `Audio.UnitContext` | Exclusive 0x2960/15, 0x2990/15, 0x1A41E0/14; Observe the 91 catalog CALL sites (5 bytes each) | LibraryLoaded |
 | `Gatehouse.PermanentHooks` | Exclusive 0xB7B70/75 (distance), 0xB7BBB/37 (decision); Observe 0xB7C32/7 (human-delay prefix, ends where the Fixes hook at 0xB7C39 begins) | Native publication, for the parts whose live bytes validated |
 | `Gatehouse.Automation` | Exclusive 0xB7A4E/17, 0xB7BF4/15, 0xC53D5/18, 0xC54A0/16, 0xD5835/15, 0xB79E2/18; Observe 0xC5300/15 | First automation resolver |
@@ -183,6 +259,9 @@ spans are built from each service's native contract constants in
 | `Presentation.MapperSelectionCamera` | Exclusive 0x45F20/7; Observe 0x45F27/13 (camera continuation), 0x8BF96/5 (mapper caller) | LibraryLoaded startup window; audited hash only; a private demand cell and exact return-address filter suppress only mapper-selection centering. Other camera callers retain the complete original function. See [mapper camera](THIRD_PARTY_GUIDE.md#mapper-selection-camera). |
 | `Players.ControlInput` | Exclusive 0x868F6/10 (RunTick spectator-input CMOVNE/store); Observe 0x86900/4 (validated continuation); Exclusive 0x8D128/6 (dispatcher re-dispatch CMOVNE/XOR); Observe 0x8D12E/6 (validated native-view store) | First `TryRegisterSpectatorControl` (LibraryLoaded startup window, or outside a mission with thread suspension); audited hash only; both stubs stay dormant with actor zero. See [player views and control](PLAYER_CONTROL.md#spectator-input-control) |
 | `Presentation.VisibleMapRender` | Exclusive 0x41D60/10 (visible-map render entry; consumers register observers through `VisibleMapRenderEvents`) | First visible-map render registration |
+| `Pathfinding.TileRefresh` | Exclusive 0xD90D0/10 and Observe 0xD90DA/6 (tile-refresh entry and continuation) | First [tile-refresh observer](PATHFINDING_RULES.md#observing-the-native-tile-refresh) registration |
+| `World.TerrainCellEdit` | Exclusive 0x7082E/17 (tile-type brush cell write), 0x7AFF0/18 (clear brush cell write); Observe 0x7083F/8, 0x7B002/5 (validated continuations) | First [terrain cell observer](WORLD_MUTATIONS.md#observing-terrain-cell-edits) registration, before the first mission |
+| `Pathfinding.PclReachability` | Exclusive 0xE2610/6 and Observe 0xE2616/17 (reachability entry and continuation) | First [result transform](PATHFINDING_RULES.md#transforming-the-native-path-component-result) registration |
 | `Wildlife.HunterSites` | Exclusive 0x18AF50/14 (Hunter target query entry), 0x1306AE/15 (HunterUpdate corpse arrival); both purely native records, see [huntable prey](HUNTING.md#implementation) | LibraryLoaded |
 | `Wildlife.HunterOwnerGates` | Exclusive 0x18AFD8/14 (query owner check), 0x18EBDA/14 (explicit attack team check), 0x192AA7/14 (arrow team check); Observe 0x192B00/0x93 (arrow hit gates the arrow stub repeats) | First huntable-prey registration with own-player prey, before the first mission |
 | `Wildlife.HerdRoutes` | Exclusive 0x127E60/10 (herd route builder entry, Indirect detour); Observe 0x127E6A/15 (validated continuation), see [herds](HERDS.md#implementation) | First `HerdRouteEvents` registration (LibraryLoaded startup window, otherwise with thread suspension) |

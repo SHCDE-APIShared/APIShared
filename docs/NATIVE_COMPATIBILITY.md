@@ -13,6 +13,7 @@ the runtime catalogs. This document explains their purpose; it does not override
 | Gatehouse distance/timing/automation | APIShared owns the coordinated intervals in the shared gatehouse functions |
 | AIV build-step observation | APIShared owns the detour at reference RVA `0x51790` |
 | HUD and recruitment | Shared managed/native presentation hooks and registration brokers |
+| Paint sites (managed draw methods) | One APIShared MonoMod hook per method from the first registration; composes with MonoMod and HarmonyX hooks, refuses an entry redirected outside MonoMod ([Shared paint sites](PAINT.md#installation-guard)) |
 | Market buy/sell queries | APIShared owns reference RVAs `0xCEB10` and `0xCEB90`; fixed-image validation and NativeX64 Indirect detours |
 | Additional route preferences | Managed Pre/Post registration; native command hooks belong to the participating publisher |
 | Assassin selection | Script Extender owns its function detour; APIShared uses its audited integration points |
@@ -93,6 +94,15 @@ No simulation, AI, pathing, market or unit-speech code has run at that point, an
 the Script Extender writes its own detours there without suspension. Every other
 installation keeps suspension; scheme, jump and chaining options never change.
 
+APIShared prepares RedBird's Windows thread-patch imports once per process
+during managed startup, covering later hooks that use thread suspension.
+It resolves the imports and warms the wrappers used while peers are suspended
+with calls that leave thread and memory state untouched. This avoids first-use
+wrapper setup inside the suspended region. An unavailable or incompatible
+import is logged and startup continues. The log confirms whether preparation
+completed. It does not establish that every suspend-related hang is prevented
+under Unity Mono.
+
 RedBird inline-hook size is a minimum: actual displacement is instruction-aligned
 and can exceed the requested size. Function detours have a separate scheme-dependent
 contract. Validate the real backend, complete displaced range, incoming branches,
@@ -121,6 +131,17 @@ images or occupied entries fail closed. The helpers serve AI affordability, trad
 execution and ally valuations; replacements must preserve consistent policy across
 those callers. See [market query semantics](API_CATALOG.md#native-market-price-queries).
 
+## Inspecting managed dependencies
+
+The [bounded assembly metadata tool](../tools/AssemblyMetadata/README.md) reads
+hash-pinned managed PE bytes with exact type/method selection and complete IL,
+locals, field signatures, metadata tokens and exception regions. It requires no
+game installation, loads or executes no target assembly, refuses dependency
+resolution and fails rather than truncating reports that exceed its limits.
+Use the actual input SHA-256 and fresh JSON output as audit evidence. It is a
+new developer tool, with no runtime-plugin API or behavior changes; metadata
+inspection does not establish hook safety, native compatibility or gameplay
+acceptance. The tool guide owns its CLI, schema, resource bounds and tests.
 ## Updating support
 
 1. Identify the actual installed native image and Extender/backend versions.
@@ -171,3 +192,26 @@ The process-local invocation identity is diagnostic only, never network state.
 `AiMarketEventsTests` executes all four real displaced entries on private native
 fixtures, both sale branches, nested tokens, callback failure, disable-in-flight
 and original exceptions. It does not prove the complete game's economy behavior.
+
+## Local startup protection switches
+
+APIShared Mod Options has a **Native crash protection** section below the existing
+Workshop controls. Keep these fixes enabled; disable one only when investigating
+faulty mod code and ruling out that correction as the cause. The preferences are
+local BepInEx startup settings, not mission presets, synchronized host options or
+savegame settings. Changes are blocked while a mission is active and only affect
+the next process. The page shows when a restart is pending.
+
+Since 0.88.4, `[NativeFixes] EnableRegionSearchCapacityProtection` in
+`BepInEx/config/APIShared_Serp.cfg` defaults to `true`. A startup snapshot is taken
+before native-library initialization. `false` skips the installer for both native
+region-search FIFO capacity hooks entirely. No span is claimed or patched by that
+fix in this process, and no consumer can re-enable it. Editing the checkbox never
+unpatches or reinstalls a published hook. APIShared 0.88.3's default protected
+behavior is retained when the new preference is absent or enabled.
+
+This protection is independent of Pathfinding, slotless ladders, and
+BugfixesAndQoL's own activation settings. BugfixesAndQoL documents it as a general
+Vanilla crash fix; the only control is the central APIShared startup preference.
+The algorithm, native admission and small-search passthrough remain unchanged by
+the addition of this switch. See the [native update contract](../UpdateToNewDLL.md#native-region-search-fifo-capacity-repair).

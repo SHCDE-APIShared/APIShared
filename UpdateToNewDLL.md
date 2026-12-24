@@ -2,13 +2,19 @@
 
 **Contents**
 
+- [Native goods wallet](#native-goods-wallet)
+- [Vanilla AutoTrade option](#vanilla-autotrade-option)
+- [Native pooled storage](#native-pooled-storage)
+- [Stored workshop delivery](#stored-workshop-delivery)
 - [Shared health initialization](#shared-health-initialization)
+- [Shared minimap presentation](#shared-minimap-presentation)
 - [Authenticated Chore context and submission](#authenticated-chore-context-and-submission)
 - [Spectator input control boundaries](#spectator-input-control-boundaries)
 - [Player-view identity: common save writer and raw Chore submission](#player-view-identity-common-save-writer-and-raw-chore-submission)
 - [Synchronized-save archive context](#synchronized-save-archive-context)
 - [Native field knowledge](#native-field-knowledge)
 - [AI market sell policies](#ai-market-sell-policies)
+- [AI building access exemptions](#ai-building-access-exemptions)
 - [Fixes wheat-sale startup correction](#fixes-wheat-sale-startup-correction)
 - [Pathfinding table replacements](#pathfinding-table-replacements)
 - [Group-move exclusion mark](#group-move-exclusion-mark)
@@ -27,6 +33,339 @@
 - [Hunter native sites](#hunter-native-sites)
 - [Hunter owner gates](#hunter-owner-gates)
 - [Line of sight](#line-of-sight)
+- [AI castle plan variants](#ai-castle-plan-variants)
+- [Building variant placement orders](#building-variant-placement-orders)
+- [Registered ration foods](#registered-ration-foods)
+
+## Vanilla AutoTrade option
+
+`Economy.AutoTrade` validates the supported CrusaderDE image and the original
+22-byte native predicate at `0xD03BD` in both the startup image and live code.
+The operand at `0xD03BD` reads the mode from `0x8574B90`. The one at `0xD03C6`
+reads the option from `0x87ECAC0`. It applies in setup modes 1 and 99.
+
+After a successful native save load, the mission loader still holds the engine
+monitor. APIShared verifies the predicate again and restores only the confirmed
+option DWORD at that boundary. The native load finalizer calls the update loop
+with its pause DWORD at `0x366A0F8` set to -1, so it cannot dispatch the periodic
+AutoTrade phases before this correction. Revalidate the finalizer, both native
+save wrappers, and the archive field on future images. The native gate, the
+Chore and all manual trade paths retain their original code.
+
+## Native goods wallet
+
+Owner: `Economy.GoodsWalletNative`; public behavior and lifetime are in the
+[wallet guide](docs/GOODS_WALLET.md). Supported native SHA-256:
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+This adapter installs no native hook. It reads the Script Extender-resolved player
+manager and checks each one-based player's resource address against
+`manager + 0x1343FC + (player - 1) * 0x583C` before returning a gold cell.
+The packed `GamePlayerResources` stride is 22,588 bytes (`0x583C`); gold is a signed
+Int32 at `+0x50C`. Layout and pointer identity must be requalified after an update.
+Zero and negative values are valid reads, not pointer-failure sentinels.
+
+The supported SE `SetPlayerGold` helper performs a direct field store and adds no
+engine locking, multiplayer authority, accounting or statistics. Its
+`AddPlayerGold` helper uses unchecked addition and zero clamping, so it is not an
+atomic checked-payment primitive. The adapter instead revalidates the cell and
+world under the real engine monitor before its direct checked store and prebuilt
+Content publication. Recheck the engine-monitor ownership and native-world/Chore
+boundaries as well as these numeric offsets when updating either dependency.
+
+## Native pooled storage
+
+This document records the native instruction and layout contract used by
+[NativeStorageNativeDefinition](src/Economy/Storage/NativeStorageNativeDefinition.cs).
+It does not establish installed hook coexistence, producer delivery, save lifecycle
+or game acceptance. Native bytes were read and disassembled passively; no game or
+native function was executed for this audit.
+
+### Supported image and layout
+
+The sole audited `CrusaderDE.dll` SHA-256 is
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Unknown images must not acquire these bindings. A matching disk image is not proof
+that a live entry or inline span remains available.
+
+The official [SE v2.14.3 building declarations](https://gitlab.com/rawra-stronghold-crusader/shcde-script-extender/-/blob/v2.14.3/src/SHCDESE.BepInEx/Interop/GameBuilding.cs)
+describe a `0x32C`-byte building record. `GameBuildingManager.BuildingsArray` begins
+at manager `+0x5C`, with reserved slot zero. For a native slot `s`, the record is
+`manager + 0x5C + s*0x32C`. This is consistent with the native allocation memset
+and every audited field access; `+0x7C` is not the array base.
+
+| Meaning | GameBuilding offset | Manager-relative, before slot stride |
+| --- | --- | --- |
+| Alive state / building type | `0xD0` / `0xD2` | `0x12C` / `0x12E` |
+| Owner / global identity | `0xD6` / `0xD8` | `0x132` / `0x134` |
+| 25 native good counters | `0x120` through `0x180`, UInt32 | `0x17C` through `0x1DC` |
+| Primary aggregate stack | `0x184`, UInt32 | `0x1E0` |
+
+Armory type is `0xB`, Granary type `0x13`, and the accepted alive state is `2`.
+Valid public building IDs are 1 through 3999. A slot alone is not identity: check
+the current global ID, owner, alive state and supported type before using a claim.
+
+### Native roles
+
+All signatures below use the Windows x64 integer calling convention. Full
+function bytes or SHA-256 pins and exact displaced spans are in the definition.
+
+| Role | RVA / full length | Signature and result |
+| --- | --- | --- |
+| Armory candidate admission | `C6EA0`, 287 bytes | `int(manager,slot,unusedGood,owner,amount)`; returns the input slot or zero |
+| Armory free count | `C6FC0`, 239 bytes | `int(manager,slot)`; free pooled slots |
+| Granary free count | `BD470`, 32 bytes | `int(manager,slot,unusedGood,capacity)`; signed free count |
+| Native destination finder | `BF9F0`, 348 bytes | Its Granary branch recomputes native aggregate, checks space and reachability, then tries the next candidate |
+| Native aggregate recomputation | `C05B0`, 127 bytes | `int(manager,slot)`; writes derived native fields and returns the total in EAX |
+| Granary tick | `B23F0`, 1854 bytes | Moves incoming food into the current Granary while the `C05B0` aggregate is below 250 |
+
+`C6EA0` validates Armory type, alive state and owner. It starts at 50 and subtracts
+all 25 native good counters, not just the requested good. Its fifth argument is at
+entry `RSP+0x28`. The goods argument is unused. A custom-occupancy refusal must
+return zero, allowing the original outer finder to continue without a replacement
+managed scan. `C6FC0` computes the same pooled free count and clamps it to zero;
+it validates type and alive state but has no owner parameter.
+
+`BD470` computes `max(0,capacity-currentStack)` with signed comparisons. It does
+not validate type, alive state, owner or identity. Native Granary callers normally
+pass 250. `C05B0` recomputes the aggregate from native goods 1 through 24. Thus the
+Granary's 250 slots are pooled across food types, rather than 250 of each type.
+The primary maximum-stack field is not a substitute for this capacity argument.
+
+### Granary finder aperture
+
+Granary worker selection in `BF9F0` does not call `BD470`. Adjusting only that free
+query can leave workers repeatedly choosing a store which is full due to custom
+occupancy. The audited Granary branch checks native type/alive/owner, then uses:
+
+| RVA | Complete instruction / role |
+| --- | --- |
+| `BFB05` | `MOV EDX,EBX`: candidate slot |
+| `BFB07` | `MOV RCX,RSI`: building manager |
+| `BFB0A` | `CALL C05B0`: native recomputation and its original writes |
+| `BFB0F` | `CMP EAX,250`: native capacity threshold |
+| `BFB14` | `JGE BFB27`: retain the original next-candidate branch |
+
+The inline aperture is `[BFB05,BFB14)`, exactly 15 bytes and four whole
+instructions. Its original bytes are `8BD3488BCEE8A10A00003DFA000000`. A relocated
+call must return into the emitted stub, not into overwritten `BFB0F`. Execute the
+native recomputation once, add custom occupancy to its returned EAX using safe
+saturation, replay the compare, and continue at `BFB14`. Preserve caller-live
+registers and native state. The reachability call at `BFB1E` and retry at `BFB27`
+remain unchanged. A global replacement of `C05B0` would affect unrelated callers
+and is outside this binding.
+
+The complete pinned finder was decoded. Its direct branches do not enter the
+aperture interior. The captured static cross-reference index contained 236,382
+entries and no incoming target in `(BFB05,BFB14)`; that index's SHA-256 was
+`1F642B432B26D255323D40C8E8CAC1706774727E639468D0847DE9D8E1D9D72D`.
+These are static audit results, not a claim about arbitrary foreign patches or
+dynamic hook coexistence. Validate the full finder fingerprint, aperture,
+continuation and current ownership before publication.
+
+The definition retains complete-instruction audit windows of 23, 19 and 17 bytes
+for the three entries. Production uses NativeX64 Indirect detours with shorter
+displaced spans: `C6EA0+6 -> C6EA6`, `C6FC0+10 -> C6FCA`, and
+`BD470+10 -> BD47A`. Validate the actual backend scheme, trampoline and untouched
+continuation against these production spans, not the longer audit windows.
+
+### Granary tick apertures
+
+The Granary building tick `B23F0` (vtable type `0x13`, 1854 bytes to `B2B2E`,
+SHA-256 `470AC40D86BD0AB55BF9ED10C7A484E119CC482BBF5FA32E1AF667632EBBD6C5`)
+moves queued incoming food into the current Granary. The transfer runs only when
+the tick counter at RVA `3665F58` has its low two bits clear (every fourth tick),
+the global state DWORD at RVA `3665F28` is neither 1 nor 6 (`B2472..B2483`), and
+the owner record's DWORD at `+0x392C` (`[RDI+RSI+0x1324EC]`, `B2490`) is zero;
+otherwise it jumps to `B26F8`. The meanings of that state and owner field were not
+qualified. When the transfer runs, it handles bread, cheese, meat and apples in turn.
+For each type with a positive owner queue, it calls `C05B0` and moves one unit only
+while the returned native aggregate is below 250. Without an
+adjustment, virtual Granary goods would not count and native food could overfill a
+Granary that already holds custom stock.
+
+| Aperture (19 bytes) | Original instructions | Continuation |
+| --- | --- | --- |
+| `[B24B2,B24C5)` | `LEA RCX,[manager]`; `MOV EDX,ESI`; `CALL C05B0`; `CMP EAX,250` | `JGE B2520` |
+| `[B2534,B2547)` | `MOV EDX,ESI`; `LEA RCX,[manager]`; `CALL C05B0`; `CMP EAX,250` | `JGE B25A7` |
+| `[B25BB,B25CE)` | same as above | `JGE B262E` |
+| `[B2642,B2655)` | same as above | `JGE B26B2` |
+
+`ESI` is the current building slot and the RIP-relative LEA target is the building
+manager at RVA `64CCBB0`. Each stub reproduces both arguments and runs the native
+recomputation once. When demand is active, a tick-specific callback adds custom
+occupancy to EAX; it shares its decision with the finder filter. The stub then
+replays `CMP EAX,250` and continues at the unchanged JGE. Custom goods consume
+capacity on every intake path. Like the finder, the tick reports the Granary as
+full (`Int32.MaxValue`) when custom occupancy is unknown. That covers an unavailable
+protected read, a callback fault (logged once) and a ledger refusal. The JGE then
+skips the transfer and the food stays in the owner's queue for a later tick, so a
+failed read can delay intake but never exceed the combined limit. Once the tick stub
+observes demand, a failed current-world recheck also defers the transfer. The
+zero-demand path continues with the native aggregate.
+A Ghidra flow-reference scan of the whole function found no branch into any
+aperture interior; the four JGE targets lie outside the apertures.
+
+The later `CALL C05B0; CMP EAX,230` at `B26D2`/`B26DE` writes zero to the owner
+record's `+0x2AD8` while this Granary's native aggregate is below 230. A full
+operand scan finds no other direct writer. The only readers are the AI build-step
+functions `51790` (at `51C22`) and `52270` (at `532DF`). Each of them skips AIV
+build item `0x50` while that field is zero; the neighbouring field `+0x2ADC` gates
+item `0x51` in the same way. The field therefore steers AI construction only, not
+food buying or delivery. The set path, and whether item `0x50` is a Granary, were
+not qualified. The comparison counts native goods only and stays native, so AI
+Granary expansion ignores virtual Granary goods.
+
+Validation is split. The load snapshot must match the full-function SHA-256,
+every aperture and its two-byte JGE continuation. Before publication, the live
+food-transfer section `[B24AB,B26B7)` must still equal that snapshot. This
+section covers the slot loads into ESI, the four transfer blocks, the JGE
+continuations and their targets. Only that section is registered: the apertures
+as Exclusive, the rest as Observe. A foreign patch elsewhere in `B23F0` (for
+example at its entry or in the pile/stock aggregation after `B26B7`) therefore
+does not disable the cohort. A foreign patch inside the section, or a load image
+with a different `B23F0`, makes the whole NativeStorage native cohort unavailable.
+That cohort includes Armory admission, the finder and the AddGood coordination,
+because the cohort is published as one unit.
+
+### Shared AddGood invocation
+
+The Script Extender already owns native `B6100`. Its
+[v2.14.3 managed wrapper](https://gitlab.com/rawra-stronghold-crusader/shcde-script-extender/-/blob/v2.14.3/src/SHCDESE.BepInEx/Detours/BulkBuildingDetours.cs)
+has the exact managed signature:
+
+```text
+Int64(NativePointer<GameBuildingManager>, Int32 slot, Int32 globalId,
+      eGoods good, Int32 amount, Int32 capacity, Int32 bAdd)
+```
+
+The first managed argument is a struct, not an interchangeable `IntPtr` in IL.
+The wrapper raises SE Pre, calls its single Original with final Pre values,
+raises Post with original entry inputs, and returns the opaque Int64 result.
+It consumes no Skip flag; its event's ReturnValue remains zero. Replace only the
+managed Original invocation after validating the loaded IL and existing native
+owner. Preserve the manager, all six final arguments, Pre/Post behavior,
+exception propagation and opaque return when forwarding. Intentional refusal
+returns `0L`. Do not install another native `B6100` entry detour.
+
+The `[B6100,B6219)` body is 281 bytes, SHA-256
+`AA634FA3A59866B105E7C577FEAB60B7662516592C757332F007299D6488A2D1`.
+It bounds only the selected good's new count by the supplied capacity. It does
+not enforce pooled Armory or Granary occupancy. A direct call can bypass the
+outer capacity finder, so reducing 50 by custom occupancy alone is insufficient
+when other native good types occupy slots. Admission must account for the other
+native goods and the selected counter without silently reducing the requested
+amount. Preserve legitimate draining/removal behavior for overfull stores.
+
+Capacity zero clears the selected native counter and returns failure before the
+native bAdd test. Refusing an addition must not call that destructive branch.
+With positive capacity, bAdd zero checks without stock writes; zero amount with
+bAdd one can still run native updates. Forward the exact original behavior when
+there is no relevant custom claim.
+
+### Scope and qualification
+
+This binding coordinates pooled space and native admission only. It creates no
+native goods IDs and supplies no stockpile policy, producer animation, cargo
+conversion, output score, achievement or production-success transaction. Native
+callers can ignore AddGood failure and execute their success bookkeeping anyway;
+admission does not establish lossless retry. Future producer work must coordinate
+the existing WeaponProduction-owned delivery sites independently.
+
+See [ally transfer native behavior](docs/ALLY_TRANSFERS.md#native-update-evidence-and-limitations) for
+the existing native capacity/allocator relationships and partial-effect contract.
+The static audit does not replace emitter, native branch, coexistence, lifecycle,
+launch or game acceptance checks.
+
+## Stored workshop delivery
+
+Owner: `WeaponProductionNativeRuntime.StoredDeliveryAdapter`, an optional cohort
+inside the existing shared workshop owner. Reference native SHA-256 remains
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Public registration, accounting and persistence are in the
+[workshop guide](docs/WEAPON_PRODUCTION.md#produce-a-registered-custom-good).
+Failure of this optional cohort does not remove existing native recipe support.
+No second worker-entry or B6100 detour is installed.
+
+The native workers ignore AddGood's return and can execute success bookkeeping
+after refusal. Their original failed-capacity/replacement branches can discard
+carried stock. A late product-ID filter is therefore insufficient for custom
+acceptance or retry. The optional gate runs before the original arrival checks:
+
+| Workshop | Complete-instruction gate | Native continuation | Accepted cargo footer | Refused epilogue |
+| --- | --- | --- | --- | --- |
+| Fletcher | `12DC6D+15` | `12DC7C` | `12DEB6` | `12E3DB` |
+| Poleturner | `13B654+14` | `13B662` | `13B894` | `13BDAA` |
+| Blacksmith | `13C7DC+14` | `13C7EA` | `13CA2E` | `13CF02` |
+| Armourer | `13D97E+16` | `13D98E` | `13DB8C` | `13E085` |
+| Tanner | `13EEAF+16` | `13EEBF` | `13F0BC` | `13E6C2` |
+
+All five pinned worker bodies and the full captured static cross-reference index
+were checked; no direct incoming edge targets an aperture interior. This static
+result does not qualify arbitrary foreign patches. Validate live gate/continuation
+and epilogue bytes, generated relocation, ownership and the existing Complete
+cohort before publication. Armourer/Tanner prefixes include RIP-relative manager
+addresses. Preserve the captured physical worker ID through the managed callback;
+do not reconstruct a footer from a later mutable CurrentUnit global.
+
+The three outcomes are Native, Accepted and Refused. Native restores the exact
+original prefix/path, including native AddGood and accounting. Accepted atomically
+publishes physical stock +1 and signed cargo -1, then skips native AddGood,
+weapons-produced, weapon achievements, stock cue and SE dropoff observers. Footer
+register repairs retain each role's ID/offset/managers and zero/one/three constants;
+Tanner's EBP=3 and preserved R15 are significant. Positive cargo keeps its batch;
+zero cargo reaches the existing Complete owner. Preserve GPRs, XMM0â€“5, flags,
+Windows x64 home space and exact stack balance around the callback.
+
+A native attempt transfers one item, not the complete carried count. Search asks
+for enough Armory capacity for remaining cargo. A refused custom attempt cannot
+fall into Vanilla's destructive delivery-replacement path. A protected retarget
+attempt can instead select the original search state (Fletcher 6, others 7), reset
+the timer and return normally. Search validates the candidate and movement before
+publishing its new destination; native hazard/death diversions remain native.
+This supplies no eventual-delivery guarantee and refunds no manufactured input.
+
+Native manager-relative worker base is `image+67E8400+slot*490`; the SDK record
+adds a `65C` bias. Required packed `GameUnit` fields are cargo at `384` (signed
+low Int16 only; preserve adjacent word `386`), destination slot `332` (UInt16),
+destination global identity `9C` (UInt32, exposed as split words by the current
+SDK), AI state `2BC` and timer `2C4` (Int16). Requalify primitive storage locations
+and meanings rather than relying on renamed placeholder SDK fields.
+
+All five native finders select Armories. A Granary-bound custom workshop output
+must be rejected until destination selection has a separately qualified owner.
+The new custom Tanner capability requires the original yield call at `13EBF7`
+and a qualified storage route at `13EF38/16`. The load snapshot must retain both
+original blocks. Live code may retain the original storage block or the exact
+published built-in production-receipt owner at that block. Its preparation and
+publication keep the full generator/backend checks; frequent route checks compare
+the same module, published handle/stub, jump and NOPs, frozen continuation and
+published relay bytes without allocation or code installation. Receipt demand zero
+remains a valid original-forwarding route; receipt availability is not used here
+because weapon readiness depends on this same Tanner owner. Unpublished, partial,
+changed or foreign routes refuse. A continuation with a non-inline indirect target
+has no composition attestation; the receipt owner's existing boundary support is
+unchanged. Changed ImprovedHunters yield/routing still
+disables only this optional stored-output capability, preserving legacy/native
+Tanner compatibility rather than guessing the carried product.
+
+The built-in Tanner source is decided at the first pre-native mission
+initialization, after all plugins have loaded. Its separate retained owner shares
+the startup receipt relay; only a completed owned publication grants this route
+attestation. Pending or external receipt availability does not certify a modified
+stored-output route.
+
+The existing critical production save owner freezes the workshop and pooled
+storage pair before native serialization, rejects reentrant mutations, verifies
+actual archive bytes/write status and commits only a complete temporary file.
+Native-only digest/wire/payload/envelope encodings stay unchanged. Custom workshop
+records require reader 2; the shared internal capture writer selects only a schema
+within its registration's supported range and refuses relabeling migrated unknown
+entries as an older schema. Real multiplayer custom output remains unavailable
+until private storage and native carrier repair are jointly qualified.
+
+Synthetic fixture/installed-reference checks qualify bounded managed publication,
+original bytes and emitted ABI paths. Live hook coexistence, Mono transitions,
+actual producer movement, native save/load and gameplay acceptance remain distinct.
 
 ## Shared health initialization
 
@@ -453,6 +792,40 @@ exit. Never dispose, retry, release site ownership or free reachable state after
 Only unpublished failures clean up. Tests and public limits:
 [AI market sell policies](docs/AI_MARKET_SELL.md).
 
+## Script Extender projectile event identity
+
+The bootstrap observes the selected `000shcdese` plugin before its Awake. The
+managed correction changes the two callback registrations in
+`BulkUnitDetours` before the Extender commits its own native transaction. It
+matches the registration names, patterns and original callback stack reads.
+Observed 2026-12-11 in the Extender fork: tags v2.14.2 through v2.15.2 have the
+same faulty reads and registrations, and RedBird 1.5/1.6 capture RSP identically.
+There is no runtime Extender version gate; these contract checks accept or refuse
+a build. Original callbacks remain eligible when the correction cannot establish the
+managed or native contract, including builds that already use corrected reads.
+No native hook or new event publisher is installed by APIShared.
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The original function at `0x192750` saves the incoming signed target slot (EDX)
+at original `[RSP+0x28]` and keeps the sign-extended projectile slot (R8D)
+multiplied by `0xE8` in R13. The old reads at `[RSP+0x30]` and
+`[RSP+0x50]` return the saved incoming R15 and RDI. RedBird captures the
+original RSP independently of its register mask.
+
+| Extender event | Reference span | Data and timing |
+|---|---|---|
+| `OnUnitTakeProjectileDamageEx` | `0x19307E..0x193090` | Preserves unsigned attacker at `[RSP+0x80]` and incoming/subscriber-adjusted EBX before the common shield or body HP calculation. Adds R13 to the existing register mask. |
+| `OnUnitKilledByProjectile` | `0x193363..0x193373` | Runs after the death marker at `0x1932FC` and before the subsequent death-state writes. The default mask already captures R13. |
+
+Both spans are checked against the Extender's load snapshot and against live
+memory. A mismatch keeps the original registration and logs an error. There is
+no search fallback because the patterns do not establish the surrounding stack
+frame, reaching register definitions or alternate damage paths. For a new game
+image, audit the full caller-to-death path and both spans again. For a new
+Extender or RedBird build, inspect the registration, register save/restore and
+callback IL, then run the offline callback regression and verify publication at
+startup with the matching package pair before release.
+
 ## Fixes wheat-sale startup correction
 
 **2026-10-26 contract extension:** the supported division-based emitter receives
@@ -673,6 +1046,25 @@ patches (entry detour, context hook at 0x199444) and other installed hooks stay
 outside the pinned range and the CALL sites, and that their trampolines keep RBP,
 RSP and [rsp+0x70]. A mismatch disables kill attribution only.
 
+Melee pain playback validates the whole audio-only producer at 0x196D30
+through 0x196F7D (589 bytes). Re-derive its health and silent gates,
+the wood and special-contact tail jumps, and the voice branch partitions
+behind the two spatial CALLs returning at 0x196E17 and 0x196F68.
+The live producer must match `NativeContract.MeleePainHash`. A foreign
+patch or changed branch disables pain attribution independently. Keep the
+direct wrapper targets and per-call effect sets in `SoundSources` exact.
+
+Projectile pain shares the positional wrapper. Recheck the victim spill
+at 0x192776 and the entry manager home at 0x192755. At the sound wrapper,
+read them at entry RSP+0x30 and +0x78, then verify the typed UnitAccess
+slot against manager+0x65C+slot*0x490. The source regions in
+`NativeContract.ProjectilePainRegions` pin that setup, the health/death branch
+at 0x1932DD, the cue tail from 0x19376C and its jump table at 0x193A30.
+Re-derive the eight return/effect pairs and preserve the positive-health
+and clear-death-marker check. The zero-health, already-marked branch can
+reach an identical return and effect. Keep the Extender entry trampoline
+and separate damage/death context hooks compatible with the frame.
+
 Audit all 91 source calls, allowed dynamic effect selections, type and coordinate
 origin, pre-emission state changes, incoming edges, pending copies, all six pools
 and slot reuse. Negative markers encode source/effect only; unknown sources stay
@@ -696,6 +1088,121 @@ then game acceptance for new clip audibility, inferred actions and map transitio
 Errors deactivate the affected optional context or map-clip capability while
 Vanilla, generic sound events and independent API services remain available.
 
+## Paint sites
+
+The [paint broker](docs/PAINT.md) hooks managed Assembly-CSharp methods only; no native
+address or hash is involved, and an unchanged signature keeps it installable on a new game
+build. At installation it checks each method's declaring type, name, static or instance form,
+return type and parameter types (`PaintCalls` signatures in
+[PaintSites.cs](src/Presentation/Paint/PaintSites.cs)):
+
+| Site | Method | Parameters after the receiver |
+|---|---|---|
+| BodySprite | static `SpriteMapping.SetBodySprite` | SpriteRenderer, int file, int image, int colour, bool altFrame, int chopFeet, int transparency |
+| TileGraphic | static `SpriteMapping.setGenericBuildingTileGraphic` | GameMapTile, int file, int image, int light |
+| Chevron | static `SpriteMapping.getChevronImage` returning Sprite | GameMapTile, int file, int image |
+| TileColour | private instance `gameTile.setTileColour` | GameMapTile, Vector3Int location, int light |
+| PixieLayer | instance `GameMap.addUpdatePixie` | 12 parameters: id, x, y, tile x, tile y, float height, file, image, bool hiMode, transparency, delay, colour |
+| FlyLayer | instance `GameMap.addUpdateFly` | 14 parameters: id, x, y, tile x, tile y, float height, file, image, colour, transparency, delay, object type, info type, info data |
+| OrgLayer | instance `GameMap.addUpdateOrg` | 8 parameters: id, x, y, float height, file, image, colour, transparency |
+| BuildingAnimLayer | instance `GameMap.addUpdateBuildingAnim` | 14 parameters: id, x, y, tile x, tile y, anim layer, file, image, colour, transparency, delay, bool hasSubSpecial, half-pixel x, half-pixel y |
+| WallFillinLayer | instance `GameMap.addUpdateWallFillin` | 6 parameters: id, x, y, float heightAboveGround, image, xoffset |
+
+A changed signature refuses that site only (`PAINT_SITE_REFUSED`) and consumers keep their
+own hooks. After a game update also re-check the documented effects consumers rely on: that
+`SetBodySprite` still sets the renderer's sprite, shared material and colour, that
+`setGenericBuildingTileGraphic` sets `tileImage`, that `setTileColour` writes the cell colour
+to `tilemapRef`, and that body paints still happen inside the `addUpdate*` calls.
+`addUpdateWallFillin` must still paint through `SetBodySprite` with file 54 and receive tilemap
+(not game) coordinates. Re-check the Script Extender hooks beneath the broker on
+`SetBodySprite` and `setTileColour` after an Extender update. A BepInEx update that changes MonoMod.RuntimeDetour's private `Detour._DetourMap`
+makes the detour count unknown: on Mono every site whose entry is already hooked (`SetBodySprite`
+and `setTileColour` under Script Extender) is then refused until the guard is updated.
+
+### Lord graphic variants
+
+[LordGraphicVariants](docs/LORD_GRAPHIC_VARIANTS.md) uses the paint sites above and the managed
+contracts below. Recheck these contracts after a game or Script Extender update. Missing
+provenance preserves the currently drawn sprite. A missing material or palette suppresses
+the replacement that needs it.
+
+- `spriteLoader.gmSprites` and `spriteLoader.gmAltSprites` are private `Sprite[][]` fields.
+  `spriteToFileMatch` is the private `Dictionary<string, string>` that the game fills with
+  its `Resources.LoadAll<Sprite>` paths. After `spritesLoaded` and the Extender's override
+  injection, the service builds its index on Unity outside the paint callbacks. Vanilla
+  requires the exact resource object in an actual GM slot. The index is bound to the live
+  loader instance and its table row identities. Check same-loader table replacement and
+  the exact sprite reference at draw time.
+- The native image-to-slot rules in `LordVariantPaintSlots` and the loader group slot
+  offsets in `LordVariantGmFiles` are qualified only for the exact Assembly-CSharp image
+  identified by `InstalledAssemblyIdentity`. Re-audit tile remaps, body offsets, chevrons
+  and named paths before updating the hash. Ambiguous aliases stay unchanged on unaudited
+  images. A same-object alias never proves control of a different requested slot.
+- The Extender exposes `TryGetCustomMaterials(int, out Material[], out SpriteMaterialMode)`
+  through its internal `SHCDESE.API.GameSpriteManagerAPI` singleton. The atlas and individual
+  replacement paths record the newly created sprite's instance ID in this registry. The
+  service checks registry membership only for non-resource objects in GM slots. If binding
+  fails, those objects are treated as unknown.
+- `SHCDESE.API.GameAtlasManagerAPI._gmFileNameToEnum`: private static readonly dictionary from
+  graphics group name to `ValueTuple<GM, bool>` (file, dash format), read through reflection
+  for group names; only `Item1` is used.
+- Sprite names `<group> <n>` or `<group>-<n>` with an optional trailing `x` map to the
+  actual GM slot. Group membership matters when multiple named groups share a file, such as
+  `tile_sea_new_01` and `tile_sea_shore`. A failed or ambiguous mapping omits that frame.
+- For plain layers the service checks that `gmMaterials[file]` is the game's
+  `plainMaterials` array. Team-colour replacements use `Unlit/TeamColour`,
+  `_TeamMask` and `_SpriteCutoff`. Recheck the private `gmColors` palette, the public
+  `SpriteMapping.remapColours` array and the colour remapping in `SetBodySprite`.
+- `GameMap.mapGameTileToTilemapCoord`, mirrored in `LordTilemapCoordinates`: centre with
+  `(800 - tilemapSize) / 2`; rotate the local tile (a, b) per view as North (a, b),
+  East (b - 1, size - a), South (size - 1 - a, size - 1 - b), West (size - b, a - 1); then
+  d = x + y - size / 2, e = size - d, tilemap X = x - d / 2 + e / 2 - 1 and
+  tilemap Y = e + size / 2 - (tilemap X + 1) - 1 (integer division truncates). Building
+  animations and wall fill-ins receive these coordinates.
+- `GameMap.tilemapSize` (static) and `GameMap.instance.CurrentRotation()` (`Enums.Dircs`
+  North, East, South, West) for that conversion.
+- `GameBuilding.r_PlayerIdOwner` (building owner, through `BuildingAccess`) and
+  `GameUnit.r_ControllableForPlayerId` (unit owner, through `UnitAccess`).
+
+## Automation sprite probes and spectator Skirmish start
+
+The [in-game test automation](docs/THIRD_PARTY_GUIDE.md#in-game-test-automation) helpers
+install no hooks and use no native address. They read managed Assembly-CSharp state, partly
+through private members resolved by name. A missing or retyped member makes the helper return
+false with a reason (sprite probes) or fail the step (spectator start); runtime tests in
+[AutomationSpriteProbeTests](tests/APISharedTests/AutomationSpriteProbeTests.cs) and
+[AutomationSetupTests](tests/APISharedTests/AutomationSetupTests.cs) check the installed types.
+
+| Member | Used by |
+|---|---|
+| private `spriteLoader.gmSprites`, `gmAltSprites` (`Sprite[][]`) | Vanilla slot search ([GameDrawnSpriteScene](src/Automation/GameDrawnSpriteScene.cs)) |
+| private `spriteLoader.spriteToFileMatch` (`Dictionary<string, string>`), public `spritesLoaded` | The game's own sprite set |
+| private `FRONT_Multiplayer.MPsetupData` (`EngineInterface.MultiplayerSetupData`) | Local Skirmish starting rules and zero-based player assignment in the authored keep table. Vanilla serializes the same setup object during Play. |
+| private `GameMap.chimps` (`Dictionary<int, Chimp>`), public `Chimp.sprRenderer` | Unit body sprite |
+| public `GameMap.mapGameTileToTilemapCoord`, `getMapTile`, `GameMapTile.tilemapRef` | Tile cell lookup |
+| private `FRONT_Multiplayer.playerRows` (`PlayerRow[]`), public `PlayerRow.playerID`, static `FRONT_Multiplayer.spectatorMode` | Spectator lobby step ([AutomationSetup](src/Automation/AutomationSetup.cs)) |
+| `GameData.lastGameState.spectatorMode` | Spectator start confirmation |
+| `MainViewModel.Show_HUD_Briefing` | Only the [example](examples/ThirdPartyMod/AutomationExample.cs) |
+
+For explicit Skirmish AIV selection, verify that `StartSkirmishGame` still
+projects `-1 - AIVs[i].rotation` into the setup selector before passing it to the
+native engine. The audited native Skirmish initializer (`0x94350`, DLL SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`) uses
+`0x54DE0` for a fixed candidate and `0x54F60` for automatic selection. Adding
+100, 200, 300 or 400 to the candidate index encodes a fixed orientation.
+Check the custom-lord picker and `CustomisationFileManager` asset lists before
+using this path on a new game build.
+
+After a game update also re-check these behavioural assumptions:
+
+- The row tilemap of a map cell holds the tile image at z 0 and the chevron at z 1
+  (`gameTile.GetTileData`), and `mapGameTileToTilemapCoord` still applies the current rotation.
+- `GameMap.chimps` is keyed by the object ID that equals the Script Extender unit ID.
+- `Resources.LoadAll<Sprite>` over the `spriteToFileMatch` paths returns the same sprite objects
+  that `addGMFile` puts into `gmSprites`/`gmAltSprites`; otherwise everything reports non-Vanilla.
+- `ButtonClicked("EnableSpectatorMode")` finds the human through `playerRows` and kicks it
+  synchronously, then sets `spectatorMode`.
+- `lastGameState.spectatorMode` is nonzero in a spectator game from its first PlayState.
 ## Explicit gate-routing backend
 
 Native SHA-256: FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
@@ -785,6 +1292,40 @@ The ordinary connection stub at `0xE19C0` and endpoints `0xE19D8/18`,
 - Update checks: re-derive both endpoint tile registers and execute the generated
   stub with ordinary walls, stockpile-only walls, mixed endpoints, policy
   defaults/resets and independent gate bits.
+
+## Player unit orders
+
+`UnitOrderNative` (`Units.PlayerOrders`, five `CallOnly` entries) calls the Chore executors
+directly. Update all of these together; the bodies are pinned by SHA-256 (`UnitOrderNative.Bodies`):
+
+- `0x19A5D0` Chore 15 executor (unit manager, player, mode 0, 0): clears unit +0x70A of the player.
+- `0x11D1B0` tribe reservation (tribe manager, player) -> tribe ID, called by the selection queue side `0x1914B0`.
+- `0x191250` Chore 16 executor (unit manager, player, tribe): reads the selection bitfield unit manager +0x74
+  (`0x4E2` bytes), admits state +0x6E4 == 2, +0x8F8 == 0, owner +0x6EE; members get tribe +0x930.
+- `0x196100` Chore 17 executor (unit manager, tribe, x, y, patrol, flags) -> tribe move `0x11B520`. The wrapper preserves the mover's EAX return.
+- `0x199C70` Chore 36 executor: `lea rcx, tribe manager 0x7CC6720; jmp 0x11E960`.
+- Data: unit manager `0x67E8400` (stride 0x490, type +0x6E6, global ID +0x6F0), tribe manager `0x7CC6720`
+  (stride 0x688), Chore network state `0x8574B90`, Chore handler table `0x2C7A30` (tests only).
+- Ladder assignment observation reads the live grouped ladderman after the original: AI state `0x67`, wall tile +0xA00,
+  and approach coordinates +0x934/+0x936. The publisher does not use the shared ladder scratch list as completion evidence.
+
+Commands of the click handler `0x8C5F0`: 4 attack unit, 9 attack building, 23 attack wall, 24 ladders.
+`UnitOrderTests` decodes the Chore handlers and the ladder click site `0x8FB9A`.
+
+## Troop variant movement, reach and recruitment
+
+These sites use the installed FBCB9319 image. Unit slots are one-based with
+stride 0x490 and GlobalId at raw offset 0x6F0. Validate address, live span, identity
+and original continuation before publishing a hook. The layouts and multi-site
+instruction sequences are tied to the audited image.
+
+| Operation | Native sites and contract |
+| --- | --- |
+| Route inputs | Permission reader 0x181E00/19 uses class stride 90 from 0x32BC48. Profiles at 0x1962B4/15, 0x18E220/16 and 0x198F2B/16 select the 0x322540 row. The mode uses 0x32B0C0 and unit raw +0x9B8. |
+| Surface | 0x18599A/16 calls the leaf at 0xDCD60. A class-changing variant uses the audited restriction branch at 0xDCD9E or the unrestricted result. Other calls retain the Extender path. |
+| Step delay | 0x19B260/10 consumes the effective base at raw +0x9A4, applies the group cap and terrain, and writes raw +0x9A2. Restore the input only for the same live identity and owned value. Pathfinding's 0x19B4DD and 0x19B506 remain inside the original function. |
+| Ranged attacks | Search 0x18EB2F/16 uses the explicit variant range after the Extender load. Entry 0x19B630/20 stores the attacker slot in the fourth home slot. Variant reach at 0x19B777/15 takes the validated 0x19B786 leaf compare and restores RDI. All other reaches continue through the Extender. Ballistic flight uses 0xA1E40/16. |
+| Local AI recruitment | Executors 0x1819D0 and 0x190CA0 keep the peasant and horse checks. In 0x190CA0 the first three Int32s of the 0x3219F0 row hold materials and the fourth is the horse flag. Restore scoped quote inputs before settling the exact recruitment receipt. European parade target uses 0xBED20. |
 
 ## Registered native sites
 
@@ -1578,7 +2119,7 @@ first huntable-prey registration with own-player prey (only before the first mis
 per-type table (set at mission activation, cleared at its end). Any other hash, snapshot or live byte
 difference (for example an older ImprovedHunters that patched the same spans), a changed continuation,
 a backend span other than 14 bytes, a stub that differs from the expected bytes, or an arrow gate block
-whose SHA-256 differs from `C3BCA2C9Ã¢â‚¬Â¦AE225F` refuses the install; the registration is then Unsupported.
+whose SHA-256 differs from `C3BCA2C9ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦AE225F` refuses the install; the registration is then Unsupported.
 
 - Query `0x18AFD8` `66 83 BB F6 FD FF FF 00 0F 85 F7 00 00 00` (`cmp word[rbx-0x20A],0; jne 0x18B0DD`),
   continuation `0F B7 83 EE FD FF FF` (the Script Extender's type hook starts there). RBX = candidate
@@ -2024,12 +2565,12 @@ user's language-folder inventory:
 | Ordinary counters | `0x2AD370` | Per-bank counters inside each row |
 | Arabic engineer ordinary bank | `0x2B0EB0` | 42 pointers |
 | Engineer special actions | `0x2B09B0` | 40 rows, stride32; count, European/Arabic pointers, counter |
-| General table unit subset | `0x2B1000` | Only indices65Ã¢â‚¬â€œ76, strings at stride1000 |
+| General table unit subset | `0x2B1000` | Only indices65ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“76, strings at stride1000 |
 | Male civilian comments | `0x2D7E50` | 126 slots at stride32, including intentional Null slots |
 | Female civilian comments | `0x2D8E50` | Same layout |
 
-The general-table unit subset is `Healer_Heal1Ã¢â‚¬â€œ4`, `Sapper_Sap1Ã¢â‚¬â€œ4`, and
-`Demolisher_Sap1Ã¢â‚¬â€œ4`. The remaining general table and arbitrary calls to generic
+The general-table unit subset is `Healer_Heal1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“4`, `Sapper_Sap1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“4`, and
+`Demolisher_Sap1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“4`. The remaining general table and arbitrary calls to generic
 speech helpers are adviser/dialogue paths outside this API.
 
 The observation contains 919 distinct non-Null native asset names. That count is
@@ -2157,12 +2698,183 @@ both loader extent and payment consumer, the genuine managed field/array/method 
 and installed enum meanings, then rerun alias and sentinel-buffer tests before rebinding.
 
 
+## Path-component reachability broker
+
+`PclReachabilityNative` requires the reference image
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The Win64 helper at `0xE2610` takes RCX, EDX, R8D, R9D and a fifth
+32-bit mode at entry RSP+0x28. It returns a 32-bit value in EAX. The 6-byte
+Indirect patch displaces the first three pushes. The remaining PUSH, LEA RBP
+and SUB RSP are in the verified continuation window. Revalidate the whole
+23-byte prefix and the emitted trampoline. Respect the original's query
+effects, including the write through RCX seen at 0xE2660.
+
+The active bridge packs the original return address into the unused high halves
+of the two 32-bit arguments in RDX and R8. Both paths tail-jump with the entry
+stack intact. The active thunk unpacks the address before dispatch and preserves
+the low halves as signed arguments. The mode stays in the caller's stack. Keep
+follow-jump and follow-call disabled. The Windows synthetic fixture verifies
+the signed mode, EAX result and exact observed caller address through the
+actual RedBird prepared entry.
+
+The audited input dispatcher at `0x8C5F0` uses the returned value as a boolean
+at offsets `0x8D632`, `0x8D71D`, `0x8DA4D`, `0x8E460`, `0x8E549`,
+`0x8E872`, `0x8E8EF` and `0x8F1C4`. These are return addresses. The broker
+rechecks the corresponding short CALL and result-consumer window on attributed
+queries. Audit the use at each site again after an update. The call at `0x196523` stores AX as
+a path-component ID. GateRouting can replace the call leading to `0x8F1C4`.
+Its opt-in effective-result adapter forwards the provenance for that one query
+after validating the live MOV and CMOVNE at `0x8F1CD`. Legacy provider queries
+remain unattributed. The adapter leaves the provider's final cursor decision
+after the effective result.
+
+The opt-in DispatcherCalleeBoolean scope admits one return address, `0x195F4B`.
+Its CALL at `0x195F46` is in the direct cursor move stager `0x195E30`. The
+witness runs from that CALL to the CMOVNE at `0x195F5B`, which sets EDI to 1
+for a nonzero result. EDI selects the order's acknowledgment or refusal
+feedback. The audited invocation context: `0x195E30` has exactly four direct
+callers, the CALLs at `0x8F7BA`, `0x8FD3C`, `0x8FDC6` and `0x8FE54` inside
+`0x8C5F0`. No absolute address, RIP-relative LEA or RVA table outside its
+.pdata entry refers to it. After an update, repeat all three checks for each
+admitted site, including the caller search, before rebinding the table.
+
+The warmed .NET Framework 4.8.1 fixture measured median dispatch times of
+3.72 ns for the direct delegate, 6.93 ns through the empty managed dispatcher
+and 37.83 ns with one pass-through transform. Both managed scenarios allocated
+zero bytes per call. These are fixture timings for the compiled dispatcher.
+They exclude live native work, the bridge and caller-byte reads.
+
+## Additional ground portal connections
+
+The optional ground graph shares the `0xE2610` broker and owns the separate
+native ground precheck through `GroundPortalNative`. Both entries bind the
+reference hash above. Unsupported images and unknown layout leave the ground
+graph inactive. There is no signature fallback for the path manager and its
+scratch offsets.
+
+The Win64 `0xE2F60` arguments are the manager in RCX, player in EDX, source
+PCL in R8D and target PCL in R9D. Its EAX result is the next PCL, zero on
+failure. The `Indirect` patch displaces 12 bytes
+`40 55 57 41 57 48 81 EC 80 09 00 00` and resumes at `0xE2F6C`, with the
+security-cookie load and XOR verified by the next ten bytes
+`48 8B 05 35 54 25 00 48 33 C4`. Its native caller is `0xF4930`, at
+`0xF49C8`, with only the zero/nonzero result consumed there. `0xE2F94`
+increments manager `+0xC8` only for unequal components. The helper does
+not set `0xE2610`'s phase words. The adapter runs the original exactly once
+and only augments a rejected query on the canonical manager. The ordinary
+argument-preserving `NativeDemandBridge` jumps directly to the trampoline
+while dormant. The Windows fixture verifies both bridge paths with the actual
+RedBird backend, original prefix and Win64 arguments.
+
+For `0xE2610`, confirm the manager at RVA `0x60AD660`. First-phase success
+sets its phase word `+0xC0` to zero and leaves `+0x98` unchanged. The later
+phase writes `+0xC0` at `0xE297E/0xE2996`, and the fallback state at global
+`0x60AD6F8` (manager `+0x98`) at `0xE298A/0xE29A5/0xE2C29`. Normal
+query accounting remains in the original at `0xE2660` (manager `+0xC4`).
+Modes 0 and 1 can be augmented with a pure ground path only when the original
+rejects and existing transforms leave that result unmodified. At an accepted
+ground augmentation, the broker sets `+0xC0=0` and restores the incoming
+`+0x98` before final observers. `0xDF720` then returns the existing ordinary
+continuation sentinel 200, with no synthetic portal ID or waypoint. Revalidate
+`0xDF720`, its callers `0x11B520`, `0x18E1E0`, `0x196280`, and the
+`0xF4630` early return for phase zero. Mode 2 and mixed ladder routes retain
+the native continuation protocol.
+
+First valid nonempty publication acquires the native owners under the live
+engine monitor. The preflight checks both entry windows. Any published bridge
+stays rooted even if acquiring the other entry fails. The paired ground
+demand stays off in that case. RedBird suspends other threads outside the
+startup patch window. Reuse an installed `0xE2610` owner, preserving its
+independent broker demand. The separate `0xE2F60` owner turns off native-to-
+managed dispatch when the last graph is withdrawn. On a new hash, re-audit
+the complete bodies, native caller uses, entry and continuation spans, the
+manager pointer and scratch write sites, and the engine-monitor contract
+before allowing publication.
+
+
+## Optional dry ground-and-ladder routes
+
+The mixed route stage uses the same canonical hash and `0xE2610` broker.
+A provider must explicitly authorize ladders when publishing the ground graph.
+Only an original zero in mode 1, with no legacy replacement or ordinary
+ground answer, can arm this stage. No game state is changed simply by asking
+the read-only mixed reachability API.
+
+The demand byte has three states. Zero tail-jumps to the original. State 1
+retains the ordinary return-address attribution. State 2 additionally packs
+the actual actor into the high half of R9, leaving the target PCL in R9D and
+the fifth argument in its original stack slot. The actor is ESI for the
+single-unit request and R15D for the group and cursor-probe requests. The
+managed callback accepts only these paired CALL windows, including their
+result uses:
+
+| Actor context | E2610 call / return | DF720 call / return |
+| --- | --- | --- |
+| Single unit | 196523 / 196528 | 196548 / 19654D |
+| Group representative | 11B755 / 11B75A | 11B7C7 / 11B7CC |
+| Dry probe | 18E3B9 / 18E3BE | 18E3D6 / 18E3DB |
+
+The completed-moat probe pair `18E366 / 18E36B` and `18E383 / 18E388`
+is excluded. The single-unit and group pairs share a wet-source branch.
+For those calls, match the actor's actual dry start PCL and reject the
+completed-moat flag (`0x40000000`, packed tile properties RVA `0x48F71B0`).
+Single-unit movement may start at Next2, while a probe and group use Current.
+For the group, the native access player comes from the tribe, and the
+representative is used for ladder class and approach.
+
+The `0xDF720` Indirect detour displaces `40 57 41 54 41 55`. The next
+six bytes cover the continuation push and stack allocation through `0xDF72C` (`41 56 48 83 EC 58`, six bytes). Its Win64 arguments
+are RCX manager, EDX actor, R8D source, R9D next PCL. The optional active
+bridge preserves them and attributes the return address without changing
+the native frame. No pending selection means original exactly once.
+Selected mixed continuation uses a single-use native marker bound to the
+paired return, manager, mission and component generation, actor and global
+identity, and source/next PCL. Revalidate the actual active and enabled
+ladder, owner access, unit class, serial, installed subject identity, slot
+capacity, directional endpoints and live endpoint PCL before publishing.
+Never use a synthetic portal ID.
+
+A mixed acceptance sets manager `+0xC0=1` and fallback `+0x98=1`. Its
+selected continuation writes approach coordinates to manager `+0x18/+0x1C`
+and a ushort direction (0 at A, 1 at B) at native unit slot `+0x8F4`,
+public GameUnit offset `+0x298`. The positive result is the actual slot.
+`0x196280` stores the next PCL at raw unit `+0x900` and the selected slot
+at `+0x8EC`. `0xF4630` registers capacity and serial for movement.
+`0x1988F0` and `0x19AB10` consume them and replan to the actual original
+destination after climbing. No occupancy is reserved from a probe, which
+reports the selected real slot through the caller-thread capture and the
+existing saved scratch frame. Outer cursor and command admission can use
+the read-only mixed query before running the native proof.
+
+On a new hash, re-audit the complete call windows and actor registers,
+the native mode and start rules, no incoming control flow in the displaced
+spans, the path and unit layouts, `0x181E00` and the actual ladder lifecycle
+before enabling this optional stage.
+
+## Tile refresh observation
+
+`TileRefreshNative` binds the reference image
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The Win64 entry at `0xD90D0` takes a native context pointer in RCX,
+tile Y in EDX and the tile ID in R8D. The original is a void call. An Indirect
+patch displaces the two five-byte stack saves at entry. The trampoline resumes
+at `0xD90DA`, where `mov [rsp+18h],rsi; push rdi` remain intact.
+Revalidate the calling convention, all 16 prefix bytes and the displaced and
+continuation ranges on update. Keep follow-jump and follow-call disabled.
+
+The initial observer starts disabled. Before enabling the prepared patch, the
+broker validates the byte window, foreign ownership, exact trampoline and
+intermediary, then roots the native original. It keeps a failed publication
+rooted on the zero-demand path. A Windows fixture runs the production hook
+against a synthetic entry with the real stack-save prefix and all three argument
+registers. It covers both native demand paths without calling the game.
+
 ## Shared quarry placement and path-component refresh
 
 Reference native SHA-256
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 Initial quarry placement calls `0xBD7A0` from `0x76780` with an expanding perimeter
-and a 2Ã—2 pile. `0xBD7A0` calls `0xC0270` for candidate offsets and `0x77E60`
+and a 2Ãƒâ€”2 pile. `0xBD7A0` calls `0xC0270` for candidate offsets and `0x77E60`
 for validation, then checks the candidate's path component against that of the main
 quarry. The relocation query calls `0xC0270` with its separately indexed perimeter.
 Preserve and restore manager offsets `+0x31B7D0/+0x31B7D4` and placement scratch around
@@ -2186,7 +2898,7 @@ the 1-based actor lookup, and snapshot consistency under the engine monitor.
 ## Human construction transaction adapters (2026-11-15)
 
 Reference native SHA256: FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
-Permanent SafeIlHooks wrap final SE DetourHandle Original delegates after all Pre modifications. Exactly one getter is required per managed method, including the MirrorTool closure. Existing native SE hooks are untouched. Delegate/signature mismatch disables Human extras.
+Permanent SafeIlHooks wrap final SE DetourHandle Original delegates after all Pre modifications. Managed wrappers require one getter, including the MirrorTool closure. The SE 2.15 decoration projectile wrapper has two getters on the same detour handle, one on the direct path and one inside the pooled event path. Both receivers are wrapped and the outer construction scope covers Pre through Post while preserving the inner argument-return finally. Existing native SE hooks are untouched. Delegate/signature mismatch disables Human extras.
 
 Free decision: RVA0xB9710, (manager, playerId, canonicalCostRow) -> int; pristine16 bytes8B0512C85A0383F806744D833D6EB44B. It reads free woodcutter/granary state and marketplace exceptions; game6 bypasses them. Only validated rows are passed.
 
@@ -2452,3 +3164,467 @@ stub/jump/padding and watch foreign patches; never unpatch after publication.
 Unknown hashes have no fallback because a prologue cannot establish the producer,
 ring and SE-wrapper attribution contracts. Failure disables only silent requests.
 Run the actual native writer/stub execution tests and SE nested-wrapper tests.
+
+## Effective world-mutation moat work
+
+Owner: `WorldMutations.WorldMutationRuntime`; consumer contract:
+[effective world mutations](docs/WORLD_MUTATIONS.md). Native reference SHA-256:
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+
+| Helper | RVA | Body length | SHA-256 | Entry / displacement |
+| --- | --- | --- | --- | --- |
+| Dig moat task | 0x639C0 | 323 | `7E25A104B7BCB3C8CE462AB396F637F052F548C8B03900C67E80DE974702445C` | `48 89 5C 24 18 56` / 6 |
+| Fill moat task | 0x69470 | 237 | `F9E2EAEB9B1F1C53D33D402BF419D4459699BB2A3B3EB572F24A7404F1342AE5` | `48 89 6C 24 10 48 89 74 24 18` / 10 |
+
+Both use Win64 integer ABI `(tileManager pointer, signed int taskSlot)` and return
+0/1 through EAX. The managed bridge returns the integral result unchanged. Full
+function/caller re-audit is required on native updates: prove exact task arguments,
+return width, every entry instruction, absence of interior branches into displaced
+bytes, helper side effects and surrounding actor-frame writes. Current-unit globals
+must not be treated as a universal actor identity (fill also has a Chore caller).
+
+The Indirect-only backend disables jump/call following, bounds scans to the audited
+function length and verifies the six/ten-byte live patch/trampoline. Each displaced
+span is registered Exclusive as `WorldMutation.MoatDig` / `WorldMutation.MoatFill`.
+Revalidate before publication and on mission/editor start; foreign modification
+fails the source closed without reverting published hooks. The first continuation
+instruction is outside the claim; an independent adjacent hook remains allowed.
+
+Managed world adapters also require rechecking each actual SE delegate signature,
+root Original getter, mirror-generated Original getter and whole outer exception
+regions. Construction/terminal removal must continue through the existing cost
+owner's final original; do not add competing native entries. AIV keeps the existing
+51790 owner and must enclose the whole original including cleanup and tail call.
+Run `WorldMutationTests`, `WorldMutationWrapperTests`, `WorldMutationNativeTests`
+and affected existing construction/AIV/native-site tests. A normal return or batch
+end never proves semantic mutation success or universal permission to write state.
+## AI castle plan variants
+
+Owner: `Buildings.Variants.BuildingVariantPlanTranslation`; consumer contract:
+[building variants](docs/BUILDING_VARIANTS.md#ai-castle-plans). Same reference hash. It installs no
+native hook and writes no code. It reads the imported plan pointers through the Extender's
+`GameAIVManagerAPI` (8 banks, one per AI player, of 1000 pointers; native table `0x8C4640`) and, only
+between the lifecycle's `BeforeNativeStart` and `AfterNativeStart`, exchanges mapper values in that
+data. On a native or Extender update, re-audit:
+
+- The plan decoder `0x55320` (bank, layout): signed 16-bit values: pause delay, pause count, the
+  pauses, step count, then per step the mapper, or its negative followed by a cell count, and the cells.
+  It writes each step's one-based position into the step grid.
+- The plan loader `0x53D00` (layout slot, player) runs inside the native start, decodes bank
+  `owner - 1` and the village's selected layout, and uses the step grid value as the frame index of
+  the build-step record (12 bytes: state, rebuild delay, mapper word, tile count word, tile ID).
+- The build step `0x51790` reads the mapper of that record for cost, size, placement and the
+  "already built" comparison with the live building type, which also drives rebuilding.
+- The Extender's `AivVillageState` fields `OwnerPlayerId`, `SelectedVariantIndex` and
+  `MaximumBuildStep`, and `GetTileVectorFromId`.
+- Which buildings one step creates, for anchors: in `0x51790` the stockpile mapper `0x34` places with
+  rotation `0xF` (fixed offsets of its goods yards), whereas the barracks and guild mappers `0x56`-`0x59`,
+  `0x4F` and `0xB4` pass the village rotation (`+0xC`) and place their extra buildings from the
+  per-rotation tables at `0x2D2E90` and `0x2D2EF0`.
+
+Run `BuildingVariantTests`, then start a skirmish with an AI castle that contains an assigned step.
+
+## Building variant placement orders
+
+Owner: `Buildings.Variants.BuildingVariantChoreQueue` and the placement hook in
+`BuildingVariants.Runtime`; consumer contract:
+[player placement](docs/BUILDING_VARIANTS.md#player-placement). Same reference hash. No native hook;
+the managed hook on `EngineInterface.PlaceMapperItem` only reads native memory. Re-audit:
+
+- `EngineInterface.PlaceMapperItem` takes `EngineInterface.threadLock` around `DLL_MapAction`
+  (`0x85BD0`, which calls `0x8AAF0`), so a click handler and a simulation tick never overlap.
+- The queue function `0x23990` (manager, opcode): it writes, in the entry at manager `+ 0xB0BF8` plus
+  slot times `0x500`, the issuer from manager `+ 0x36FA50` at `+4`, the opcode at `+8`, state 1 at `+9`
+  and the command ID issuer times 100,000,000 plus manager `+ 0xDA0` at `+12`, then increments
+  `+ 0xDA0`. The manager is `0x8574320` (`NativeChoreContext.ManagerRva`).
+- Opcode 28 (build structure) is queued at exactly one site, `0x9215E`, after the native placement
+  checks; a refused placement does not reach it.
+- During the build which an order carries out, `NativeChoreContext.TryCaptureRaw(28)` returns that
+  order's sender and command ID.
+- A slot keeps opcode, sender and command ID while its state at `+9` is 1 to 9 and is reused only after
+  the order has left that state. `BuildingVariantChoreQueue.IsPending` holds a click binding exactly
+  while its slot shows the same opcode 28, a pending state, the same sender and the same command ID;
+  the dispatch by simulation tick has no time or count limit of its own.
+
+Run `BuildingVariantTests`, then place a variant with and without enough goods in a skirmish.
+
+## Terrain cell edits
+
+Owner: `WorldMutations.TerrainCellEditNative` (public `WorldMutations.TerrainCellEditBroker`,
+generator `WorldMutations.TerrainCellEditAssembly`); consumer contract:
+[terrain cell edits](docs/WORLD_MUTATIONS.md#observing-terrain-cell-edits). Same reference hash, no
+pattern fallback. Site group `World.TerrainCellEdit`: Exclusive `0x7082E`/17 and `0x7AFF0`/18;
+Observe `0x7083F`/8 and `0x7B002`/5 (continuations). Installed on the first registration inside
+`NativeInlinePatchWindow`, never unpatched.
+
+- Paint, tile-type brush `0x6FE90`: span `41 81 26 3E FF C5 1F 41 83 FF 02 74 04 41 83 26 F7`
+  (`and dword ptr [r14],1FC5FF3Eh`, `cmp r15d,2`, `je 0x7083F`, `and dword ptr [r14],-9`). The span's
+  only branch targets the span end; the stub redirects it to its after-observed-write phase. EBX and EBP hold the
+  tile ID (`mov ebp,[rsp+0A0h]`, `movsxd rbx,ebp` at `0x700FE`), R12D holds Y. Continuation `0x7083F`
+  `44 88 BC 3B 00 25 9D 00` (terrain byte store).
+- Clear, clear brush `0x7AE50`: span `48 8D 0D 69 26 03 06 44 8B C5 C6 84 3D E0 AF E1 00 00`
+  (`lea rcx,[rip+6032669h]`, `mov r8d,ebp`, clear-byte store). EBP holds the tile ID, EDX holds Y
+  (`mov edx,[rsp+90h]` at `0x7AFE9`). Continuation `0x7B002` `E8 C9 E0 05 00` (tile-refresh call); the
+  stub preserves its RCX, EDX and R8D arguments.
+- No direct branch in either function targets the interior of a span. The RedBird probe must displace
+  exactly 17 and 18 bytes.
+- Each phase tests a private demand DWORD, then saves RFLAGS, volatile GPRs and XMM0-5, aligns the stack
+  with shadow space and calls `(kind, phase, tileId, y)`. Without demand it executes only the push and pop
+  frame around the test, so the displaced instructions see the original registers and flags.
+
+On a native update, re-audit both spans, the tile and Y registers, the absence of interior branch
+targets, and the continuations. Run `TerrainCellEditBrokerTests`.
+
+## Final native unit-move observations
+
+Owner: `Units.AiMilitary.Orders.AiMilitaryOrderBroker`, shared publicly through
+[UnitMoveEvents](docs/UNIT_MOVES.md). Native reference SHA-256 remains
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Native 0x196280 remains SE-owned: never add a competing entry detour. The audited
+native outcome is 0/1; preserve the SE Int64 delegate return unchanged.
+
+Validate the actual `BulkUnitDetours.c_game_unit_issueorder_movehere_delegate` and
+static `_hook_impl`: `(NativePointer<GameUnitManager>, Int32, Int32, Int32, Int32)`
+returning Int64, with one original delegate Invoke/getter. Validate the existing
+owner transformation and outer scope including all RET/branch/EH paths before
+publication. Legacy Post currently reconstructs its event arguments from the
+initial wrapper unit/XY and may replace the result: neither is authoritative.
+Capture effective arguments/native result at the existing Original call instead.
+
+For formation terminal checks, `Verify-Interop.ps1` also verifies the installed
+SDK's `GameUnit.r_TargetTilePositionX2` and `r_TargetTilePositionY2` as `UInt16`
+at typed offsets `0xE8` and `0xEA`. These fields hold the requested destination
+after tile validation, even if route creation fails. The target fields at
+`0xC4` and `0xC6` hold the current route leg.
+
+Keep the independent UnitMove owner publication and public lifecycle readiness
+separate from optional AI feature readiness. Preserve AI Before/After receipts,
+world/identity guards and group-dispatch behavior. Outer frame identity must bind
+before Pre and remain through Post/finally, so unrelated nested commands do not
+inherit the guarded caller or get redirected/vetoed by it. A failed later SafeIlHook
+rebuild must disable public guarded admission without unpatching published hooks.
+Check SE native-handle Success, NativeDetour.IsInstalled and exact module+0x196280
+TargetAddress before publication and guarded admission: its ContinueOnError setup
+does not make the managed wrapper proof sufficient by itself.
+RedBird's sealed NativeDetour<T> generates readonly byte[] `_patchBytes` before
+installation and pads it to DisplacedByteCount. Validate that field/type/readonly
+contract once (5..64 bytes), clone its expected bytes, compare the live entry and
+nonzero PointerSlot to HookEntryPointAddress, and latch+Error on loss. No live-byte
+snapshot may approve itself. Recheck the private backend contract on SDK updates;
+unknown shapes fail closed. Never remove or restore a published SE patch.
+Re-run real-wrapper `UnitMoveEventsTests`, `AiMilitaryBrokerTests` and the unchanged
+`AiRecruitOrders.Tests` native-result/admission contracts; verify dormant allocation
+cost separately from the extender's own event-argument allocations.
+
+## Notification presentation identity
+
+Reference native SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+This service is hash-bound. Its observers are read-only and call the
+original game functions once. The original queue owns every entry and
+continues normal promotion, media control and completion.
+
+| RVA | Indirect span and continuation | ABI and observed transition |
+|---|---|---|
+| `0xFEE50` | 6 bytes (5 + 1), then `0xFEE56` | Win64 void (manager, video path, audio path). Selectors are at manager +4 and +8. Queue promotion passes the exact slot-zero video/audio addresses. |
+| `0x102C30` | 6 bytes (2 + 4), then `0x102C36` | Win64 void (manager). A reset can call the finalizer and temporarily promote a pending entry before clearing the remaining count. |
+| `0x24220` | 10 bytes (5 + 5), then `0x2422A` | Win64 void (state pointer). Multiplayer PreInit clears the notification count directly. |
+| `0x87D10` | 6 bytes (5 + 1), then `0x87D16` | Win64 void (). World initialization clears the notification count before the nested queue reset. |
+| `0x104240` | 7 bytes (4 + 3), then `0x104247` | Win64 void (int action). Only action 2 clears the notification count. |
+
+All these spans start at function entries. The existing Extender detour at
+`0x103290` and its interior speech path relocation at `0xFEF21` are outside the
+owned spans. Validate Indirect patch form, displaced lengths and trampoline
+continuations with the installed backend. At publication compare with the
+unmodified module snapshot, and verify the published patches at mission start.
+
+The shared `NativeIndirectEntry` verifier deterministically re-encodes the
+complete audited displaced instructions and continuation jump with the installed
+Iced `BlockEncoder`, matching RedBird's `TrampolineBuilder`; it compares the full
+live encoded size and bytes. At `0x102C30`, `40 53 48 83 EC 20` occupies six
+original bytes but re-encodes to five payload bytes (`53 48 83 EC 20`), followed
+by a jump to the unchanged original continuation `0x102C36`. Do not infer the
+relocated jump offset from the original displacement length. Original-span,
+owner, Indirect slot, published entry/padding and unchanged continuation guards
+remain mandatory. Tests use the installed backend for all five prologues and
+reject mutated payload, resume, size, original bytes, slot and padding. This is
+an internal false-rejection correction without a public signature change.
+Encoding occurs at publication/integrity boundaries, not in ordinary per-unit
+or production-tick callbacks; explicit integrity queries still perform a fresh
+live verification.
+
+
+The global notification manager is at `0x1B62EE0`. The busy flag is +0, the
+accepted pending count is +0x94C (capacity ten), and queued selectors/indices
+are contiguous dwords at +0xDC/+0x104. Slot-zero video/audio paths start at
++0x154/+0x53C. Their pointer equality proves promotion in the audited call
+protocol. Managed enqueue capture reserves the count's old slot only after
+the original increments the count, and treats a full queue as rejection.
+Vanilla's other enqueue (`0x1031B0`) writes a zero speaker and a non-Lord
+selector. Positive non-skirmish headers with speaker zero are generic.
+A reset, an uncoordinated producer or a failed observation retires the
+managed generation so a reused slot cannot inherit an older subtitle.
+
+The render manager is at `0xA98820`, with destination at +0 and the 42-byte
+record cursor at +8. `0x1A45D0` sets the live buffer. `0x1A3EE0` copies staged
+records at +0x10C9E8C into its prefix without reordering. `0x19CE70` restores
+that staging destination and resets the cursor. The guarded managed edit
+brackets exactly the native call inside EngineInterface.run. It seals the
+rendered batch before any readback or work-pump callback can stage the next
+batch. At the existing publication boundary, the exact MemBuffer's
+PlayState, word-array reference, count and record indices identify each
+presentation. Audio and video ownership require the last applicable dispatch
+because PlayState carries one path for each media kind. Only a verified batch
+with observed media searches from its end to the relevant media record.
+
+Update checks include a fresh full writer audit for the queue count, caller
+and instruction contracts for the observer spans, version-independent
+validation of the loaded Extender and managed run methods, and a deliberate
+staging/live/staging split with repeated selectors. Verify identical
+selectors through tutorial reset, full queue rejection, native presentation
+without a custom subtitle, and original pass-through when a hook is invalid.
+
+## Additional AI raid classification
+
+The raid feature is tied to CrusaderDE.dll SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The first three spans publish together. The final two publish independently when the
+first troop variant requests lord-file recruitment. A startup demand word gates the
+variant table and attribution within the shared recruitment stub. An unsupported image
+or foreign patch leaves the affected group unavailable. Both groups use the audited layout.
+
+| Span (half open) | Native contract |
+| --- | --- |
+| `[0x2B813, 0x2B821)` | Instruction lengths 3/6/5. After the type scan, EAX=28 is the miss; R9D is the current type and R10 points to the pending signed word. For a registered tunneler use EBX=184 and resume at 0x2B821. The stock last class uses EBX=185. An unresolved miss resumes at 0x2B8C0. |
+| `[0x199D2A, 0x199D3D)` | Instruction lengths 5/7/7 after the structural-exit predicate. RBX is the native unit row. Skip the two 0x6E setup writes only for a registered raid tunneler whose nonzero group identity matches its owner’s slot 184 and the live group record. Resume at the original epilogue. |
+| `[0x40BF3, 0x40C02)` | Instruction lengths 2/6/3/2/2 in the AI recruitment pass 0x40740. EAX is the recruitment building of the type in EDI (0 = none), RSI the player's byte offset; every type branch enters at 0x40BF3 and no branch targets the interior. The stub relocates both branches: found continues with the `edi == 0x1E` test (0x40C4B or 0x40C02); missing ends the pass at 0x40D69 except for a registered tunneler while the pass selector at player +0x379DEC8 is 1 (raid) and R12D is zero (ordinary raid-list selection, no supplemental moat worker), which continues at the next-entry step 0x40CE4. That step reloads RDX and clears EBX. A Fixes jump may begin at the validated 0x40C02 continuation and remains on the original hiring path. Troop variants: with EAX 0 the stub looks up the player's (R14D) row of the variant table by source: R12D set = moat work (slot 16, moat_digger_type read at 0x40A61); pass 0/1 = defence/raid cursor PB+0x3100/0x3104 minus 1; pass 2 = siege subrole saved at [rsp+0x30] by 0x40B3A (0xB..0x13 single fields from slot 17, 0x14 the wall list with cursor PB+0x3108 minus 1 from slot 26, as 0x2D120 reads them). On the found path it records { kind 1, EDI, R12D, [rsp+0x30] } per player for the recruit hook. |
+| `[0x402E5, 0x4030B)` | Bodyguard recruitment 0x40230: the type's building read (lengths 3/2/8/2/3/2/8/2/8; all branches internal, 0x402E3 joins at the end). EBX type (bodyguard_type, lord +0x15C via [rdi-0x488]), R9 the player's byte offset, R13 = image + 0x366C210, EBP the player. The stub repeats the read; with EAX 0 it admits slot 50 of the variant table when its carrier equals EBX, and records { kind 2, EBX } when EAX ends nonzero. Continuation 0x4030B (`test eax,eax; je 0x4040B`); a Fixes hook starts at 0x40313. |
+| `[0x404F4, 0x4051A)` | Economy protection recruitment 0x40430 (economy_protection_type, lord +0x154 via [rdi-0x490]): identical bytes and registers; slot 51, kind 3. Continuation 0x4051A (`test eax,eax; je 0x405FB`); a Fixes hook starts at 0x40522. |
+
+For the variant spans also recheck the siege subrole table 0x2CEDA0, the field reads of
+0x2D120 and the wall cursor, the role writes of 0x294B0, 0x29360 (5), 0x403D8 (7) and
+0x405C8 (6), and the bodyguard/economy protection callers 0x2AEB2/0x2AEBC.
+Recheck the typed recruitment caller (0x292F0), both classifier operands, table
+length, slot ID/global ranges and stride, group allocator and membership path.
+Confirm the normal command-9 type dispatch and building damage (0x11E960,
+0x12E400), the structural exit reached from 0x196280 and the separate siege
+tunnel path (0x2B340). Decode the two full functions to exclude inbound branches
+inside our displaced spans. Run the native AI military fixture, including the full
+resolver with its controlled allocation boundary, before any gameplay acceptance.
+
+## Shared unit relocation (0.79.0)
+
+The hash-bound native helper is19BA40, full281bytes through19BB59. One APIShared inline hook displaces the exact16-byte/six-instruction prologue and resumes at19BA50. Native source classification additionally validates the five-byte CALL at18300F and its target19BA40, identifying the original return183014 before any callback wrapper. Entry,265-byte continuation, generated stub, mapping and caller anchor are rechecked independently of diagnostic deduplication; loss permanently disables explicit requests. No executable code is restored. The native-site group claims the entry and observes continuation/caller.
+
+The callback bridge preserves incoming flags, volatile GP registers and full XMM0–5. At entry Win64's fifth ushort height argument is RSP+40; after eight pushes and0xA8 scratch space the bridge reads it at+272, and original return at+232. Callback shadow/stack arguments and six XMM spills do not overlap. Pass-through restores the complete incoming state before six displaced instructions and the backend's single continuation; veto restores it and returns without Original. Audit stack alignment, register liveness and actual installed-backend generation again on backend changes.
+
+Unit manager67E8400,10000 slots/IDs1..9999, stride490 and GameUnit bias65C remain hash-bound. Typed identity/life/controller/Current/Next/fineXY/height/substep offsets are checked. Occupancy heads4C559B0 contain signed16 IDs; native unit8FA is next. Actor Current packed/XY must agree; source/destination lists are jointly bounded/disjoint and actor membership is exact.19BA40 clears740 before186AD0 unlink, so the actor must occur in its Current list; neighbors' mid-step caches are not a universal membership predicate. Reject mounting9B0, portal8EC, transport8F6, hidden708 and unclassified DWORD auxiliary6B8. Destination height comes from4DDD350. Recheck all producers/consumers and occupancy186AD0/186AF0/180230/1802A0 before accepting a layout update. Native187110 is a different prepared-next/two-argument helper and is not this API's target. The helper does not normalize AI/job or resume orders.
+
+Cold installation occurs only by explicit consumer startup acquisition before native mission initialization; metadata binding alone installs no hook. Unknown existing owners are refused, including older private consumers that have not migrated. The service's generic policy contract contains no Lord or rescue rule. Existing public APIs are unchanged; the new entry points/types are additive.
+
+## Melee building attack point observation
+
+`MeleeAttackPointEvents` owns the inline span `[0x11FFA7, 0x11FFB8)` on the
+reference DLL. The effective target-order wrapper in Script Extender supplies
+the actual order arguments and return value. It already has one APIShared
+owner in the AI military order broker. A native order that bypasses the wrapped
+original has no confirmed observation frame.
+
+The inline stub calls the live filter at `0x123090` once, preserves Win64
+volatile registers and reruns the displaced first-building-field comparison
+against `0x60C89A8`. The failed branch continues at `0x121B20`. The fallthrough
+is `0x11FFB8`. EDI and R14D carry one-based group and building IDs. The
+500-record scratch list uses stride 12 at `0x60AD660 + 0x1B344`. The list
+terminator clears only the approach field. An empty list with a nonzero first
+building field remains unknown because the native comparison did not reject it.
+
+Validate both continuations, exact 17 displaced bytes, incoming edges, live
+ownership and the emitted stub. Validate the real installed RedBird backend
+before publishing; do not probe copied memory in the game. The production
+site remains hash-bound because a code signature cannot establish the
+scratch layout or caller contracts. A changed image or foreign writer leaves
+the observer unavailable and the original path intact. Keep legacy
+BugfixesAndQoL hook ownership during the consumer transition.
+
+The optional Chore metadata uses the shared native reader and the verified
+executed opcode-36 context. It is not an origin tag for the producer. Re-audit
+this dispatch context alongside command 9 before using it after a DLL change.
+
+## AI building access exemptions
+
+Canonical SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+APIShared owns both hook spans under `Buildings.AiBuildingAccessExemptions`.
+
+| Site | Original bytes | Behavior and continuation |
+|---|---|---|
+| `0xC3BF0` | `4883EC384963C04C8D1502C4F3FF` | Native signed structure type in R8D. For a registered type return EAX=1 before the original prologue. Otherwise replay the stack adjustment, sign extension and image-base load, then resume at `0xC3BFE`. |
+| `0xC8FB6` | `480FBF430241833C84000F857E000000` | RBX already points to the owner-matched record's alive word. The type is at +2 and the group DWORD is at +0x1D8. For a registered ungrouped record continue at the next-record branch `0xC9044`. Otherwise replay the table test and continue at `0xC8FC6` or `0xC9044` as selected by Vanilla. |
+
+`0xC3BF0` has five AI construction callers, including the AIV executor
+`0x51790`. Both normal construction and the free completed-castle pass
+`0x55F50` reach that executor. The sweep `0xC8F50` is called by the AI
+scheduler at `0x57330`. A failing accessibility result can mark linked group
+records, so the new exemption covers audited standalone types. The Vanilla
+type-exemption table at `0x2E4FE0` also feeds general entrance consumers and is
+read-only for this service. The existing narrower BugfixesAndQoL hook at
+`0xC8FD7` owns the later sweep result decision.
+
+Recheck the enumerated native type catalog against the installed Extender.
+Audit complete caller sets and group writers, compare both spans and their
+continuations with the canonical executable and live image, and replay both
+accepted and original native branches against the real RedBird backend.
+Publish the pair transactionally. A changed image or a conflicting patch leaves
+the feature unavailable. There is no pattern fallback because the type catalog,
+group layout and caller scope are all hash-bound.
+
+## Native region-search FIFO capacity repair
+
+Owner `RegionSearchCapacityNative`, installed at LibraryLoaded before simulation.
+Reference image SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Main admission boundary `E2741`, ground admission boundary `E3066`, 14 complete
+bytes each, checked against the load image and by NativeHookPublication live.
+Return through the original restore/cookie paths `E2B74` and `E3276`.
+The frame definitions and exits require the reference hash. No pattern fallback
+is justified for these internal stack contracts.
+
+The main entry has R12=manager, R8D=source, R13D=destination and EBX=admitted
+count. Admitted IDs/visited pairs start at RBP+230. Ground has R15=manager,
+R8D=source, EDI=destination, EBX=count and pairs at original RSP+320.
+The main prologue saved all nonvolatile registers used by the repair.
+Ground R13/R14 are retained explicitly and restored before its original exit.
+
+Native admission and capturer filters run before both sites. Counts <=50
+(main) and <=100 (ground) replay the displaced instructions unchanged. These
+limits bound their native 200-int FIFO by four/two writes per admitted record.
+Larger searches use a per-call 400-int stack FIFO. Every phase visits each
+admitted record once and appends at most two values. Main phase two resets
+the FIFO and visited flags. Original order, duplicates, ladder precedence,
+counter increments, +C0 search state and canonical +98 fallback writes remain.
+There are no calls, heap allocations, shared scratch or new locks in the stub.
+Queries retain their existing synchronization and live table reads.
+
+The installed backend test executes copies of both complete native functions
+with production stubs. It checks ordinary native results against an independent
+FIFO model, then tests all supported slot counts through 199, including
+duplicate endpoints and both result-state fields. The copied security-check
+callee is a test stub. Runtime never executes copied functions.
+
+As of 0.88.4 the central local startup preference can skip this installer's entire
+publication before either native site is claimed. Its immutable decision is taken
+in Awake; later UI edits only save the next startup value. This does not change
+the emitter, native boundaries or existing backend regression.
+
+### Multiplayer repair decision
+
+The regular build enables the decision for admitted automatic records.
+Recheck both the [request conditions](src/Multiplayer/MultiplayerResyncDataRuntime.Checkpoints.cs)
+and [repair boundaries](#multiplayer-resync-data) when updating the native image.
+
+For FBCB9319, the host comparator at 0x27C50 exits at 0x27D54 after exhausting
+rows. Its natural mismatch jumps directly to 0x27D5F. The five-byte branch must
+preserve that second entry, RBX (manager), zero EDI and the original Win64
+shadow space. Replay the RBX restore before 0x27D59 on rejection. Validate
+one-based checksum/tick rows, zero-based removal exclusions, pending latch,
+host ownership and the allocator before entering the original request tail.
+Re-audit the following 200-tick report and executed 54/55/67 on updates.
+On a new game build repeat two-peer tests of empty sector flags, natural
+priority and convergence with UiAcceptance MP-mod-drift and MP-mixed-repair.
+Also exercise roster mismatches and the full-queue refusal. The fixtures
+use altered expected masks and a simulated occupied-slot reader to avoid
+changing live membership or overwriting game commands. See [trigger](src/Multiplayer/MultiplayerResyncTrigger.cs).
+
+## Shared ladder, gate and rally placement entries
+
+`NativeLadderLifecycle`, `NativeGateTopology` and `RallyPointPlacement` use the
+audited `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` image.
+Verify live patch spans, continuation instructions and call sites before
+admitting another image. Publication occurs only during native startup.
+
+- `0x1950B0` stock ladder placement receives the unit ID. `0x19AB10` stock climb
+  update receives the manager and unit ID. Check the entry ABI, connection
+  geometry at `0xD7D50`, direction table at `0x2D2E50` and the installed portal
+  record and live actor identity checks in `LadderGeometry`.
+- `0xC4BF0` applies temporary restore (0), close (1) or open (2) to gate
+  directions. `0xF4540` refreshes portal regions. Audit both callers and confirm
+  how temporary directions and portal fields are restored.
+- Rally placement uses the preview span at `0x912AF` and acceptance branches
+  at `0x912E2`, `0x913D1`, `0x926FC`, `0x927EF`, `0x928E2` and `0x929D5`.
+  Audit all six branches to `0x91FEB` and the preview result selection. The
+  stub group bypasses the reachability failure and replays the remaining
+  instructions. Check with active and inactive requests and verify the other
+  placement restrictions and recruit movement.
+
+The detailed gameplay checks are in Pathfinding's `UpdateToNewDLL.md` in the
+modpack workspace.
+
+## Registered ration foods
+
+Reference native SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`FoodRationsNativeDefinition` owns the site group `Economy.FoodRations`. Unknown hashes and
+changed spans fail closed: no span is written and registrations are refused.
+
+The scheduled step `0xCDE60` handles food in this order: `0xCC7D0` clears each player's
+stocks `+0x208C..+0x209C`; `0xCE1AD` (`LEA RCX,[0x64CCBB0]; CALL 0xC60F0`, followed by
+`LEA RCX,[0x405EDB0]; CALL 0x7D280`) sums the Granaries into them; `0xCEBF0` calls `0xCB9D0` (food types in store, `+0x20A0`),
+accumulates demand in `+0x20B4` and runs the eat block `0xCEE38..0xCEECC` once per
+15000 accumulated units; `0xCDB20` ends with `0xCB9D0` again.
+
+| Span | Mode | SHA-256 of the original bytes |
+|---|---|---|
+| `0xCE1AD`/19 | Exclusive | `DD7061F1756000F7307E8CB32B7C88C8EEE34AF0F4BE830BD0681AB9EBF71842` |
+| `0xCE1C0`/5 | Observe | `EF721C2D3E27C0FEE08EFA8378B1E02BEDEB0F05A4681030A6FC8DB027B59DB8` |
+| `0xCB9D0`/763 | Exclusive | `80E3E0D60A33024785C58422D65A0E3802CDD4D3A6F4FBAFA1FDCD1AFD80A96F` |
+| `0xCEE38`/148 | Exclusive | `B132D92ABC37985B656AF2DF2A6A19236612E187DCE287A9E815AE3C79FF8FF4` |
+| `0xCEE32`/6 | Observe | `41EE10E94E5F1EE7BD865797F66A18BF3CB10252470F78DC8FEF2B87CBA48273` |
+| `0xCEECC`/22 | Observe | `E10B8B594CD021922EAE6EBFB904E52E131420AA14BD66F7641A490EFF9CC246` |
+| `0xC60F0`, `0xB7D80` | CallOnly | called through the live entry |
+
+The three exclusive spans carry inline stubs. The totals hook displaces all 19 bytes and
+its stub returns to `0xCE1C0` with `RCX = 0x405EDB0`. The types hook displaces the first
+16 bytes of the function (`XOR EDX,EDX; CMP [RCX+0x134490],EDX; JLE; CMP [RCX+0x1345D0],EDX`)
+and the eat hook the first 18 bytes of the block (three 6-byte `MOV`s); their stubs never
+return into the rest of those spans, which is hashed so that a foreign patch there is noticed.
+
+Layout the stubs rely on: game state `0x366C210`; player record
+`G + 0x12EBC0 + player * 0x583C`; active player when `+0x94` and `+0x1D4` are above zero;
+stocks bread, cheese, meat, apples at `+0x208C` (+4 each, allowed foods only), total
+`+0x209C`, types `+0x20A0`, variety `+0x20A8`, rotation cursor `+0x20AC`, accumulator
+`+0x20B4`. Inside `0xCEBF0` at `0xCEE38`:
+`RBX = record + 0x1D4`, `EDI = player`, `RSP` 16-aligned, fifth argument slot `[RSP+0x20]`,
+free registers RAX, RCX, RDX and R8-R11. At `0xCE1AD` inside `0xCDE60` the stack is
+16-aligned with free shadow space (the original code calls there). The native removal is `0xB7D80(manager, player, 10 + cursor, 1, 0)`. `0xCED1F`
+multiplies the total by at most 15000 in 32 bits, hence the cap of 100000 on a total
+raised by registered foods.
+
+The eat stub keeps the native cursor `+0x20AC` in its original range 0-3 (it writes 3 while
+the last unit came from a registered food) and keeps the registered position in its own
+data block, so the native field stays valid for the original code. The service's state is
+applied at the raw native restore boundary (`NativeWorldRestoreEvents`, the existing
+`0x87D0` owner) before the first fold; it adds no native site for that.
+
+After an update: disassemble the three spans and their two neighbours again, confirm the
+register and frame contract of `0xCEE38` and every reader of `+0x20A0` and `+0x209C`,
+recompute the six hashes, then run `tests/FoodRations.NativeTests` with the new image and
+the gameplay checks in [the guide](docs/FOOD_RATIONS.md#tests). There is no pattern
+fallback.
+
+## Shared minimap presentation
+
+`RadarPresentation` owns the native entry at RVA `0xF5A40` on
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+The 6-byte Indirect detour displaces `48 89 5C 24 10 55`. The unique direct
+caller at `0x86B9B` is observed, with bytes `E8 A0 EE 06 00`. It passes four
+register arguments and seven stack arguments. The return is unused. The image
+pointer is the pinned array for the producing tick. Radar object offsets
+`+0x44` and `+0x70` give the square dimension and tile-lookup pointer.
+Verify both audited spans in the reference image and on the live module.
+Confirm the trampoline and recheck both spans at mission and editor boundaries.
+On an unsupported build the capability is unavailable.
+
+Re-audit the order of native drawing, `MemoryBuffers.returnBuffer` on the worker,
+`GameMap.processTestMap` on Unity, release of the reader slot, and the final
+`GameMap.ApplyRadarMap` upload. The shared path copies a confirmed draw while
+the reader still owns its slot. Samples and bytes are valid for one map epoch
+and only confirmed after an actual upload. Validate zoom, rotation and a
+same-size map replacement, alongside the game-independent cadence and
+generation tests.

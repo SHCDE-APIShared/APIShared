@@ -25,6 +25,12 @@ namespace APIShared.Buildings
 }
 namespace APIShared
 {
+    internal sealed class VariantOrders
+    {
+        internal static int BuildingPlayer;
+        internal static VariantOrders Current(int player) => BuildingPlayer == player ? new VariantOrders() : null;
+        internal bool IsBuilding => true;
+    }
     internal static class APISharedPlugin { internal const string PluginGuid = "APIShared"; }
     internal sealed class NativeCapabilityDiagnostic { internal string Reason => "fake"; }
     internal enum MissionInitializationPhase { BeforeLoad }
@@ -60,6 +66,7 @@ namespace APIShared.Savegames
     }
     internal sealed class VersionedSaveDataRegistration
     {
+        internal bool RequireMatchingMultiplayerSave { get; set; }
         internal readonly Func<VersionedSaveWriter, bool> Capture;
         internal readonly Action<VersionedSaveLoad> Loaded;
         internal bool SimulationRelevant;
@@ -71,5 +78,23 @@ namespace APIShared.Savegames
         internal static readonly List<VersionedSaveDataRegistration> Saves = new List<VersionedSaveDataRegistration>();
         internal static bool TryRegister(VersionedSaveDataRegistration registration, out object result, out string reason)
         { Saves.Add(registration); result = null; reason = ""; return true; }
+    }
+}
+namespace APIShared.Multiplayer
+{
+    internal static class MultiplayerResync
+    {
+        internal static Func<byte[]> Capture;
+        internal static Func<ReadOnlyMemory<byte>, object> Prepare;
+        internal static Action<object> Commit;
+        internal static bool TryRegister<T>(string owner, string id, int schema, int maximumBytes,
+            Func<byte[]> capture, Func<ReadOnlyMemory<byte>, T> prepare, Action<T> commit, out string reason)
+        {
+            Capture = capture;
+            Prepare = bytes => prepare(bytes);
+            Commit = state => commit((T)state);
+            reason = null;
+            return true;
+        }
     }
 }

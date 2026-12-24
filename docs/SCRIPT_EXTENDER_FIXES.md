@@ -12,11 +12,13 @@ contracts follow from it.
 - [Lord media and custom AI slots](#lord-media-and-custom-ai-slots)
 - [Lord script diagnostics](#lord-script-diagnostics)
 - [Lobby mismatch dialog](#lobby-mismatch-dialog)
+- [Nested mod installation warning](#nested-mod-installation-warning)
 - [Lobby start packets](#lobby-start-packets)
 - [Popularity display](#popularity-display)
 - [UU-ImGUI shutdown](#uu-imgui-shutdown)
 - [Interpolation event reuse](#interpolation-event-reuse)
 - [Hunter event unit ids](#hunter-event-unit-ids)
+- [Projectile event IDs](#projectile-event-ids)
 - [Configuration](#configuration)
 - [Testing](#testing)
 
@@ -44,8 +46,10 @@ save) receive `SaveContext.IsSaveFile=true` and `IsMapEditorSave=false`.
 Their `FilePath` is null: the Extender's retained path can still name the source map,
 and the synchronized Chore does not supply a managed output filename. Consumers must
 continue accepting an unavailable path, as specified by the Extender context contract.
-Ordinary export saves, map/editor writes and Trail templates retain their original
-factory context. Multiplayer-save loads use `bMultiplayerSave`; editor loads use
+Ordinary export saves and map/editor writes retain their original factory context
+unless the framework explicitly queries the qualified early producer described
+below. Trail templates retain their original factory transport. Multiplayer-save
+loads use `bMultiplayerSave`; editor loads use
 `LoadingEditorMap`, so their mod-data callbacks also receive the correct classification.
 The correction adds no public API or save format. The corrected flags apply to every
 handler, including third-party save-only records; use the explicit context scope rather
@@ -61,6 +65,35 @@ the selected base, then Trail author rules apply; personal/client values stay cu
 A missing or invalid settings record forces the existing current-host fallback and
 is reported as such, independently of the user's preferred checkbox state. Records
 missing from such saves cannot be recovered.
+
+### Internal early save context
+
+The existing save-context owner can observe the Script Extender's managed normal/editor
+producer before its native Original runs. Its optional binding validates the actual
+UTF16 decoder, flag derivation, context setup, Original forwarding and exception
+boundary together with the archive factory. It copies the already decoded logical
+path only after `SetCurrentFileContext` succeeds. A missing or incompatible producer
+disables this optional scope while the existing save/load and Trail corrections remain.
+
+Only an explicit framework pre-capture query pins a detached value triple. The ensuing
+first archive selection closes the query window before the original `SaveContext`
+constructor, and uses the pinned values for that selection. Unqueried saves, later
+handler-reentrant factory calls, legacy manager/editor side effects, Original arguments,
+results and exceptions retain their existing behavior. This opt-in pinning intentionally
+prevents mutable globals from changing the first queried save's transported context.
+The synchronized-save policy still has priority and can be read late as a constant;
+such a read does not reopen an early capture window.
+
+Normal and Trail scopes share caller-thread producer ordering. A newer valid producer
+supersedes its caller; invalid, awaiting, unidentified or closed top scopes mask outer
+values and optional providers. Return or failure restores only the previous scope.
+If either coupled managed edit later rolls back, this optional Normal scope becomes
+unavailable for the remainder of the process. `SafeIlHook` cannot prove that another
+hook's later code-generation or JIT failure published a usable final body.
+
+This adds no public query, native permission, file-success receipt or save format.
+The production critical writer does not open or enroll a capture through this reader;
+ledger import, retirement and consumer migration remain separate operations.
 
 ## Lord media and custom AI slots
 
@@ -120,13 +153,33 @@ identifies the side missing a mod, and always points to the client's
 `BepInEx\LogOutput.log`. Additional differences are announced in the dialog and
 the complete detected list (names, GUIDs and both version states) is logged once per
 rejected attempt, independently of development diagnostics. Diagnostic comparison
-uses SE's lobby metadata and asset-over-plugin precedence, case-insensitive GUIDs,
-ordinal version matching and client-only exemptions; it never makes the join decision.
-Missing/invalid metadata or capture failures are explicitly reported instead of claiming
-a complete comparison. The original SE reason remains in the log and is shown when
-no complete explanatory comparison is available. The localized title "Different mods"
+uses SE's lobby metadata, field length limits, asset-over-plugin precedence,
+case-insensitive GUIDs, ordinal version matching and client-only exemptions.
+SE owns the join decision. When SE rejects a join based on the aggregate hash,
+the dialog shows the original reason and the log records zero per-mod differences.
+The comparison also reports missing or invalid metadata and capture failures.
+The original SE reason remains in the log and is shown when a complete comparison
+is unavailable. The localized title "Different mods"
 describes mod-list differences without claiming an incompatibility diagnosis. Text uses
 the [APIShared catalogs](THIRD_PARTY_GUIDE.md#apishared-interface-language). Consumer lobby-chat warnings are not affected.
+
+## Nested mod installation warning
+
+BepInEx can load a plugin DLL from a nested directory such as
+`BepInEx/plugins/plugins/ExampleMod`. The Script Extender discovers loose mod
+manifests in the immediate children of `BepInEx/plugins`. A loaded plugin whose
+manifest was not registered can therefore be treated as gameplay-affecting in
+multiplayer even when its manifest declares a client-side mod.
+
+After BepInEx has finished loading plugins, APIShared checks the loaded DLL
+paths for matching nested manifests that the Extender did not register. It
+logs each affected mod and its full directory under `NESTED_MOD_INSTALLATION`.
+The main menu shows one warning per launch, after any open confirmation dialog
+closes. The popup names the first affected folder and directs players to the log
+for additional matches. Close the game, move each affected mod directory directly
+under `BepInEx/plugins`, then restart. Registration of nested mods by the pack's
+own host satisfies this check. The diagnostic reads the local installation and
+leaves loading and multiplayer decisions to the Script Extender.
 
 ## Lobby start packets
 
@@ -243,6 +296,10 @@ trampoline. This adds one event-argument allocation per delivered notification w
 option is active. With the option off, subscribers must follow the Extender's callback-only
 lifetime and copy values that they need to retain.
 
+On 2026-12-02, with the 2.15.0 assemblies on x64 desktop .NET Framework, the compiled
+copy method allocated 32 additional bytes per call in three batches of 100,000 calls
+after warm-up. The control returned the same input without allocation. This measures
+the copy alone. Unity frame time and R3 delivery costs require separate measurement.
 
 ## Hunter event unit ids
 
@@ -261,6 +318,25 @@ If the Extender reports the correct id itself, nothing changes. The correction i
 audited native image and needs the [Hunter native sites](HUNTING.md#implementation); without
 them the events keep the Extender's values and APIShared logs `SE_HUNTER_EVENT_IDS`. See the
 native contract in [UpdateToNewDLL](../UpdateToNewDLL.md#hunter-native-sites).
+
+## Projectile event IDs
+
+`UnitR3EventHooks.OnUnitTakeProjectileDamageEx` and `OnUnitKilledByProjectile`
+report the actual hit unit in `AttackedUnitId` and its projectile slot in
+`ProjectileId`. Existing subscribers receive the corrected values. The damage
+event keeps its attacker, phase and writable damage. The kill event keeps its
+Pre delivery point during death processing. The Extender still determines
+which damage and death paths publish events.
+
+The [implementation](../src/ScriptExtenderFixes/ProjectileEvents/ProjectileEventCorrection.cs)
+is compiled into the matching [dependency bootstrap](DEPENDENCY_BOOTSTRAP.md).
+It selects corrected callbacks before the Extender publishes its native hooks.
+Compatibility requires the audited native image and matching managed registration
+and callback IL. See [the native update contract](../UpdateToNewDLL.md#script-extender-projectile-event-identity).
+
+Use the same corrected runtime/bootstrap pair and supported game and Extender
+builds on every peer when gameplay depends on these IDs. Mixed setups can make
+different simulation decisions even when the displayed APIShared version matches.
 
 ## Configuration
 
@@ -289,3 +365,9 @@ Rendering, input and normal menu callbacks before shutdown retain their behavior
 Fixes must be tested with controlled competing callbacks and installed-game checks.
 An official upstream correction must be inspected before updating support or
 retiring a workaround. Do not install a competing patch for the same owned methods.
+
+`SaveContextTests` compares unchanged official exporter/factory copies with the actual
+production transformations. Native Original, owner editor storage and the unrelated
+factory tail are controlled; the decoder, setup, handler dispatch and exception paths
+remain real. Its startup-readiness control does not install hooks or verify native save
+success, final deployed hook coexistence, file replacement or live-game save/load.

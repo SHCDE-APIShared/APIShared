@@ -18,9 +18,43 @@ namespace APIShared
         private readonly HashSet<MissionInitializationPhase> reached = new HashSet<MissionInitializationPhase>();
         private NativeClockState nativeClock;
         private long nativeWorldSequence;
+        private long nativeLoadBoundary;
+        private int nativeLoadWrappers;
         private int nativeLoadDepth;
         private bool nativeLoadFailed;
         internal NativeClockState NativeClock => Volatile.Read(ref nativeClock);
+        internal long LastAttemptId => Volatile.Read(ref sequence);
+        internal bool IsLatestAttempt(long id) => id > 0 && LastAttemptId == id;
+        // A wrapper may execute Original before it can attach a published world to an attempt.
+        // An idle boundary identifies a gap in native loading even when NativeClock stays null.
+        internal long? IdleNativeLoadBoundary
+        {
+            get
+            {
+                long observed = Volatile.Read(ref nativeLoadBoundary);
+                return Volatile.Read(ref nativeLoadWrappers) == 0 &&
+                    Volatile.Read(ref nativeLoadBoundary) == observed ? (long?)observed : null;
+            }
+        }
+
+        internal NativeLoadWrapper EnterNativeLoadWrapper()
+        {
+            Interlocked.Increment(ref nativeLoadWrappers);
+            Interlocked.Increment(ref nativeLoadBoundary);
+            return new NativeLoadWrapper(this);
+        }
+
+        internal readonly struct NativeLoadWrapper : IDisposable
+        {
+            private readonly MissionLifecycleState owner;
+            internal NativeLoadWrapper(MissionLifecycleState owner) => this.owner = owner;
+            public void Dispose()
+            {
+                Interlocked.Increment(ref owner.nativeLoadBoundary);
+                Interlocked.Decrement(ref owner.nativeLoadWrappers);
+            }
+        }
+
         internal sealed class NativeClockState
         {
             internal readonly MissionContext Context;
@@ -92,7 +126,7 @@ namespace APIShared
             phase = MissionInitializationPhase.None;
             reached.Clear();
             if (old != null) Publish(new MissionLifecycleNotification(old, MissionLifecycleKind.End,
-                oldPhase, MissionEndReason.Replaced, started, pending));
+                oldPhase, MissionEndReason.Replaced, started, pending, IdleNativeLoadBoundary));
             return id;
         }
 
@@ -137,7 +171,8 @@ namespace APIShared
             var oldPhase = phase;
             phase = MissionInitializationPhase.None;
             reached.Clear();
-            Publish(new MissionLifecycleNotification(old, MissionLifecycleKind.End, oldPhase, reason, started));
+            Publish(new MissionLifecycleNotification(old, MissionLifecycleKind.End, oldPhase, reason, started,
+                replacement: null, idleNativeLoadBoundary: IdleNativeLoadBoundary));
         }
         private void Publish(MissionLifecycleNotification e)
         {
@@ -158,6 +193,51 @@ namespace APIShared
                 }
             }
             finally { dispatching = false; }
+        }
+    }
+
+    // Caller-owned execution scope, shared by ordinary mission entry and deferred message resume.
+    // No game/native reads or notification dispatch occur here. Scope values restore prior thread
+    // ownership through nested calls and exceptions without allocating a context object per entry.
+    internal sealed class MissionExecutionSession
+    {
+        private readonly int creatorThread = Thread.CurrentThread.ManagedThreadId;
+        private int executingThread;
+        private long entrySession;
+        private bool active;
+
+        internal readonly struct Scope
+        {
+            internal readonly int Thread;
+            internal readonly long EntrySession;
+            internal readonly bool Active;
+            internal Scope(int thread, long entrySession, bool active)
+            { Thread = thread; EntrySession = entrySession; Active = active; }
+        }
+
+        internal Scope Enter(MissionLifecycleState state)
+        {
+            var previous = new Scope(executingThread, entrySession, active);
+            executingThread = Thread.CurrentThread.ManagedThreadId;
+            entrySession = state?.Context?.SessionId ?? 0;
+            active = true;
+            return previous;
+        }
+
+        internal void Restore(Scope previous)
+        { executingThread = previous.Thread; entrySession = previous.EntrySession; active = previous.Active; }
+
+        internal long Read(MissionLifecycleState state, bool isExecuting, long operationSessionId)
+        {
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            if (!isExecuting || !active || caller != creatorThread || caller != executingThread) return 0;
+            var context = state?.Context;
+            if (context == null || !state.IsPending(context.SessionId)) return 0;
+            // Begin installs pending before publishing the retired mission's End. The operation's
+            // ID is assigned only after those callbacks return. A zero ID may use only the pending
+            // attempt installed after this scope began, never a previously waiting attempt.
+            if (operationSessionId == 0) return context.SessionId != entrySession ? context.SessionId : 0;
+            return operationSessionId == context.SessionId ? context.SessionId : 0;
         }
     }
 }

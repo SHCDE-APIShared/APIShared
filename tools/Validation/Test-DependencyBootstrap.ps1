@@ -13,5 +13,13 @@ if(-not $MSBuild){
 if(-not $GameDir -or -not $MSBuild){throw 'Game references and MSBuild required.'}
 & $MSBuild (Join-Path $root 'tests/DependencyBootstrap.Tests/DependencyBootstrap.Tests.csproj') /nologo /verbosity:minimal /p:Configuration=Release "/p:GameDir=$GameDir"
 if($LASTEXITCODE -ne 0){throw 'Bootstrap contract test compilation failed.'}
-& (Join-Path $root 'tests/DependencyBootstrap.Tests/bin/APIShared.DependencyBootstrap.Tests.exe') $GameDir
-if($LASTEXITCODE -ne 0){throw 'Bootstrap contract tests failed.'}
+$tempRoot=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')
+$fixtures=[IO.Path]::GetFullPath((Join-Path $tempRoot ('ASBoot-' + [Guid]::NewGuid().ToString('N'))))
+if([IO.Path]::GetDirectoryName($fixtures) -ne $tempRoot){throw 'Bootstrap fixture path escaped the temporary directory.'}
+[void][IO.Directory]::CreateDirectory($fixtures)
+try {
+    & (Join-Path $root 'tests/DependencyBootstrap.Tests/bin/APIShared.DependencyBootstrap.Tests.exe') $GameDir $fixtures
+    if($LASTEXITCODE -ne 0){throw 'Bootstrap contract tests failed.'}
+} finally {
+    Remove-Item -LiteralPath $fixtures -Recurse -Force
+}
