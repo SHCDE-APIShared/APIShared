@@ -68,10 +68,21 @@ if (GameEffects.TryGet(EffectDomain.Unit, unitId, out var unit))
   providers leave suspended entries. Query GetSuspended and GetState even when
   subscribing late. InactiveTicks of -1 means unknown. The mod chooses how to
   account for elapsed time before confirming. Resync uses strict definitions.
+- Active missions use the [protected save writer](SAVE_DATA.md) for both
+  APIShared.Health.v1 and APIShared.Effects. The original HP format is unchanged.
+  Both records are frozen under the engine lock and verified in the temporary
+  save before replacement. An oversized capture or missing record rejects the
+  save. Reduce provider state before retrying. An inactive effects service
+  leaves the existing HP save route in place. External edits to a completed
+  save and storage hardware failures are outside this guarantee.
 
 ## Combat
 
-DamageModifiers.TryEnable opts into the native sites. Outgoing factors are sampled
+DamageModifiers.TryEnable opts into damage callbacks. The health service separately
+owns the campfire and parade ground fire instructions so HP-only mods also get
+the correct reset. With scaled health, a fire decrement below 98% restores the
+current maximum and runs the normal fire cleanup. The hit event describes the
+decrement before that reset. Outgoing factors are sampled
 at launch for identifiable projectiles and incoming factors at impact. A missing
 source is valid. For melee both are sampled at contact. Multipliers compose before
 rounding. Two factors of 1.01 on 200 give 204.02 before the final rounding.
@@ -108,4 +119,4 @@ Two successive single-player saves without a registered provider retain suspende
 Registering the provider again allows one confirmed resume after notification. A two-peer
 test checks automatic repair of an opaque state mismatch while HP stays buffed.
 Separate checks cover normal building fire, traps and both Extreme area attacks.
-Special fire resets, terrain paths and third-party combinations require further testing.
+Terrain paths and third-party combinations require further testing.

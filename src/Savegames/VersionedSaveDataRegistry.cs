@@ -56,6 +56,29 @@ namespace APIShared.Savegames
         private long failures;
         [ThreadStatic] private static AtomicSnapshot atomicSnapshot;
 
+        // A built-in service can already have an unversioned Extender record on main.
+        // Freeze it in the same transaction, retaining its original file name and wire format.
+        internal sealed class AtomicCompanion
+        {
+            internal readonly string Identifier;
+            internal readonly Func<byte[]> Capture;
+            // Set only at mission publication/retirement, under the engine monitor.
+            internal volatile bool Active;
+
+            internal AtomicCompanion(string identifier, Func<byte[]> capture)
+            { Identifier = identifier; Capture = capture; }
+
+            internal byte[] Deliver()
+            {
+                var snapshot = atomicSnapshot;
+                if (!Active || snapshot == null || snapshot.Preparing || snapshot.Failed ||
+                    !snapshot.Records.TryGetValue(Identifier, out var bytes)) return null;
+                snapshot.Owner.RequireAtomicCurrent(snapshot, snapshot.Context);
+                snapshot.Delivered.Add(Identifier);
+                return (byte[])bytes.Clone();
+            }
+        }
+
         internal sealed class AtomicSnapshot
         {
             internal VersionedSaveDataRegistry Owner;
@@ -71,7 +94,7 @@ namespace APIShared.Savegames
         internal bool RequiresAtomicWrite(VersionedSaveContext context)
         {
             Slot[] snapshot; lock (sync) snapshot = slots;
-            foreach (Slot slot in snapshot) if (slot.RequireAtomicWrite && slot.Writes(context)) return true;
+            foreach (Slot slot in snapshot) if (slot.AtomicRequired && slot.Writes(context)) return true;
             return false;
         }
 
@@ -95,8 +118,16 @@ namespace APIShared.Savegames
             {
                 foreach (Slot slot in snapshot)
                 {
-                    if (!slot.RequireAtomicWrite || !slot.Writes(context)) continue;
+                    if (!slot.AtomicRequired || !slot.Writes(context)) continue;
                     RequireAtomicCurrent(prepared, context, true);
+                    if (slot.Companion != null)
+                    {
+                        byte[] raw = slot.Companion.Capture();
+                        if (raw == null || raw.Length == 0)
+                            throw new InvalidDataException("Missing companion record: " + slot.Companion.Identifier);
+                        prepared.Records.Add(slot.Companion.Identifier, raw);
+                        RequireAtomicCurrent(prepared, context, true);
+                    }
                     byte[] bytes = SaveCore(slot, context, true);
                     RequireAtomicCurrent(prepared, context, true);
                     VersionedSaveCriticalCapture critical;
@@ -140,16 +171,17 @@ namespace APIShared.Savegames
             var original = prepared.RegistrationIdentity as Slot[];
             if (original == null) return false;
             // Registration is append-only. WithAdded publishes a new sorted array,
-            // and scope and atomic membership are immutable for each slot.
+            // and scope and enrollment are immutable. Mission-bound pairs can only
+            // activate or retire across world transitions guarded by the generation.
             if (ReferenceEquals(original, slots)) return true;
 
             // A callback may register an unrelated handler. Only a new in-scope
             // obligation changes this transaction. Cache the verified list under sync.
             int remaining = 0;
             foreach (Slot prior in original)
-                if (prior.RequireAtomicWrite && prior.Writes(prepared.Context)) remaining++;
+                if (prior.AtomicRequired && prior.Writes(prepared.Context)) remaining++;
             foreach (Slot current in slots)
-                if (current.RequireAtomicWrite && current.Writes(prepared.Context)) remaining--;
+                if (current.AtomicRequired && current.Writes(prepared.Context)) remaining--;
             if (remaining != 0) return false;
             prepared.RegistrationIdentity = slots;
             return true;
@@ -252,6 +284,11 @@ namespace APIShared.Savegames
             if (string.IsNullOrWhiteSpace(identifier) || identifier.Length > 200 ||
                 identifier.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             { reason = "The save data identifier must be a file-name-safe name of at most 200 characters."; return false; }
+            if (registration.Companion != null && (!registration.RequireAtomicWrite ||
+                registration.Scope != VersionedSaveScope.SaveGames || registration.Companion.Capture == null ||
+                string.IsNullOrWhiteSpace(registration.Companion.Identifier) ||
+                string.Equals(registration.Companion.Identifier, identifier, StringComparison.OrdinalIgnoreCase)))
+            { reason = "An archive companion requires a distinct atomic save-game record."; return false; }
             if (registration.CurrentVersion < 1) { reason = "The current version must be at least 1."; return false; }
             if (registration.MinimumReaderVersion < 1 || registration.MinimumReaderVersion > registration.CurrentVersion)
             { reason = "The minimum reader version must be between 1 and the current version."; return false; }
@@ -588,14 +625,14 @@ namespace APIShared.Savegames
         {
             // An owned transaction also refuses a wrong-scope attempt, even if that
             // context would normally omit this registration before touching transport.
-            if (slot.RequireAtomicWrite && !freezing && atomicSnapshot != null && ReferenceEquals(atomicSnapshot.Owner, this))
+            if (slot.AtomicRequired && !freezing && atomicSnapshot != null && ReferenceEquals(atomicSnapshot.Owner, this))
                 RequireAtomicCurrent(atomicSnapshot, context);
             if (!slot.Writes(context))
             {
                 slot.Handle.SetLastWrite(VersionedSaveWriteStatus.NotWritten);
                 return null;
             }
-            if (slot.RequireAtomicWrite && !freezing)
+            if (slot.AtomicRequired && !freezing)
             {
                 AtomicSnapshot atomic = atomicSnapshot;
                 // Serving a prepared critical bundle invokes no consumer callback.
@@ -786,6 +823,7 @@ namespace APIShared.Savegames
                 Legacy = registration.LegacyReader;
                 SimulationRelevant = registration.SimulationRelevant;
                 RequireAtomicWrite = registration.RequireAtomicWrite;
+                Companion = registration.Companion;
                 Handle = new VersionedSaveDataHandle(Owner, Identifier)
                 { RequiresMatchingMultiplayerSave = registration.RequireMatchingMultiplayerSave };
             }
@@ -801,6 +839,7 @@ namespace APIShared.Savegames
             internal readonly VersionedSaveScope Scope;
             internal readonly VersionedSaveLegacyReader Legacy;
             internal readonly bool SimulationRelevant, RequireAtomicWrite;
+            internal readonly AtomicCompanion Companion;
             internal readonly VersionedSaveDataHandle Handle;
             // The save data identifier is the registration ID.
             internal static readonly Func<Slot, RegistrationKey> Key = slot => new RegistrationKey(slot.Owner, slot.Identifier);
@@ -844,6 +883,9 @@ namespace APIShared.Savegames
 
             internal bool Accepts(VersionedSaveLoadSource source) => Scope == VersionedSaveScope.SaveGamesAndMaps ||
                 source == VersionedSaveLoadSource.SaveGame || source == VersionedSaveLoadSource.MultiplayerSave;
+
+            // An inactive built-in pair still participates in normal preservation of unknown data.
+            internal bool AtomicRequired => RequireAtomicWrite && (Companion == null || Companion.Active);
 
             internal bool Writes(VersionedSaveContext context) => Scope == VersionedSaveScope.SaveGamesAndMaps ||
                 context.IsSaveFile && !context.IsMapEditorSave;

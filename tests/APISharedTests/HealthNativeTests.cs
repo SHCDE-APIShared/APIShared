@@ -104,6 +104,47 @@ namespace APISharedTests
         private delegate int AttackFixture(IntPtr manager, int damage);
 
         [TestMethod]
+        public unsafe void SpecialFireUsesTheLiveMaximumEvenWithoutDamageCallbacks()
+        {
+            long flags = 0;
+            ulong address = (ulong)&flags;
+            var fire = DamageNative.FireSites.Single(s => s.Rva == DamageNative.BuildingFire);
+            var reset = DamageNative.FireSites.Single(s => s.Rva == DamageNative.FireReset);
+            using (var code = ExecutableFunction.Create(a => {
+                a.push(rsi); a.push(rbx);
+                a.mov(rbx, rcx); a.mov(rdx, rcx); a.mov(esi, 490);
+                DamageNative.Emit(a, NativeInlineStub.Decode(fire.Bytes, (ulong)fire.Rva, "fire"), fire.Rva, address, 0);
+                var done = a.CreateLabel();
+                a.jge(done);
+                a.xor(eax, eax);
+                DamageNative.Emit(a, NativeInlineStub.Decode(reset.Bytes, (ulong)reset.Rva, "reset"), reset.Rva, address, 0);
+                a.Label(ref done); a.movsx(eax, __word_ptr[rbx + 0x168]);
+                a.pop(rbx); a.pop(rsi); a.ret();
+            }))
+            {
+                var invoke = Marshal.GetDelegateForFunctionPointer<AttackFixture>(code.EntryPoint);
+                byte* data = stackalloc byte[0x16C];
+                short* current = (short*)(data + 0x168);
+                ushort* maximum = (ushort*)(data + 0x16A);
+                *maximum = 250; *current = 250;
+                Assert.AreEqual(500, invoke((IntPtr)data, 0), "Dormant code must keep the original constants.");
+                flags = 1L << 32;
+                foreach (ushort max in new ushort[] { 1, 49, 250, 499, 500, 1000, 32767 })
+                {
+                    *maximum = max;
+                    int threshold = (max * 49 + 49) / 50;
+                    if (threshold < max)
+                    {
+                        *current = (short)(threshold + 1);
+                        Assert.AreEqual(threshold, invoke((IntPtr)data, 0));
+                    }
+                    *current = (short)threshold;
+                    Assert.AreEqual((int)max, invoke((IntPtr)data, 0));
+                }
+            }
+        }
+
+        [TestMethod]
         public unsafe void DamageSpansMatchImageAndMeleePreservesOriginalWhenDisabled()
         {
             string path = Path.Combine(InstalledTestEnvironment.GameDirectory(),
@@ -118,7 +159,7 @@ namespace APISharedTests
                 else after = (int)frame[7];
             };
             ulong callback = (ulong)Marshal.GetFunctionPointerForDelegate(handler).ToInt64();
-            foreach (var site in DamageNative.Sites)
+            foreach (var site in DamageNative.Sites.Concat(DamageNative.FireSites))
             {
                 var expected = site.Bytes.Concat(site.Next).ToArray();
                 CollectionAssert.AreEqual(expected, AtRva(bytes, site.Rva, expected.Length), site.Rva.ToString("X"));

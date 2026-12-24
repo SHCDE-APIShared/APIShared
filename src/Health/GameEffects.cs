@@ -85,6 +85,15 @@ namespace APIShared.Health
             internal bool Dirty = true, Ready;
         }
 
+        private static readonly VersionedSaveDataRegistry.AtomicCompanion HealthCompanion =
+            new VersionedSaveDataRegistry.AtomicCompanion(ArchiveId, CaptureHealth);
+
+        static partial void DeliverPairedHealth(ref bool paired, ref byte[] data)
+        {
+            paired = HealthCompanion.Active;
+            if (paired) data = HealthCompanion.Deliver();
+        }
+
         private static World world;
         private static readonly Dictionary<long, World> PendingLoads = new Dictionary<long, World>();
         private static bool enabled, failed;
@@ -108,7 +117,7 @@ namespace APIShared.Health
                 catalog.TryAssign(defaults, GameEffects.Gatehouses, GameEffects.Building(type), true, int.MinValue);
             var registration = new VersionedSaveDataRegistration(APISharedPlugin.PluginGuid, "APIShared.Effects", 1, 1,
                 Parts, WriteEffects, ReadEffects)
-            { SimulationRelevant = true };
+            { SimulationRelevant = true, RequireAtomicWrite = true, Companion = HealthCompanion };
             if (!VersionedSaveData.TryRegister(registration, out _, out var reason)) throw new InvalidOperationException(reason);
             if (!missions.TryRegisterObserver("effects/lifecycle", StartEffects, n => { PendingLoads.Remove(n.Context.SessionId); EndEffects(); }, n =>
             {
@@ -142,6 +151,7 @@ namespace APIShared.Health
         {
             EndEffects();
             world = next;
+            HealthCompanion.Active = next != null;
         }
         private static void AfterRepair()
         {
@@ -155,6 +165,7 @@ namespace APIShared.Health
         {
             DamageNative.SetDemand(false);
             if (world != null) world.Session.Retired = true;
+            HealthCompanion.Active = false;
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
         private static World Attach(EffectSession session)
@@ -182,8 +193,10 @@ namespace APIShared.Health
             PendingLoads.Remove(n.Context.SessionId);
             if (!enabled && staged == null) return;
             world = staged ?? Attach(GameEffects.Catalog.Start());
+            HealthCompanion.Active = true;
             world.Anchor = Now();
         }
+        static partial void SetFireScale(bool enabled) => DamageNative.SetFireScale(enabled);
         static partial void DemandEffects(ref bool demand) => demand = world != null;
         static partial void TrackInitialized(HealthRecord record)
         {

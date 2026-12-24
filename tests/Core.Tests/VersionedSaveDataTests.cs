@@ -57,6 +57,45 @@ public partial class VersionedSaveDataTests
     }
 
     [TestMethod]
+    public void AtomicCompanionMustBeFrozenDeliveredAndVerifiedWithItsOwner()
+    {
+        var extender = new FakeExtender();
+        var context = new VersionedSaveContext(true, false, "test.sav");
+        int captures = 0;
+        var companion = new VersionedSaveDataRegistry.AtomicCompanion("Legacy.HP", () =>
+        {
+            captures++;
+            return new byte[] { 52 };
+        });
+        var registration = extender.Registration("Mod.Effects", 1, 1, new[] { "state" }, writer =>
+        { writer.Write("state", new byte[] { 9 }); return true; });
+        registration.RequireAtomicWrite = true;
+        registration.Companion = companion;
+        var mod = extender.Register(registration);
+        Assert.IsFalse(extender.Registry.RequiresAtomicWrite(context));
+        companion.Active = true;
+        Assert.IsTrue(extender.Registry.RequiresAtomicWrite(context));
+        Assert.IsNull(companion.Deliver());
+        foreach (bool legacyFirst in new[] { true, false })
+        {
+            var frozen = extender.Registry.BeginAtomicSave(context);
+            try
+            {
+                if (legacyFirst) companion.Deliver()![0] = 0;
+                else Assert.IsNotNull(extender.Save(mod));
+                Assert.ThrowsExactly<InvalidDataException>(() => VersionedSaveDataRegistry.RequireAtomicDelivered(frozen));
+                if (legacyFirst) Assert.IsNotNull(extender.Save(mod));
+                else companion.Deliver()![0] = 0;
+                VersionedSaveDataRegistry.RequireAtomicDelivered(frozen);
+                CollectionAssert.AreEqual(new byte[] { 52 }, frozen.Records["Legacy.HP"]);
+            }
+            finally { extender.Registry.EndAtomicSave(frozen); }
+            Assert.IsNull(companion.Deliver());
+        }
+        Assert.AreEqual(2, captures);
+    }
+
+    [TestMethod]
     public void RequiredAtomicPreparationPublishesItsRecursionGuardBeforeConsumerCapture()
     {
         var extender = new FakeExtender();
@@ -1257,7 +1296,8 @@ public partial class VersionedSaveDataTests
                 registration.CurrentVersion, registration.MinimumReaderVersion, registration.KnownEntries, registration.Capture,
                 load => { mod.Loads.Add(load); registration.Loaded(load); })
             { Scope = registration.Scope, LegacyReader = registration.LegacyReader,
-                SimulationRelevant = registration.SimulationRelevant, RequireAtomicWrite = registration.RequireAtomicWrite, Prepared = registration.Prepared };
+                SimulationRelevant = registration.SimulationRelevant, RequireAtomicWrite = registration.RequireAtomicWrite,
+                Companion = registration.Companion, Prepared = registration.Prepared };
             foreach (var step in registration.Migrations) observed.AddMigration(step.Key, step.Value);
             pendingRegistration = mod;
             Assert.IsTrue(Registry.TryRegister(observed, out var handle, out string reason), reason);

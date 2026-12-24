@@ -14,15 +14,15 @@ using static Iced.Intel.AssemblerRegisters;
 
 namespace APIShared.Health
 {
-    // All sites and stack contracts refer to the audited image only. No native changes until
-    // a consumer explicitly requests the damage service in the startup patch window.
+    // The health service owns special building fire because even an HP-only provider
+    // can change its reset scale. Other damage sites require an explicit startup request.
     internal static unsafe class DamageNative
     {
-        internal const string Group = "Health.Damage";
+        internal const string Group = "Health.Damage", FireGroup = "Health.BuildingFire";
         internal const int Launch = 0x9B9D1, Melee = 0x199235, Fire = 0x1924DC, Body = 0x19311B,
             Direct = 0x7EE5E, Area = 0x7E265, Disease = 0x1928E0, Pit = 0xC71D8, Volley = 0xDD8D5,
             Collapse = 0xC1C19, Shield = 0x19309C, ShieldDone = 0x1930FB, FireShield = 0x192490,
-            Heavy = 0x192F7E, BuildingFire = 0xC65D8;
+            Heavy = 0x192F7E, BuildingFire = 0xC65D8, FireReset = 0xC65EF;
         internal sealed class Site
         {
             internal readonly int Rva;
@@ -33,7 +33,6 @@ namespace APIShared.Health
         }
         internal static readonly Site[] Sites ={
             new Site(Heavy,"413BDA0F8E7FFDFFFF664289BC0EF8080000","664585DB"),
-            new Site(BuildingFire,"66FF8A680100006639B268010000","7D44"),
             new Site(Launch,"4585ED7407668986BA00000085DB","7433"),
             new Site(Melee,"458B8434200A0000452BC745898434200A0000","6683FF51"),
             new Site(Fire,"448B83200A0000442BC1448983200A0000","4183F951"),
@@ -48,11 +47,26 @@ namespace APIShared.Health
             new Site(Shield,"460FBF840E1E070000400FB6EF420FBF940E1C070000","3BCB"),
             new Site(FireShield,"458D41B06683FA648BC78D4A9C660F47C1668983B60A0000","EB06")
         };
-        internal static NativeSiteSpan[] Spans() => Sites.Select(s => new NativeSiteSpan(s.Rva, s.Bytes.Length, NativeSiteMode.Exclusive)).ToArray();
+        internal static readonly Site[] FireSites = {
+            new Site(BuildingFire,"66FF8A680100006639B268010000","7D44"),
+            new Site(FireReset,"4869C82C030000B8F40100006689841968010000","488BCB")
+        };
+        private static readonly NativeHookPublicationState FirePublication = new NativeHookPublicationState();
+        internal static NativeSiteSpan[] Spans(Site[] sites) => sites.Select(s => new NativeSiteSpan(s.Rva, s.Bytes.Length, NativeSiteMode.Exclusive)).ToArray();
         private static readonly NativeHookPublicationState Publication = new NativeHookPublicationState();
         private static CrusaderLibraryLoadContext context;
         private static ManualLogSource log;
+        // Both groups share a process-lifetime callback gate. The second word enables
+        // relative fire thresholds without enabling managed damage callbacks.
         private static IntPtr flag;
+        private static bool scaledFire;
+        private static bool fireFailed;
+        internal static void SetFireScale(bool on)
+        {
+            if (scaledFire == on || !FirePublication.IsReady || fireFailed && on) return;
+            Marshal.WriteInt32(flag, 4, on ? 1 : 0);
+            scaledFire = on;
+        }
         private static ulong thunk;
         private static string failure;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -64,23 +78,35 @@ namespace APIShared.Health
         internal static void Bind(CrusaderLibraryLoadContext library, string hash, ManualLogSource logger)
         {
             if (string.Equals(hash, ApiSharedRuntime.SupportedHash, StringComparison.OrdinalIgnoreCase))
-            { context = library; log = logger; }
+            {
+                context = library; log = logger;
+                if (!FirePublication.IsReady) Publish(FireGroup, FirePublication, FireSites);
+            }
         }
         private static ulong Address(Site s) => (ulong)context.ModuleHandle.ToInt64() + (uint)s.Rva;
         private static NativeInlineStub.Generator Generator(Site s) =>
             (a, o, back) => Emit(a, o, s.Rva, (ulong)flag.ToInt64(), thunk);
         private static byte[] Expected(Site s, ulong address) =>
             NativeInlineStub.ExpectedStub(Address(s), s.Bytes, s.Bytes.Length, Generator(s), address, "Damage instruction span differs.");
-        private static void Verify(bool installed)
+        private static void Verify(Site[] sites, bool installed)
         {
-            foreach (var s in Sites)
+            foreach (var s in sites)
                 NativeInlineStub.Verify(s.Handle, Address(s), s.Bytes.Length, installed,
                     entry => Expected(s, entry), check => "Damage RVA " + s.Rva.ToString("X") + " differs: " + check);
         }
         internal static void Recheck()
         {
+            try
+            {
+                if (FirePublication.IsReady) Verify(FireSites, true);
+            }
+            catch (Exception ex)
+            {
+                SetFireScale(false); fireFailed = true; failure = ex.Message;
+                SetDemand(false); NativeApiLog.Error(log, failure);
+            }
             if (!Active) return;
-            try { Verify(true); }
+            try { Verify(Sites, true); }
             catch (Exception ex) { failure = ex.Message; SetDemand(false); NativeApiLog.Error(log, failure); }
         }
         internal static void ValidateLayout()
@@ -95,15 +121,26 @@ namespace APIShared.Health
         internal static void Install()
         {
             if (Active) return;
+            if (!FirePublication.IsReady) throw new InvalidOperationException("Building fire unavailable.");
+            Publish(Group, Publication, Sites);
+        }
+
+        private static void Publish(string name, NativeHookPublicationState publication, Site[] sites)
+        {
             if (failure != null || context == null || !NativeInlinePatchWindow.IsOpen || !UnityMainThreadDispatch.IsMainThread)
                 throw new InvalidOperationException(failure ?? "Damage requires audited startup on the Unity thread.");
-            var group = new NativeInlineStubGroup(Group, Publication);
+            var group = new NativeInlineStubGroup(name, publication);
             try
             {
-                ValidateLayout();
-                flag = Marshal.AllocHGlobal(4); Marshal.WriteInt32(flag, 0);
-                thunk = (ulong)Marshal.GetFunctionPointerForDelegate(Callback).ToInt64();
-                foreach (var s in Sites)
+                if (name == FireGroup)
+                {
+                    HealthNativeObserver.ValidateLayout();
+                    flag = Marshal.AllocHGlobal(8);
+                    Marshal.WriteInt64(flag, 0);
+                    thunk = (ulong)Marshal.GetFunctionPointerForDelegate(Callback).ToInt64();
+                }
+                else ValidateLayout();
+                foreach (var s in sites)
                 {
                     if (!NativeInlineStub.SnapshotMatches(context.Memory, s.Rva, s.Bytes) ||
                         !NativeInlineStub.SnapshotMatches(context.Memory, s.Rva + s.Bytes.Length, s.Next) ||
@@ -114,18 +151,20 @@ namespace APIShared.Health
                         throw new InvalidOperationException("Damage bytes changed or foreign patch at RVA " + s.Rva.ToString("X"));
                     Expected(s, Address(s) + NativeInlineStub.PreflightStubOffset);
                 }
-                group.Claim(Spans());
+                group.Claim(Spans(sites));
                 group.Begin(context.Region);
-                foreach (var s in Sites) group.Add(s.Handle, Address(s), Generator(s), s.Bytes.Length);
+                foreach (var s in sites) group.Add(s.Handle, Address(s), Generator(s), s.Bytes.Length);
                 var result = group.Commit("Incomplete damage hook preparation.");
-                Verify(false);
-                group.Publish(result, typeof(DamageNative), () => Verify(true));
-                NativeApiLog.Info(log, "Damage reference-rva " + string.Join(", ", Sites.Select(s => s.Rva.ToString("X"))));
+                Verify(sites, false);
+                group.Publish(result, typeof(DamageNative), () => Verify(sites, true));
+                NativeApiLog.Info(log, name + " reference-rva " + string.Join(", ", sites.Select(s => s.Rva.ToString("X"))));
             }
             catch (Exception ex)
             {
                 failure = ex.Message;
-                group.RollbackUnpublished(() => { if (flag != IntPtr.Zero) Marshal.FreeHGlobal(flag); flag = IntPtr.Zero; });
+                group.RollbackUnpublished(() => {
+                    if (name == FireGroup && flag != IntPtr.Zero) { Marshal.FreeHGlobal(flag); flag = IntPtr.Zero; }
+                });
                 NativeApiLog.Error(log, "Damage unavailable: " + failure);
                 throw;
             }
@@ -164,9 +203,33 @@ namespace APIShared.Health
                 a.push(rax); a.mov(eax, 1);
                 Phase(a, site, 0, demand, callback);
                 a.sub(__word_ptr[rdx + 0x168], ax);
-                a.pop(rax);
-                a.AddInstruction(original[1]);
+                // The following signed JGE must see current/max >= 490/500.
+                // Compare exact cross-products, including when a one-HP object burns.
+                var vanilla = a.CreateLabel();
+                var compared = a.CreateLabel();
+                a.mov(rax, demand + 4); a.cmp(__dword_ptr[rax], 0); a.je(vanilla);
+                a.cmp(__word_ptr[rdx + 0x16A], 0); a.je(vanilla);
+                a.push(rcx);
+                a.movsx(eax, __word_ptr[rdx + 0x168]); a.imul(eax, eax, 50);
+                a.movzx(ecx, __word_ptr[rdx + 0x16A]); a.imul(ecx, ecx, 49);
+                a.cmp(eax, ecx); a.pop(rcx); a.jmp(compared);
+                a.Label(ref vanilla); a.AddInstruction(original[1]);
+                a.Label(ref compared); a.pop(rax);
                 Phase(a, site, 1, demand, callback);
+                return;
+            }
+            if (site == FireReset)
+            {
+                var store = a.CreateLabel();
+                a.AddInstruction(original[0]); // RCX = current building slot * 0x32C
+                a.pushfq();
+                a.mov(rax, demand + 4); a.cmp(__dword_ptr[rax], 0);
+                a.AddInstruction(original[1]); // MOV EAX,500 preserves flags
+                a.je(store);
+                a.cmp(__word_ptr[rcx + rbx + 0x16A], 0); a.je(store);
+                a.movzx(eax, __word_ptr[rcx + rbx + 0x16A]);
+                a.Label(ref store); a.popfq();
+                a.AddInstruction(original[2]);
                 return;
             }
             if (site == Launch)

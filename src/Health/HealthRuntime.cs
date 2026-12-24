@@ -79,6 +79,7 @@ namespace APIShared.Health
         }
         private static void Reset()
         {
+            SetFireScale(false);
             mission=null; ledger = new Ledger(); Completed.Clear();
         }
         private static void BufferArchive(byte[] bytes,LoadContext context)
@@ -186,6 +187,7 @@ namespace APIShared.Health
 
         static partial void DemandEffects(ref bool demand);
         static partial void EffectsReady();
+        static partial void SetFireScale(bool enabled);
         static partial void TrackInitialized(HealthRecord record);
         private static void Tick(int tick)
         {
@@ -199,6 +201,7 @@ namespace APIShared.Health
                 if (mission == null) return;
                 Ledger state = Volatile.Read(ref ledger);
                 Prepare(state); if (state.Malformed) return; ScanOnce(state);
+                SetFireScale(true);
                 // One demand sample selects both paths. Provenance-only processing cannot
                 // turn into an HP write if a handle changes while work is being completed.
                 Process(state.Units,state,ProcessUnit,applyPolicies);
@@ -348,9 +351,18 @@ namespace APIShared.Health
             return id > 0 && id <= manager.GetBuildingsAsSpan().Length && BuildingAccess.TryGetById(manager, id,out building, out _) && building != null;
         }
 
+        static partial void DeliverPairedHealth(ref bool paired, ref byte[] data);
         private static byte[] Save(SaveContext context)
         {
             if (!IsAvailable || !context.IsSaveFile || context.IsMapEditorSave) return null;
+            bool paired = false;
+            byte[] data = null;
+            DeliverPairedHealth(ref paired, ref data);
+            return paired ? data : CaptureHealth();
+        }
+
+        private static byte[] CaptureHealth()
+        {
             lock (Sync)
             {
                 if (!IsObserving) return null;
