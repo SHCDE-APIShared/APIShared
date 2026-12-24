@@ -334,9 +334,8 @@ namespace APIShared.Health
                 int linked = u->r_LinkedProductionBuildingId;
                 if (linked != 0)
                 {
-                    if (!TryBuilding(linked, out var tower) || tower->r_GlobalId != u->r_LinkedProductionBuildingGlobalId ||
-                        tower->r_BuildingType != eStructs.STRUCT_SIEGE_TOWER || tower->N00001757 != subject.Id ||
-                        tower->N000017CB != subject.GlobalId || tower->r_AliveState != AliveState.IsAlive ||
+                    if (!TryBuilding(linked, out var tower) || !TowerLinksMatch(u, subject.Id, tower, linked) ||
+                        tower->r_AliveState != AliveState.IsAlive ||
                         tower->r_CurrentHealth <= 0 || tower->r_MaxHealth == 0)
                     { state.Pending.Add(record.Key); return; }
                     tower->r_CurrentHealth = (short)HealthArithmetic.ScaleCurrent((uint)tower->r_CurrentHealth, tower->r_MaxHealth, proxy);

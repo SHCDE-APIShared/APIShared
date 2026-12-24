@@ -293,6 +293,15 @@ namespace APIShared.Health
             unit->r_CurrentHealthPercentage=percent; unit->r_HealthBarBlocks=(uint)(percent/10);
             record.PolicyApplied=true; record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
         }
+        // 15FB21 writes only the forward slot. 15FB40/15FB49 set both reverse fields.
+        // Some producers also supply the building global ID. Reject a conflicting one.
+        private static bool TowerLinksMatch(GameUnit* unit, int unitId, GameBuilding* proxy, int buildingId) =>
+            unitId > 0 && buildingId > 0 && unit->r_GlobalId != 0 && proxy->r_GlobalId != 0 &&
+            unit->r_UnitChimp == eChimps.CHIMP_TYPE_SIEGE_TOWER && proxy->r_BuildingType == eStructs.STRUCT_SIEGE_TOWER &&
+            proxy->N00001757 == unitId && proxy->N000017CB == unit->r_GlobalId &&
+            unit->r_LinkedProductionBuildingId == buildingId &&
+            (unit->r_LinkedProductionBuildingGlobalId == 0 || unit->r_LinkedProductionBuildingGlobalId == proxy->r_GlobalId);
+
         private static bool ProcessBuilding(Ledger state,Pending pending,bool applyPolicies)
         {
             long key=HealthRecord.KeyFor(HealthObjectKind.Building,pending.Id);
@@ -301,12 +310,12 @@ namespace APIShared.Health
             if (building->r_AliveState != AliveState.IsAlive || building->r_CurrentHealth <= 0 || building->r_MaxHealth == 0 || state.IsApplied(key,pending.Global)) return true;
             if (building->r_BuildingType == eStructs.STRUCT_SIEGE_TOWER)
             {
-                // Audited reciprocal links: building +0x110/+0x114, unit +0x334/+0x364.
+                // The building can be observed before the deployer sets its reverse link.
                 int unitId=building->N00001757;
                 if (unitId == 0) return false;
                 if (!UnitAccess.TryGetById(unitId,out GameUnit* tower,out _) || tower->r_GlobalId != building->N000017CB ||
                     tower->r_UnitChimp != eChimps.CHIMP_TYPE_SIEGE_TOWER) return true;
-                if (tower->r_LinkedProductionBuildingId != pending.Id || tower->r_LinkedProductionBuildingGlobalId != building->r_GlobalId) return false;
+                if (!TowerLinksMatch(tower,unitId,building,pending.Id)) return false;
                 long unitKey=HealthRecord.KeyFor(HealthObjectKind.Unit,unitId);
                 if (!state.Records.TryGetValue(unitKey,out var paired) || paired.GlobalId != tower->r_GlobalId || !state.IsApplied(unitKey,tower->r_GlobalId))
                     return state.Units.ContainsKey(unitId) ? false : true;

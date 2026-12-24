@@ -84,7 +84,9 @@ internal static class Program
         uint frozen=World.Units[0].r_MaxHealth;factor=2;World.Buildings[0]=Building(1000,500,eStructs.STRUCT_SIEGE_TOWER);
         BuildingR3EventHooks.OnBuildingSpawn.Observable.Raise(new BuildingSpawnEventArgs{Phase=EventHookPhase.Post,ReturnValue=1});World.Tick(2);
         Check(World.Buildings[0].r_MaxHealth==1000,"unlinked proxy waits");
-        World.Buildings[0].N00001757=1;World.Buildings[0].N000017CB=1;World.Units[0].r_LinkedProductionBuildingId=1;World.Units[0].r_LinkedProductionBuildingGlobalId=101;World.Tick(3);
+        World.Buildings[0].N00001757=1;World.Buildings[0].N000017CB=1;World.Units[0].r_LinkedProductionBuildingId=1;World.Units[0].r_LinkedProductionBuildingGlobalId=999;World.Tick(2);
+        Check(World.Buildings[0].r_MaxHealth==1000,"a conflicting nonzero proxy identity cannot receive the tower policy");
+        World.Units[0].r_LinkedProductionBuildingGlobalId=0;World.Tick(3);
         Check(World.Units[0].r_MaxHealth==frozen&&World.Buildings[0].r_MaxHealth==proxy,"late proxy inherits same frozen factor");
         Check(World.Buildings[0].r_CurrentHealth==(short)HealthArithmetic.ScaleCurrent(500,1000,proxy),"late proxy injury preserved");
 

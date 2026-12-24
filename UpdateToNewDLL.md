@@ -437,8 +437,9 @@ Required interop layouts are hash-bound and checked before publication:
 GameUnit stride `0x490`, current/max `0x3C4/0x3C8`, percentage `0x2D0`, blocks
 `0x34`; GameBuilding stride `0x32C`, signed current/unsigned max `0x10C/0x10E`.
 Siege tower unit type58 and proxy building69 use reciprocal ID/global pairs at
-unit `0x334/0x364` and building `0x110/0x114`. Proxy deployment at `0x15ECE0`
-may happen much later. Both native damage directions (`0x7EB00`, `0x15ECE0`)
+unit `0x334` and building `0x110/0x114`. Deployment at `0x15ECE0` may happen much later.
+`0x15FB21` writes the building slot, then `0x15FB40/0x15FB49` write the unit slot and global ID.
+Unit `0x364` can stay zero. Validate it when supplied. Both native damage directions (`0x7EB00`, `0x15ECE0`)
 multiply unit maximum and building health in signed Int32; retain their arithmetic
 and jointly bound the pair, including future proxy creation. Unit HP-percentage
 readers use signed `current * 100`; building repair at `0xD5030` multiplies current

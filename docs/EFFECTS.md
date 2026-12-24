@@ -107,5 +107,5 @@ The editor check covers spawning, applying and removing HP effects, then leaving
 Two successive single-player saves without a registered provider retain suspended state.
 Registering the provider again allows one confirmed resume after notification. A two-peer
 test checks automatic repair of an opaque state mismatch while HP stays buffed.
-Siege proxies, building fire, terrain paths and
-third-party combinations still require dedicated acceptance.
+Separate checks cover normal building fire, traps and both Extreme area attacks.
+Special fire resets, terrain paths and third-party combinations require further testing.
