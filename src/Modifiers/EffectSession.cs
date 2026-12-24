@@ -75,7 +75,7 @@ namespace APIShared.Modifiers
         public bool TryApply(string id, EffectKey value, EffectTarget target, decimal factor, int? order = null,
             EffectSubject? source = null, EffectBinding binding = EffectBinding.None, byte[] state = null)
         {
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 256 || id.IndexOf('\0') >= 0 ||
+            if (!EffectKey.IsIdentifier(id) ||
                 !session.Catalog.Values.TryGetValue(value, out var schema) || target == null || !session.Catalog.Known(target) ||
                 !EffectSession.Valid(value, target, factor, source, binding, state) || session.Find(key, id) != null) return false;
             return session.Change(null, new EffectInstance(key, id, value, schema.Version, target, factor,

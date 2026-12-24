@@ -44,10 +44,23 @@ namespace APIShared.Modifiers
             Owner = Check(owner);
             Name = Check(name);
         }
+        internal static bool IsIdentifier(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s) || s.Length > 256 || s.IndexOf('\0') >= 0) return false;
+            // Both the catalog manifest and save codec need lossless UTF-8.
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (!char.IsSurrogate(s[i])) continue;
+                if (!char.IsSurrogatePair(s, i)) return false;
+                i++;
+            }
+            return true;
+        }
+
         internal static string Check(string s)
         {
-            if (string.IsNullOrWhiteSpace(s) || s.Length > 256 || s.IndexOf('\0') >= 0)
-                throw new ArgumentException("Expected a nonempty identifier of at most 256 characters.");
+            if (!IsIdentifier(s))
+                throw new ArgumentException("Expected a nonempty Unicode identifier of at most 256 characters.");
             return s;
         }
         internal bool Valid => Owner != null && Name != null;

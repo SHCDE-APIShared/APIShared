@@ -44,7 +44,12 @@ namespace APIShared.Modifiers
                     w.Write(t.Categories.Count);
                     foreach (var category in t.Categories) WriteKey(w, category);
                     w.Write(e.Suspended);
-                    w.Write(!e.Suspended ? 0L : elapsedTicks < 0 || e.InactiveTicks < 0 ? -1L : checked(e.InactiveTicks + elapsedTicks));
+                    // An unrepresentable absence is unknown. The returning provider decides how to handle it.
+                    long ticks = 0;
+                    if (e.Suspended)
+                        ticks = elapsedTicks < 0 || e.InactiveTicks < 0 || e.InactiveTicks > long.MaxValue - elapsedTicks
+                            ? -1L : e.InactiveTicks + elapsedTicks;
+                    w.Write(ticks);
                     w.Write(e.Data.Length); w.Write(e.Data);
                     if (buffer.Length > MaximumArchive) throw new InvalidDataException("Modifier archive too large.");
                 }

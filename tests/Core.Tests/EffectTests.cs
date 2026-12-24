@@ -78,6 +78,37 @@ public sealed class EffectTests
     }
 
     [TestMethod]
+    public void UnencodableIdentifiersCannotBreakTheNextSave()
+    {
+        var s = Catalog().Start();
+        foreach (var invalid in new[] { "a\uD800", "\uDC00", "\uD800x" })
+        {
+            Assert.IsFalse(s.For(A).TryApply(invalid, EffectCatalog.MaximumHealth, new(Target), 2));
+            Assert.ThrowsExactly<ArgumentException>(() => new EffectKey("mod", invalid));
+        }
+        Assert.IsTrue(s.For(A).TryApply("ok\U0001F3F0", EffectCatalog.MaximumHealth, new(Target), 2));
+        CollectionAssert.AreEqual(s.Capture(), EffectSession.Prepare(Catalog(), s.Capture(), true).Capture());
+    }
+
+    [TestMethod]
+    public void SuspendedClockDoesNotCountPauseOrWrapAnUnknownInterval()
+    {
+        var s = Catalog().Start();
+        Assert.IsTrue(s.For(A).TryApply("time", EffectCatalog.MaximumHealth, new(Target), 2));
+        var absent = EffectSession.Prepare(new EffectCatalog(), s.Capture(), false);
+        var later = EffectSession.Prepare(new EffectCatalog(), absent.Capture(long.MaxValue), false);
+        var paused = later.Capture(0);
+        CollectionAssert.AreEqual(paused, later.Capture(0));
+        Assert.AreEqual(long.MaxValue, EffectSession.Prepare(Catalog(), paused, false).For(A).GetSuspended().Single().InactiveTicks);
+        foreach (long delta in new long[] { -1, 1 })
+        {
+            var unknown = EffectSession.Prepare(new EffectCatalog(), later.Capture(delta), false);
+            var returned = EffectSession.Prepare(Catalog(), unknown.Capture(123), false);
+            Assert.AreEqual(-1L, returned.For(A).GetSuspended().Single().InactiveTicks);
+        }
+    }
+
+    [TestMethod]
     public void SaveWhileMissingAndResumeOnce()
     {
         var c = Catalog();
