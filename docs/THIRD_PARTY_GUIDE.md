@@ -634,6 +634,17 @@ paths reaching the native pair predicate. It does not cover all attack orders,
 damage sources or the Hunter bypass. A nonmatch preserves the original result.
 This API does not negotiate treaties or synchronize consumer settings itself.
 
+## Filtering local unit marks
+
+Use `MarkedUnitSelectionAPI.TryCapture` to obtain the mission's current marked IDs.
+As you render, copy a `MarkedUnitReference` for each displayed unit in ascending
+game ID order. Keep the snapshot and all pages together. On a main-thread click,
+pass that snapshot, the displayed array, controller ID and type to
+`MarkedUnitSelectionAPI.TryFilterMarkedGroup`. Pass `keepGroup: true` to remove
+the other displayed groups. Check your current perspective before calling.
+This only clears local marks. No order or replacement selection is queued.
+Refresh from the latest snapshot on failure and never replay a stale click.
+
 ## Troop-command observation
 
 Register with `Units.TroopCommandInputEvents.TryRegister` after managed

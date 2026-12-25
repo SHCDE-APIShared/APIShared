@@ -2086,8 +2086,11 @@ APIShared.Maps.MultiplayerMapLookupStatus | public enum APIShared.Maps.Multiplay
 APIShared.Maps.MultiplayerMapLookupStatus | Conflict = 2
 APIShared.Maps.MultiplayerMapLookupStatus | Resolved = 1
 APIShared.Maps.MultiplayerMapLookupStatus | Vanilla = 0
+APIShared.MarkedUnitReference | public struct APIShared.MarkedUnitReference
+APIShared.MarkedUnitReference | public .ctor(int unitId, in SHCDESE.Interop.GameUnit unit)
 APIShared.MarkedUnitSelectionAPI | public static class APIShared.MarkedUnitSelectionAPI
 APIShared.MarkedUnitSelectionAPI | public static bool TryCapture(long expectedSessionId, out APIShared.MarkedUnitSelectionSnapshot result)
+APIShared.MarkedUnitSelectionAPI | public static bool TryFilterMarkedGroup(APIShared.MarkedUnitSelectionSnapshot expected, APIShared.MarkedUnitReference[] displayed, int owner, SHCDESE.Interop.eChimps type, bool keepGroup)
 APIShared.MarkedUnitSelectionAPI | public static bool TryRegisterObserver(string ownerAndId, System.Action<APIShared.MarkedUnitSelectionSnapshot> observer)
 APIShared.MarkedUnitSelectionAPI | public static void RequestResync(long expectedSessionId)
 APIShared.MarkedUnitSelectionSnapshot | public sealed class APIShared.MarkedUnitSelectionSnapshot

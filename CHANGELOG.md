@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Local troop marks in 0.105.0
+
+- Mods can use `MarkedUnitSelectionAPI.TryFilterMarkedGroup` to remove or keep one player's marked troop type without issuing orders. See [Filtering local unit marks](docs/THIRD_PARTY_GUIDE.md#filtering-local-unit-marks).
+
 ### Ladders for more foot soldiers in 0.104.0
 
 - Add `LadderClimbers.TryAllowType` to let further audited foot soldiers and laddermen use ladders. They show their walking pictures, or your own climbing pictures through `LadderClimbers.GetClimbPicture`, and fall correctly when the ladder is removed.

@@ -801,6 +801,10 @@ or replace specialized storage bounds. See [checked access usage](THIRD_PARTY_GU
 
 ## Player views and control
 
+`MarkedUnitSelectionAPI.TryFilterMarkedGroup` removes local marks by controller and
+type within a validated displayed subset. See [Filtering local unit marks](THIRD_PARTY_GUIDE.md#filtering-local-unit-marks)
+and the [contract](../src/Units/Selection/MarkedUnitFilter.cs).
+
 `PlayerPerspectiveAPI` selects original-spectator views (`TrySetSpectatorView`) and identity-preserving
 views for eliminated participants (`TrySetEliminatedPlayerView`, 0.24.0 or later), and lets an original
 spectator control one chosen player with Vanilla input (`TryRegisterSpectatorControl`,

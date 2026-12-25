@@ -1,5 +1,7 @@
 using APIShared;
 using HarmonyLib;
+using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 using MonoMod.RuntimeDetour;
 using System;
 using System.Collections.Generic;
@@ -11,6 +13,36 @@ namespace APISharedTests
 {
     internal static class MarkedSelectionHarmonyTests
     {
+        private static void VerifyLocalFilter(Action<bool, string> assert)
+        {
+            GameUnit Unit(ushort player, eChimps type, uint id) => new GameUnit
+            {
+                r_AliveState = AliveState.IsAlive, r_ControllableForPlayerId = player,
+                r_UnitChimp = type, r_GlobalId = id, r_UnitHover = 1, r_UnitSelected = player
+            };
+            var archer = eChimps.CHIMP_TYPE_ARCHER;
+            var units = new[] { Unit(1, archer, 11), Unit(2, archer, 12), Unit(3, archer, 13),
+                Unit(2, eChimps.CHIMP_TYPE_SPEARMAN, 14), Unit(2, archer, 15) };
+            var shown = new[] { new MarkedUnitReference(2, in units[1]), new MarkedUnitReference(3, in units[2]),
+                new MarkedUnitReference(4, in units[3]), new MarkedUnitReference(5, in units[4]) };
+            uint count = 0;
+            bool Filter(bool keep) => MarkedUnitSelectionAPI.FilterLocalMarks(units, shown, 2, archer, keep, ref count);
+            units[4].r_CreationTickStamp++;
+            assert(!Filter(false) && count == 0 && units.All(u => u.r_UnitHover == 1), "Recycled last slot rejects the entire click.");
+            units[4].r_CreationTickStamp--;
+            assert(Filter(false) && count == unchecked((uint)-2) && units[0].r_UnitHover == 1 &&
+                units[1].r_UnitHover == 0 && units[2].r_UnitHover == 1 && units[3].r_UnitHover == 1 &&
+                units[4].r_UnitHover == 0, "Remove only both displayed archers of player two with transient zero counter.");
+            assert(!Filter(true), "Cannot reuse a stale display.");
+            units[1].r_UnitHover = units[4].r_UnitHover = 1;
+            count = 5;
+            assert(Filter(true) && count == 3 && units[0].r_UnitHover == 1 && units[1].r_UnitHover == 1 &&
+                units[2].r_UnitHover == 0 && units[3].r_UnitHover == 0 && units[4].r_UnitHover == 1 &&
+                units.All(u => u.r_UnitSelected == u.r_ControllableForPlayerId), "Keep group preserves hidden units and synchronized selection.");
+            shown = new[] { shown[0], shown[3] };
+            assert(!Filter(true) && Filter(false) && count == 1, "Keeping the only group is inert. Removing it clears the display.");
+        }
+
         private static int originalCalls;
         private static int[] originalUnderCursor;
         private static int[] originalOnScreen;
@@ -22,6 +54,7 @@ namespace APISharedTests
 
         internal static void Run(Action<bool, string> assert)
         {
+            VerifyLocalFilter(assert);
             Type api = typeof(MarkedUnitSelectionAPI);
             MethodInfo mismatch = api.GetMethod("NeedsPositiveMismatchScan", BindingFlags.NonPublic | BindingFlags.Static);
             bool Scan(int count, int selected, int checkedCount, int revision, int checkedRevision) =>
