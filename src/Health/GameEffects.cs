@@ -198,6 +198,7 @@ namespace APIShared.Health
             if (world != null) world.Session.Retired = true;
             HealthCompanion.Active = false;
             ShieldNative.Reset(false);
+            RangedTimingNative.Clear();
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
         private static World Attach(EffectSession session)
@@ -210,7 +211,7 @@ namespace APIShared.Health
             {
                 state.BindingsChanged = true;
                 if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth) &&
-                    !e.Value.Equals(EffectCatalog.MaximumShieldHealth)) return;
+                    !EffectCatalog.IsPositiveUnitValue(e.Value)) return;
                 if (e?.Target.Individual is EffectSubject target) state.Pending.Add(Key(target));
                 else state.Dirty = true;
             };
@@ -347,6 +348,8 @@ namespace APIShared.Health
                 if (!ledger.Records.TryGetValue(key, out var record)) continue;
                 var domain = record.Kind == HealthObjectKind.Unit ? EffectDomain.Unit : EffectDomain.Building;
                 if (!TryGetSubject(domain, record.Id, out var subject)) continue;
+                if (domain == EffectDomain.Unit)
+                    RangedTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
                 RefreshShield(state, record, subject);
                 RefreshHealth(state, record, subject);
             }

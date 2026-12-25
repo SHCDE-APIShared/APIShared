@@ -248,6 +248,7 @@ namespace APIShared
             Group(Units.UnitVariantPathNative.SiteGroup, Units.UnitVariantPathNative.Spans()),
             Group(Units.SiegeAmmoNative.SiteGroup, Units.SiegeAmmoNative.Spans()),
             Group(Units.ShieldNative.SiteGroup, Units.ShieldNative.Spans()),
+            Group(Units.RangedTimingNative.SiteGroup, Units.RangedTimingNative.Spans()),
             Group(Units.UnitVariantRecruitNative.SiteGroup, Units.UnitVariantRecruitNative.Spans()),
             Group(Units.UnitVariantRecruitSpawnNative.SiteGroup, Units.UnitVariantRecruitSpawnNative.Spans()),
             Group(PlagueHeight, PlagueHeightSpans()),

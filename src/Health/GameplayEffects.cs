@@ -49,6 +49,10 @@ namespace APIShared.Modifiers
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
             }
+            else if (value.Equals(EffectCatalog.RangedAttackFrameInterval))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(RangedTimingNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.MaximumShieldHealth))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(ShieldNative.Install, out reason)) return false;
@@ -71,9 +75,10 @@ namespace APIShared.Modifiers
                 if (!WorkerOutputEffects.Enable(out reason)) return false;
             }
             else { reason = "Unknown gameplay value."; return false; }
-            bool shield = value.Equals(EffectCatalog.MaximumShieldHealth);
-            if (!GameEffects.Catalog.TryRegisterValue(value, 1, shield ? 1 : 0, shield ? ushort.MaxValue : int.MaxValue) ||
-                (shield && !GameEffects.Catalog.TryRegisterReader(value, HealthRuntime.ReadShield)))
+            bool positive = EffectCatalog.IsPositiveUnitValue(value);
+            if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, positive ? ushort.MaxValue : int.MaxValue) ||
+                (value.Equals(EffectCatalog.MaximumShieldHealth) && !GameEffects.Catalog.TryRegisterReader(value, HealthRuntime.ReadShield)) ||
+                (value.Equals(EffectCatalog.RangedAttackFrameInterval) && !GameEffects.Catalog.TryRegisterReader(value, RangedTimingNative.Read)))
             { reason = "Value registration failed."; return false; }
             Enabled.Add(value);
             return true;

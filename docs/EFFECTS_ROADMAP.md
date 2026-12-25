@@ -99,9 +99,10 @@ when updating the DLL. Initial loads remain a separate spawn-time decision.
 cap on actual pulses. [Demolisher shield capacity](EFFECTS.md#demolisher-shields)
 uses a separate saved fraction and scales the native shield indicator.
 
-- Trace attack cadence, reload, range and engagement separately. Verify acquisition,
-  animation, hit timing, flight and retargeting. Compare ordinary and variant
-  units while a rate changes mid-action. Never shorten an already launched flight.
+- [Ranged firing steps](EFFECTS.md#ranged-attack-frame-interval) cover five
+  carriers. Keep total cadence, aim, reload, melee, mounted salvos and siege
+  separate. Verify range, engagement, target changes and projectile timing
+  before extending coverage. Preserve already launched flights.
 - Check simultaneous healers and distinguish other healing sources before
   broadening coverage.
 - Assess detection, accuracy, run bonuses, trap specialization, fire spread,

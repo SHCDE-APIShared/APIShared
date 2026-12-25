@@ -227,6 +227,13 @@ namespace APIShared.Modifiers
         /// <summary>Shots per package, also the target level for Vanilla group reload.</summary>
         public static readonly EffectKey SiegeAmmoAmount = new EffectKey("APIShared", "siege-ammo-amount");
 
+        /// <summary>Ticks per animation step during supported ranged firing actions. Lower intervals are faster.</summary>
+        public static readonly EffectKey RangedAttackFrameInterval = new EffectKey("APIShared", "ranged-attack-frame-interval");
+
+        internal static bool IsPositiveUnitValue(EffectKey value) =>
+            value.Equals(MaximumShieldHealth) || value.Equals(RangedAttackFrameInterval);
+        internal static bool IsUnitOnly(EffectKey value) => IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
+
         /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>
         public static readonly EffectKey MaximumShieldHealth = new EffectKey("APIShared", "max-shield-health");
 
@@ -240,7 +247,7 @@ namespace APIShared.Modifiers
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsAmmo(value) || IsHealing(value) || value.Equals(MaximumShieldHealth)) return false;
+            if (IsUnitOnly(value)) return false;
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
             if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);

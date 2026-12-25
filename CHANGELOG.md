@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ranged firing steps in 0.113.0
+
+- Apply [ranged firing intervals](docs/EFFECTS.md#ranged-attack-frame-interval) per unit, owner, variant or category. Projectiles already in flight keep their trajectory.
+
 ### Demolisher shields in 0.111.0
 
 - Adjust [shield capacity](docs/EFFECTS.md#demolisher-shields) and display its remaining share across saves and multiplayer repair.

@@ -3756,3 +3756,15 @@ R13 = unit ID, RDI = image, RBP = slot * 490h, EAX = current, EDX =
 floor(10 * current / maximum) and the -52 stack write. Verify 417..427
 sprite indices. Recheck direct damage at 19307E and fire at 192489.
 Run ShieldEffectTests, EffectAcceptance.shield and MP-effects-host.
+
+## Ranged firing step (FBCB9319)
+
+Verify 182B00 at 183CC1..183D68. The 14 bytes at 183CE7 read the
+delay +69C and add the last step +694, followed by signed CMP/JLE on
++698. RAX holds the slot, R8 the manager plus slot * 490h. Check +6F0
+global ID, +6E6 type, +6EE controller, +918 current state and +91C
+previous dispatched state (1840DA..1840E2). Cross-check dispatch at
+18410C with table 321CB0. In 13F540, 141DA0, 167D40, 170570 and
+1768A0 confirm state 6 writes delay two, index +908 advances once and
++6A8 gates release. Check forced +A66 separately. Recheck 1883B0 to
+9B2B0 and test RangedTimingTests, EffectAcceptance.interval and MP-effects-host.

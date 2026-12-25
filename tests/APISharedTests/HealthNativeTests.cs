@@ -36,6 +36,22 @@ namespace APISharedTests
             // Exercise the production guard against the real installed Extender assembly,
             // including every HP/cache/link field, field signedness and complete record stride.
             HealthNativeObserver.ValidateLayout();
+            var gate = APIShared.Units.RangedTimingNative.Bytes;
+            CollectionAssert.AreEqual(gate, AtRva(bytes, APIShared.Units.RangedTimingNative.Rva, gate.Length));
+            var handlers = new (SHCDESE.Interop.eChimps Type, int Handler)[]
+            {
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARCHER, 0x13F540),
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_XBOWMAN, 0x141DA0),
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_BOW, 0x167D40),
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_GRENADIER, 0x170570),
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER, 0x1768A0)
+            };
+            foreach (var pair in handlers)
+            {
+                Assert.IsTrue(APIShared.Units.RangedTimingNative.Supports(pair.Type));
+                var entry = AtRva(bytes, 0x321CB0 + 8 * (int)pair.Type, 8);
+                Assert.AreEqual(0x180000000L + pair.Handler, BitConverter.ToInt64(entry, 0), pair.Type.ToString());
+            }
         }
 
         [TestMethod]

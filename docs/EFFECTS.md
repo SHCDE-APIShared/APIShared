@@ -380,3 +380,38 @@ absent on single-player load a stored fraction returns to its saved basis.
 Older SDKs cannot interpret saves containing this new section. The session
 and health archive must agree on the live generation. No shield is created
 for portable shields, other units or replacements.
+
+## Ranged attack frame interval
+
+Call GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out
+reason) on every peer during LibraryLoaded. Use positive multipliers on unit
+targets. For example, this doubles the time between animation steps for a
+specific player's base archers.
+
+```csharp
+handle.TryApply("fatigue", EffectCatalog.RangedAttackFrameInterval,
+    new EffectTarget(domain: EffectDomain.Unit, owner: player,
+        type: GameEffects.Unit(eChimps.CHIMP_TYPE_ARCHER)), 2m);
+```
+
+Archer, crossbowman, Arabian bow, Arabian grenadier and Bedouin ambusher
+share a three-tick step in their firing action. Their logical variants
+use the same carrier timing with their own effect identity. A group can
+include both. Use GameEffects.Refresh(previous) after a synchronized
+owner or variant change. TryInspect returns the permanent input and
+calculated step for supported carriers. No transaction axes apply.
+
+All active factors combine before rounding to 1..65535 ticks. A factor
+of 0.5 gives two ticks and a factor of 2 gives six. Lower is faster.
+On the next reconciliation the new threshold is compared against elapsed
+native ticks, without rewinding, skipping or duplicating a frame. The
+first transition from a different action keeps the previous delay.
+A changed native base delay passes through unmodified. On save or repair
+the unit retains its native animation clock and the effect session
+rebuilds the derived interval table. No additional archive is needed.
+
+This value controls the firing animation only. Acquisition, the time
+spent aiming outside that state, target changes, ammunition, independent
+forced shots and projectile flight can all affect time between hits.
+Do not predict total damage per second from the factor alone. Slingers,
+mounted units, siege weapons and melee have different release conditions.
