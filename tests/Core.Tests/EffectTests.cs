@@ -15,6 +15,39 @@ public sealed class EffectTests
     }
 
     [TestMethod]
+    public void MarketLotsRespectSidePayerAndActualLargestPreview()
+    {
+        var c = Catalog();
+        var key = EffectCatalog.MarketPrice;
+        Assert.IsTrue(c.TryRegisterValue(key, 1, 0, int.MaxValue));
+        var s = c.Start();
+        var p = EffectSubject.Player(1);
+        var wood = new EffectKey("base", "wood");
+        var buy = new EffectContext(EffectAxis.Good, wood).And(EffectAxis.Trade, EffectContext.Buy);
+        var sell = new EffectContext(EffectAxis.Good, wood).And(EffectAxis.Trade, EffectContext.Sell);
+        var t = new EffectTarget(p);
+        var h = s.For(A);
+        Assert.IsFalse(h.TryApply("wrong", key, new EffectTarget(Target), 2));
+        Assert.IsFalse(h.TryApply("wrong", key, t.WithContext(new(EffectAxis.Output, wood)), 2));
+        Assert.IsFalse(h.TryApply("wrong", key, t.WithContext(new(EffectAxis.Trade, wood)), 2));
+        Assert.IsTrue(h.TryBatch(b => b.TryApply("purchase", key, t.WithContext(buy), .5m) &&
+            b.TryApply("income", key, t.WithContext(sell), 2m)));
+        Assert.IsTrue(s.For(B).TryApply("extra", key, t.WithContext(buy), 1.5m));
+        Assert.AreEqual(56, s.Evaluate(p, key, 75, buy));
+        Assert.AreEqual(150, s.Evaluate(p, key, 75, sell));
+        Assert.AreEqual(75, s.Evaluate(p, key, 75));
+        Assert.AreEqual(1500, s.Evaluate(EffectSubject.Player(2), key, 1500, sell));
+        Assert.AreEqual(819, s.Explain(p, key, new(410), sell).Calculated);
+        Assert.AreEqual(6553, s.Evaluate(p, key, int.MaxValue, buy));
+        var restored = EffectSession.Prepare(c, s.Capture(), true);
+        Assert.AreEqual(56, restored.Evaluate(p, key, 75, buy));
+        Assert.IsTrue(restored.For(A).TryUpdate("purchase", 0m));
+        Assert.AreEqual(0, restored.Evaluate(p, key, 75, buy));
+        Assert.IsTrue(restored.For(A).TryRemove("purchase"));
+        Assert.AreEqual(113, restored.Evaluate(p, key, 75, buy));
+    }
+
+    [TestMethod]
     public void BatchPublishesOnceAndRejectsPartialEdits()
     {
         var c = Catalog();

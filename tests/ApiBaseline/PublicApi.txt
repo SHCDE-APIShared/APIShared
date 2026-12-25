@@ -2878,6 +2878,7 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterReader(APIShared.Modi
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MarketPrice
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumHealth
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing

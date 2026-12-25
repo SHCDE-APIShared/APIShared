@@ -3682,3 +3682,36 @@ recheck these paths alongside [runtime effects](docs/EFFECTS.md#live-values).
   holds whole, numerator, denominator, input and global ID. It lives only through the
   synchronous call under the engine lock. No pointer is saved. Check Miller separately.
   Run Core.Tests, APISharedTests and WorkerProductionBonus.NativeTests before game tests.
+
+## Temporary market lots
+
+Reference SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+[MarketEffectsNative](src/Economy/MarketEffectsNative.cs) owns the exact function
+digests, full spans, indirect detours, displaced lengths and continuation checks.
+Validate pristine load and live bytes before publication. Log an error and refuse
+the adapter on conflict or unknown image. No pattern fallback because the
+caller set, manager address use and quantity logic must be proved together.
+
+- CEB00/11 bytes (10 displaced), CEB50/63 and CEBB0/63 (6 displaced)
+  use manager, player, good. Verify CEB00 loads the lot at manager + 1817B8
+  + good * 8 and returns it unchanged. D7080 checks funds, D5A00 pays after
+  storage success, 19D960 exports signed HUD costs. Sell helpers call CE5E0/79
+  or CE630/75 for stock tiers, then multiply by truncated sell lot / 5.
+  Validate both quantity bodies and maximum sale 200 before reusing them.
+- D0380/555 (6 displaced), called at D1B4E with player 1..8. Confirm the
+  manager in RCX is used **only** by LEA R15,[RCX+1817C0] at D040A and
+  never escapes. Check goods 1..24, stride eight, sell D0465, buy D0515,
+  module-relative balances, pause, thresholds, checks and warehouse calls.
+  Reject any other manager access before passing a private table.
+- Existing CEB10/CEB90 detours retain legacy vetoes. Recheck callers 3ED72,
+  29684, 29732 and ally paths D78C0/D7AD0. Only the original execution of
+  29700 selects a temporary sell lot. Inspect the AI sell policy at 29723
+  separately. Check absence of branches into overwritten instruction interiors.
+  Recheck the Extender D5A00 detour and managed trade_buy_costs/trade_sell_costs.
+
+The managed report uses the public MainViewModel.UpdateSHGoodsData method.
+Check the unique Int64 price-cache assignment, Int32 good local, fixed
+Int16 sale field, formatting call and play-state fields on the installed
+Assembly-CSharp. Recheck that the local player corresponds to the report
+owner. Refuse the market adapter on an incompatible IL shape. The ordinary
+trade window already consumes the lot totals from 19D960.

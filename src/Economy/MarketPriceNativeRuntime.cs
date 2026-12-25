@@ -13,7 +13,7 @@ namespace APIShared.Economy
 {
     // Full helper and caller audit: current native hash, buy CEB10, sell CEB90; callers
     // 29650, 29700, 3EC90, D78C0, D7AD0. Only an unpublished failed transaction can roll back.
-    internal static class MarketPriceNativeRuntime
+    internal static partial class MarketPriceNativeRuntime
     {
         internal const string AuditedHash = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
         internal const int BuyRva = 0xCEB10, SellRva = 0xCEB90;

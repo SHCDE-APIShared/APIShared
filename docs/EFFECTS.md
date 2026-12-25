@@ -145,7 +145,8 @@ never implicitly matches its carrier.
 | Opponent | Incoming or per-kind incoming damage at contact uses the logical attacker type frozen at launch. For archers versus cavalry, target cavalry with an incoming factor conditional on the archer. Unknown sources do not match. Outgoing effects cannot depend on a future victim. |
 | Output | Production uses the final good for wood, quarry, pitch, wheat, hops, apple, cattle, mill, baker, brewer, iron and hunter roles. Multi-product workshops and tanner replacements omit this coordinate. The verified home building remains mandatory. |
 | RecruitmentSite | Explicit RecruitmentPrice overload for providers that know the same logical recruiting site at admission and payment. Ordinary quotes without a site omit it. |
-| Good, Material, Trade | Custom transaction providers can pass exact good, material and Buy or Sell keys. No native trade or construction change is implied. |
+| Good, Trade | MarketPrice uses the exact ware and Buy or Sell key. See [market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots). |
+| Material | Available to custom construction providers. |
 
 Built-in values reject unrelated conditions. Old EFF1 archives remain readable
 and are emitted whenever no instance needs contextual selectors. EFF2 stores
@@ -167,6 +168,20 @@ variants or corrections during setup, for example
 Use Contains to read final membership. Category changes participate in the peer manifest.
 See the [working roadmap](EFFECTS_ROADMAP.md) for future adapters.
 
+## Market example
+
+Enable EffectCatalog.MarketPrice through GameplayEffects.TryEnable during
+LibraryLoaded. In a synchronized simulation callback apply a discount to the
+actual payer. Leave out Trade to select both sides or Good to select all wares.
+
+```csharp
+var wood = new EffectContext(EffectAxis.Good, GameEffects.Good(eGoods.STORED_WOOD_PLANKS))
+    .And(EffectAxis.Trade, EffectContext.Buy);
+var buyer = EffectSubject.Player(player);
+handle.TryApply("timber-sale", EffectCatalog.MarketPrice, new EffectTarget(buyer).WithContext(wood), .75m);
+var lot = session.Explain(buyer, EffectCatalog.MarketPrice, new EffectBasis(permanentBuyLot), wood);
+```
+
 ## Live values
 
 During LibraryLoaded, register your effect definition as above and enable each required
@@ -177,7 +192,7 @@ For a detached calculator, use TryRegisterValue with version 1 and bounds 0..Int
 ```csharp
 var fire = EffectCatalog.DamageFor(HitKind.Fire, outgoing: false);
 foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.Production,
-    EffectCatalog.MovementSpeed, EffectCatalog.RecruitmentGold, fire })
+    EffectCatalog.MovementSpeed, EffectCatalog.RecruitmentGold, EffectCatalog.MarketPrice, fire })
     if (!GameplayEffects.TryEnable(value, out var diagnostic))
         throw new InvalidOperationException(diagnostic);
 
@@ -200,6 +215,7 @@ The game paths have the following limits.
 
 | Value | Sampling and boundaries |
 |---|---|
+| MarketPrice | One five-good lot for the actual buyer or seller, after the permanent projection. [Quantity, rounding, stock, limits and exclusions](MARKET_PRICE_MODIFIERS.md#temporary-market-lots). |
 | TaxIncome | Positive monthly booking in SE OnPlayerTaxIncome, after weekly accumulation, fairness and division. Earlier subscribers supply the baseline. Later subscribers can change the result. Positive increases saturate at the remaining Int32 balance capacity. No change to donations, popularity, previous weekly samples, HUD estimates or previously stored figures. |
 | MovementSpeed | At tile entry, after the permanent variant adjustment, divide the base period (delay + 1) by the rate, round to nearest and convert to delay 0..30. A neutral product keeps the input. Zero selects delay 30. Terrain, marching limits, running, task-specific writes and the current step remain native. No immobilization guarantee. |
 | RecruitmentGold | Unit group selectors only. Use session.RecruitmentPrice(player, logicalType, permanentGold) for a consumer quote. Applies at the European and gold-only executors, including carrier dry runs. Known AI variants use their own key and permanent price. A later mark cannot identify a prospective human variant at payment. Weapons, horses, owner charges, outer admission, queue reservations and UI prices remain separate. A blocked button can still prevent a discounted order. Synchronous observers inside the original can see adjusted gold. |

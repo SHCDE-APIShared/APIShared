@@ -232,6 +232,7 @@ namespace APIShared
             Group(GatehouseAutomation, GatehouseAutomationSpans()),
             Group(AivBuildStep, AivBuildStepSpans()),
             Group(MarketPrices, MarketPriceSpans()),
+            Group(MarketPriceNativeRuntime.EffectSites, MarketPriceNativeRuntime.EffectSpans()),
             Group(WorkerProductionBonusNativeDefinition.SiteGroup, WorkerProductionBonusNativeRuntime.Spans()),
             Group(WorkerProductionOutputNativeDefinition.SiteGroup, WorkerProductionOutputNativeRuntime.Spans()),
             Group(ProductionGoodsReceivedNativeDefinition.SiteGroup, ProductionGoodsReceivedNativeRuntime.Spans()),

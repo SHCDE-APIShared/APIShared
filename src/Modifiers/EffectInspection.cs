@@ -72,6 +72,20 @@ namespace APIShared.Modifiers
     {
         private bool reading;
 
+        // Native preview fields are signed shorts. A large purchase contains five lots.
+        // A sale divides first, then multiplies by up to 200 goods.
+        private static readonly EffectValue BuyLot = new EffectValue(1, 0, short.MaxValue / 5);
+        private static readonly EffectValue SellLot = new EffectValue(1, 0, short.MaxValue / 200 * 5 + 4);
+
+        private EffectValue Bounds(EffectKey value, EffectContext context, bool matched)
+        {
+            var schema = Catalog.Values[value];
+            if (matched && value.Equals(EffectCatalog.MarketPrice) && context != null &&
+                context.TryGet(EffectAxis.Trade, out var direction, out _))
+                return direction.Equals(EffectContext.Sell) ? SellLot : BuyLot;
+            return schema;
+        }
+
         /// <summary>Simulation thread. False if stale, recursive, unsupported or unavailable.
         /// Reader errors are forwarded to ObserverFailed. No baseline is guessed.</summary>
         public bool TryInspect(EffectSubject subject, EffectKey value, out EffectBreakdown result, EffectContext context = null)
@@ -98,8 +112,8 @@ namespace APIShared.Modifiers
         {
             if (!subject.Type.Valid) throw new ArgumentException("Expected a subject.");
             context?.ValidateActual();
-            return new EffectBreakdown(subject, value, context, basis, Catalog.Values[value],
-                Instances.Where(e => e.Value.Equals(value) && e.Matches(Catalog, subject, context)).ToArray());
+            var matches = Instances.Where(e => e.Value.Equals(value) && e.Matches(Catalog, subject, context)).ToArray();
+            return new EffectBreakdown(subject, value, context, basis, Bounds(value, context, matches.Length != 0), matches);
         }
 
         /// <summary>Only contributions whose required coordinates are supplied and match.</summary>
@@ -113,7 +127,7 @@ namespace APIShared.Modifiers
         public int Evaluate(EffectSubject subject, EffectKey value, int baseline, EffectContext context)
         {
             context?.ValidateActual();
-            var schema = Catalog.Values[value];
+            var schema = Bounds(value, context, value.Equals(EffectCatalog.MarketPrice) && Applies(subject, value, context));
             return (int)ValueModifierCalculator.Calculate(baseline, Factors(subject, value, context), schema.Minimum, schema.Maximum);
         }
 

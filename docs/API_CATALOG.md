@@ -171,6 +171,9 @@ recruitment gold, movement rate and individual damage families to the same sessi
 HP, process-rooted policy handles, saved original bases and linked siege towers.
 From 0.69.0, `TryEnableMultiplayerResync` opts the shared HP ledger into repair.
 See [health lifetime, migration and safety](HEALTH.md).
+For synchronized temporary discounts or surcharges per player, side and good,
+see [temporary market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots).
+
 `APIShared.Economy.MarketPriceModifiers` composes native per-lot base prices,
 including Human/AI contextual policies. Use its typed query factory with
 `APIShared.Modifiers.ValueModifiers.TryGetStatus` to read immutable contribution

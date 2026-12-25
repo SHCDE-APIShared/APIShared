@@ -211,6 +211,11 @@ namespace APIShared.Economy
             Volatile.Write(ref snapshot, active.ToArray());
         }
 
+        internal static void EnableEffects()
+        {
+            lock (InitializationSync) EnsureInitialized();
+        }
+
         private static void EnsureInitialized()
         {
             if (initialized) return;
@@ -345,21 +350,28 @@ namespace APIShared.Economy
         internal static int InvokeOriginal(MarketPriceDirection direction, IntPtr manager, int playerId,
             int good, int amount, MarketPriceNativeRuntime.PriceCall original)
         {
-            if (!sessionActive || !contextualPrices || manager == IntPtr.Zero || playerId < 1 || playerId > GamePlayerManagerAPI.MAX_PLAYERS ||
+            bool buying = direction == MarketPriceDirection.Buy;
+            var session = GameEffects.Current;
+            bool temporary = (buying || AiMarketNativeRuntime.Seller == playerId) && MarketEffects.Active(session);
+            if ((!temporary && (!sessionActive || !contextualPrices)) || manager == IntPtr.Zero || playerId < 1 || playerId > GamePlayerManagerAPI.MAX_PLAYERS ||
                 good < 0 || good >= (int)eGoods.Count)
                 return original(manager, playerId, good, amount);
             lock (engineMonitor)
             {
-                if (!sessionActive || !contextualPrices || !GamePlayerManagerAPI.Instance.IsAIPlayer(playerId))
-                    return original(manager, playerId, good, amount);
-                bool buying = direction == MarketPriceDirection.Buy;
+                bool project = sessionActive && contextualPrices && GamePlayerManagerAPI.Instance.IsAIPlayer(playerId);
+                if (!temporary && !project) return original(manager, playerId, good, amount);
                 // The displacement comes from the complete hash-validated native helper.
                 // Avoid SE GetTradeBasePrice's verbose pointer-string allocation on every AI query.
                 int offset = buying ? MarketPriceNativeRuntime.BuyPriceTableOffset : MarketPriceNativeRuntime.SellPriceTableOffset;
                 IntPtr cell = IntPtr.Add(manager, offset + good * 8);
                 int current = Marshal.ReadInt32(cell);
-                if (current != Table.AppliedPrice(good, buying)) { RefreshLocked(); current = Marshal.ReadInt32(cell); }
-                int desired = Table.AIPrice(good, buying);
+                if (project && current != Table.AppliedPrice(good, buying)) { RefreshLocked(); current = Marshal.ReadInt32(cell); }
+                int desired = project ? Table.AIPrice(good, buying) : current;
+                if (temporary)
+                {
+                    try { desired = MarketEffects.Resolve(session, playerId, good, buying, desired); }
+                    catch (Exception error) { Health.HealthRuntime.Report("market helper", error); }
+                }
                 if (current == desired) return original(manager, playerId, good, amount);
                 try { Marshal.WriteInt32(cell, desired); return original(manager, playerId, good, amount); }
                 finally { Marshal.WriteInt32(cell, current); }

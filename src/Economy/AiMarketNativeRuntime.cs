@@ -117,6 +117,9 @@ namespace APIShared.Economy
             try{result=original(root,player,good,amount);completed=true;return result;}
             finally{AiMarketEvents.End(observers,context,tokens,entered,completed,result);}
         }
+        // CEB90 also values gifts. Scope only the actual seller's price
+        // read inside the native execution, excluding observer callbacks.
+        [ThreadStatic] internal static int Seller;
         private static void Sell(IntPtr root,int player,int good,int amount)=>DispatchSell(
             publication.IsReady?AiMarketEvents.Snapshot():Array.Empty<AiMarketRegistration>(),root,player,good,amount,sell.Original);
         internal static void DispatchSell(AiMarketRegistration[] observers,IntPtr root,int player,int good,int amount,SellCall original)
@@ -124,8 +127,14 @@ namespace APIShared.Economy
             long* tokens=stackalloc long[observers.Length];
             var context=new AiMarketContext(AiMarketOperation.Sell,root,player,good,amount);
             uint entered=AiMarketEvents.Begin(observers,context,tokens);bool completed=false;
-            try{original(root,player,good,amount);completed=true;}
-            finally{AiMarketEvents.End(observers,context,tokens,entered,completed,0);}
+            int previous = Seller;
+            Seller = player;
+            try { original(root,player,good,amount); completed = true; }
+            finally
+            {
+                Seller = previous;
+                AiMarketEvents.End(observers,context,tokens,entered,completed,0);
+            }
         }
         internal static bool CheckIntegrity()
         {

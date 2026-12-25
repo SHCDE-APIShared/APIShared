@@ -61,7 +61,10 @@ namespace APISharedTests
                     callback = (m, player, good, amount) => probe.Original(m, player, good, amount);
                     var request = new DetourRequest<MarketPriceNativeRuntime.PriceCall> {
                         Name = "APIShared native market private fixture", TargetAddress = unchecked((ulong)copy.ToInt64()), Callback = callback };
-                    probe = MarketPriceNativeRuntime.Backend.CreateDetour(in request) as NativeDetour<MarketPriceNativeRuntime.PriceCall>;
+                    // No other thread can reach this private allocation. Suspending
+                    // unrelated CLR threads here can crash the desktop test host.
+                    var backend = new NativeDetourBackend(MarketPriceNativeRuntime.Backend.Options with { SuspendThreadsDuringPatch = false });
+                    probe = backend.CreateDetour(in request) as NativeDetour<MarketPriceNativeRuntime.PriceCall>;
                     Assert.IsNotNull(probe); Assert.IsFalse(probe.IsInstalled);
                     Assert.AreEqual(DetourScheme.Indirect, probe.Scheme); Assert.AreEqual(10, probe.DisplacedByteCount);
                     probe.Enable();

@@ -62,6 +62,14 @@ namespace APIShared.Modifiers
             key = default; category = false; return false;
         }
 
+        internal bool IsMarketFilter()
+        {
+            foreach (var t in terms)
+                if (t.axis != EffectAxis.Good && (t.axis != EffectAxis.Trade || t.category ||
+                    (!t.key.Equals(Buy) && !t.key.Equals(Sell)))) return false;
+            return true;
+        }
+
         internal bool Only(EffectAxis axis) => terms.Length == 1 && terms[0].axis == axis;
 
         internal bool Known(Dictionary<EffectKey, bool> categories) =>

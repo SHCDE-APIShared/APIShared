@@ -218,9 +218,14 @@ namespace APIShared.Modifiers
         }
         internal static bool IsIncoming(EffectKey value) => value.Equals(Incoming) ||
             (Array.IndexOf(DamageKeys, value) & 1) == 0;
+        /// <summary>Gold per five goods before native lot arithmetic. Target the payer or seller.
+        /// Filter with Good and Trade. Ally valuation is excluded.</summary>
+        public static readonly EffectKey MarketPrice = new EffectKey("APIShared", "market-price");
+
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
+            if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
             if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);
             if (value.Equals(RecruitmentGold)) return conditions.Only(EffectAxis.RecruitmentSite);

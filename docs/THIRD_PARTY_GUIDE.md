@@ -2123,6 +2123,9 @@ Policies used in real multiplayer should opt into the shared repair ledger via
 See [the health contract](HEALTH.md) for save migration, category ownership,
 limits, linked siege towers and the [compiled example](../examples/ThirdPartyMod/HealthExample.cs).
 
+For synchronized temporary discounts or surcharges per player, side and good,
+see [temporary market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots).
+
 For market prices use [MarketPriceModifiers](MARKET_PRICE_MODIFIERS.md) to compose
 per-lot base prices across manual trade, AI, autotrade, HUD and valuation. Existing
 low-level query veto totals remain distinct and compatible. ExtraFeatures' AI

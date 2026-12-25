@@ -62,7 +62,7 @@ in [TWEAKER_VALUES](TWEAKER_VALUES.md).
   entries require EFF2-capable readers. Include mixed old and new records in
   future migration tests and use the same release on both peers.
 
-## 2. Transactions and resources (candidate)
+## 2. Transactions and resources (in progress)
 
 - Start with market buy and sell, per payer and good. Trace manual, automatic,
   AI, lot rounding and ally-transfer valuation. Exclude gifts unless explicitly
@@ -74,6 +74,36 @@ in [TWEAKER_VALUES](TWEAKER_VALUES.md).
   variant buildings and both owners.
 - Evaluate siege ammunition price and amount together after inventory admission.
   Verify unchanged charges on failure and no gain from repeated refunds.
+
+### Status and coordination
+
+- Market adapter implemented and verified. It uses a [single price per lot](MARKET_PRICE_MODIFIERS.md#temporary-market-lots)
+  filtered by player, good and side. Preserve native lot arithmetic for each
+  transaction family. Validate the managed goods report independently because
+  its unit sale price also appears when stock is zero.
+- Coordinate the construction, goods and refund work with the permanent
+  BuildingCosts and UnitCosts changes. One provider should resolve the actual
+  payable basket, with temporary factors applied once per line. Test native
+  and custom goods separately. Check repair eligibility and partial refunds
+  against actual paid quantities before advertising support.
+
+### Ammunition decision
+
+Keep temporary refill cost and amount out of the public value list until
+the full transaction can be supported. The Extender cost immediate at D5739
+also supplies the good ID through D5750 (cost minus six). Changing only ten
+to eight would request wood planks instead of stone. The two admission
+checks, fixed AI demand, signed 16-bit ammunition, partial group refill and
+the optional fair distribution feature require independent handling.
+
+A future adapter must resolve a package per actual owner and logical engine
+before admission and again during execution. Preserve the stone identity
+independently of the quantity. Define mixed selections, partial availability,
+zero costs and the 32,767 cap. Revalidate each device and inventory before
+one debit. Coordinate tooltip, packet validation and execution with fair
+restocking. Exercise one and multiple engines at 0, 9 and 10 stone, stale
+targets, automatic demand and repeated requests on both peers. Never refund
+a previously consumed load when a multiplier expires.
 
 ## 3. Combat (candidate)
 
@@ -155,3 +185,26 @@ delivery and two successive automatic repairs. These runs predate package 1.
   They do not measure transport, pathing or actual purchases in MP.
 - No separate editor, long-duration or per-category live sweep was run in
   this stage. Recheck relevant scenarios when adding each native adapter.
+
+### Stage 2 market verification
+
+- Full workspace build including the goods report passed on 25 December 2026.
+  Core passed 1,044 tests. APIShared passed 2,296 with one optional scan skipped.
+  A filtered private-copy market backend test crashed the desktop test host
+  with thread suspension enabled. The isolated fixture now follows the AI
+  market tests. All 21 selected checks passed twice after the change.
+- EffectAcceptance.market passed with Fixes and 000shcdese in runs 243 and
+  245. The latter also checked the managed goods report with controlled inputs
+  (7/9, 7/6, 7/9 and 15/6 after expiry). At a permanent buy lot of 76, a
+  half-price five-unit order failed with 37 and spent exactly 38 with 38.
+  The large purchase spent 190. Manual sales used the current stock tier.
+  The automatic routine bought three for 21 and sold three for 28 under a
+  temporary positive trade post ID and controlled thresholds. No real-time
+  wait for market construction was involved. The AI and ally checks exercised
+  pricing helpers, without autonomous AI decisions or shipping gifts.
+- MP-mod-drift-host passed in real multiplayer with Fixes (246, paired
+  474, host 13/13, client 6/6). The client started with a different factor
+  and removed the effect before the second repair. Both peers evaluated
+  wood at 38 for player one and 76 for player two after each repair.
+  This exercises restored multipliers on controlled inputs. No live purchase
+  was issued during divergence. Both original inventories were verified.

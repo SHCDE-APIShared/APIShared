@@ -127,7 +127,7 @@ namespace APIShared.Modifiers
     {
         internal readonly EffectCatalog Catalog;
         internal const int MaximumState = 1024 * 1024;
-        internal EffectInstance[] Instances = Array.Empty<EffectInstance>();
+        internal volatile EffectInstance[] Instances = Array.Empty<EffectInstance>();
         private bool notifying;
         internal Action<EffectInstance> Dirty;
         internal Func<EffectSubject, bool> IsCurrent;
@@ -151,7 +151,10 @@ namespace APIShared.Modifiers
         }
         internal static bool Valid(EffectKey value, EffectTarget target, decimal factor, EffectSubject? source,
             EffectBinding binding, byte[] data) =>
-            target != null && EffectCatalog.Supports(value, target.Conditions) && (!value.Equals(EffectCatalog.RecruitmentGold) || !target.Individual.HasValue) && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
+            target != null && EffectCatalog.Supports(value, target.Conditions) &&
+            (!value.Equals(EffectCatalog.MarketPrice) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
+                (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Player))) &&
+            (!value.Equals(EffectCatalog.RecruitmentGold) || !target.Individual.HasValue) && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
             !(data?.Length > MaximumState) && ((int)binding & ~15) == 0 &&
             ((binding & EffectBinding.TargetOwner) == 0 || target.Individual.HasValue) &&
             ((binding & ~EffectBinding.TargetOwner) == 0 || source.HasValue) &&
@@ -269,21 +272,24 @@ namespace APIShared.Modifiers
         public EffectInstance[] GetActive(EffectSubject subject) => Instances.Where(e => e.Matches(Catalog, subject)).ToArray();
 
         // Instance arrays are replaced on every write, including owner invalidation and restore.
-        private EffectInstance[] demandSnapshot;
-        private bool moving, producing, recruiting;
+        // GUI price reads can overlap simulation demand checks. Never publish a
+        // partial mask or associate it with a newer instance array during replacement.
+        [ThreadStatic] private static EffectInstance[] demandSnapshot;
+        [ThreadStatic] private static bool moving, producing, recruiting;
         internal bool Has(EffectKey value)
         {
-            if (Instances != demandSnapshot)
+            var snapshot = Instances;
+            if (snapshot != demandSnapshot)
             {
                 moving = producing = recruiting = false;
-                foreach (var e in Instances)
+                foreach (var e in snapshot)
                 {
                     if (e.Suspended) continue;
                     moving |= e.Value.Equals(EffectCatalog.MovementSpeed);
                     producing |= e.Value.Equals(EffectCatalog.Production);
                     recruiting |= e.Value.Equals(EffectCatalog.RecruitmentGold);
                 }
-                demandSnapshot = Instances;
+                demandSnapshot = snapshot;
             }
             if (value.Equals(EffectCatalog.MovementSpeed)) return moving;
             if (value.Equals(EffectCatalog.Production)) return producing;
