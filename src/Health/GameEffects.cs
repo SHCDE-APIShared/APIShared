@@ -75,12 +75,14 @@ namespace APIShared.Health
             internal EffectSubject Subject;
             internal EffectHealth Fraction;
             internal int Baseline;
+            internal bool Restore;
         }
 
         private sealed class World
         {
             internal EffectSession Session;
             internal readonly Dictionary<long, Life> Health = new Dictionary<long, Life>();
+            internal readonly Dictionary<long, Life> Shields = new Dictionary<long, Life>();
             internal readonly Dictionary<int, Shot> Shots = new Dictionary<int, Shot>();
             internal readonly SortedSet<long> Pending = new SortedSet<long>();
             internal bool BindingsChanged = true;
@@ -179,6 +181,7 @@ namespace APIShared.Health
         {
             EndEffects();
             world = next;
+            if (next != null && ShieldsEnabled) ShieldNative.Reset(true);
             HealthCompanion.Active = next != null;
         }
         private static void AfterRepair()
@@ -194,6 +197,7 @@ namespace APIShared.Health
             DamageNative.SetDemand(false);
             if (world != null) world.Session.Retired = true;
             HealthCompanion.Active = false;
+            ShieldNative.Reset(false);
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
         private static World Attach(EffectSession session)
@@ -205,7 +209,8 @@ namespace APIShared.Health
             session.Dirty = e =>
             {
                 state.BindingsChanged = true;
-                if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth)) return;
+                if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth) &&
+                    !e.Value.Equals(EffectCatalog.MaximumShieldHealth)) return;
                 if (e?.Target.Individual is EffectSubject target) state.Pending.Add(Key(target));
                 else state.Dirty = true;
             };
@@ -221,6 +226,7 @@ namespace APIShared.Health
             PendingLoads.Remove(n.Context.SessionId);
             if (!enabled && staged == null) return;
             world = staged ?? Attach(GameEffects.Catalog.Start());
+            if (ShieldsEnabled) ShieldNative.Reset(true);
             HealthCompanion.Active = true;
             world.Anchor = Now();
         }
@@ -328,11 +334,20 @@ namespace APIShared.Health
             {
                 if (all || Array.BinarySearch(keys, entry.Key) >= 0) CheckBinding(state, entry.Value.Subject);
             }
+            if (all && state.Shields.Count != 0)
+                foreach (var pair in state.Shields.ToArray())
+                    if (!ledger.Units.ContainsKey(pair.Value.Subject.Id) &&
+                        !TryGetSubject(EffectDomain.Unit, pair.Value.Subject.Id, out _))
+                    {
+                        ShieldNative.Publish(pair.Value.Subject.Id, 0, 0);
+                        state.Shields.Remove(pair.Key);
+                    }
             foreach (var key in keys)
             {
                 if (!ledger.Records.TryGetValue(key, out var record)) continue;
                 var domain = record.Kind == HealthObjectKind.Unit ? EffectDomain.Unit : EffectDomain.Building;
                 if (!TryGetSubject(domain, record.Id, out var subject)) continue;
+                RefreshShield(state, record, subject);
                 RefreshHealth(state, record, subject);
             }
             if (!state.Ready)
@@ -480,6 +495,7 @@ namespace APIShared.Health
                     foreach (var number in new[] { attack.Numerator, attack.Denominator })
                     { var data = number.ToByteArray(); w.Write(data.Length); w.Write(data); }
                 }
+                WriteShields(state, w);
                 if (stream.Length > EffectBytes) throw new InvalidDataException("Effects exceed save capacity.");
                 return stream.ToArray();
             }
@@ -528,6 +544,7 @@ namespace APIShared.Health
                         !SHCDESE.API.GameProjectileManagerAPI.Instance.IsValidId(slot)) throw new InvalidDataException();
                     result.Shots.Add(slot, new Shot { Serial = serial, Attack = new AttackSnapshot(source, HitKind.Projectile, type, n, d) });
                 }
+                if (stream.Position < stream.Length) ReadShields(result, r);
                 if (stream.Position != stream.Length) throw new InvalidDataException();
                 return result;
             }

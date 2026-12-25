@@ -16,7 +16,7 @@ matrices can also affect the same quantity.
 | Configuration | Effective implementation | APIShared and remaining limits |
 |---|---|---|
 | Unit Health, health multiplier, structure health | HealthProperty, StructureHealthProperty, HealthMultiplierHandler and UnitTransitionDispatcher handle creation and transitions | Health service plus MaximumHealth. Use the actual unit or building generation. |
-| ShieldHealth | ShieldHealthProperty, separate pool | DamageModifiers observes shield contacts. No proportional shield maximum adapter. |
+| ShieldHealth | ShieldHealthProperty, separate pool | [MaximumShieldHealth](EFFECTS.md#demolisher-shields) preserves the remaining fraction across changes, independently of body HP. |
 | Speed | SpeedProperty sets the type table. EngineerSpeedPatch also changes task constants | UnitVariantValues.Speed then MovementSpeed at tile entry, including existing units. |
 | Running, RunStrength, Knight, Arab Horseman, Bedouin Camel Lancer and Heavy Camel run bonuses | RunningPatch and four RunSpeedBonusProperty handlers | State switches and separate task bonuses stay native. MovementSpeed scales the base period. |
 | AttackRange, EngageRange | UnitRangeProperties, EngageDistancePatch and EngineRangePatch coordinate acquisition and flight | UnitVariantValues.AttackRange for permanent variants. Temporary acquisition and in-flight ballistics would need coordinated snapshots. |

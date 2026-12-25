@@ -49,6 +49,10 @@ namespace APIShared.Modifiers
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
             }
+            else if (value.Equals(EffectCatalog.MaximumShieldHealth))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(ShieldNative.Install, out reason)) return false;
+            }
             else if (EffectCatalog.IsHealing(value))
             {
                 if (healing == null)
@@ -67,7 +71,9 @@ namespace APIShared.Modifiers
                 if (!WorkerOutputEffects.Enable(out reason)) return false;
             }
             else { reason = "Unknown gameplay value."; return false; }
-            if (!GameEffects.Catalog.TryRegisterValue(value, 1, 0, int.MaxValue))
+            bool shield = value.Equals(EffectCatalog.MaximumShieldHealth);
+            if (!GameEffects.Catalog.TryRegisterValue(value, 1, shield ? 1 : 0, shield ? ushort.MaxValue : int.MaxValue) ||
+                (shield && !GameEffects.Catalog.TryRegisterReader(value, HealthRuntime.ReadShield)))
             { reason = "Value registration failed."; return false; }
             Enabled.Add(value);
             return true;

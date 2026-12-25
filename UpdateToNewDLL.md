@@ -3745,3 +3745,14 @@ exposes R9 / 490 as patient and the current context as healer and adds the
 mutable Heal value to RAX. Check 174920 through 174953 (signed maximum,
 cap, bars and retarget) and 1749C7 (percentage). Keep 181340 candidate
 generation and 18DE10 acquisition untouched. No APIShared native patch here.
+
+## Demolisher shield (FBCB9319)
+
+Verify the unsigned word at GameUnit +45A and GlobalId at +94, stride
+490h, unit manager 67E8400h and slot range 1..9999. Check spawn immediate
+1801DD against the Extender setting. At 195DD9..195DEF preserve the CMP
+flags for CMOVNE and keep the original store. At 1A1A72..1A1A89 check
+R13 = unit ID, RDI = image, RBP = slot * 490h, EAX = current, EDX =
+floor(10 * current / maximum) and the -52 stack write. Verify 417..427
+sprite indices. Recheck direct damage at 19307E and fire at 192489.
+Run ShieldEffectTests, EffectAcceptance.shield and MP-effects-host.

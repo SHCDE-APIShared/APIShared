@@ -227,6 +227,9 @@ namespace APIShared.Modifiers
         /// <summary>Shots per package, also the target level for Vanilla group reload.</summary>
         public static readonly EffectKey SiegeAmmoAmount = new EffectKey("APIShared", "siege-ammo-amount");
 
+        /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>
+        public static readonly EffectKey MaximumShieldHealth = new EffectKey("APIShared", "max-shield-health");
+
         /// <summary>Multiplier for health restored by a Bedouin healer. Target the healer.</summary>
         public static readonly EffectKey HealingGiven = new EffectKey("APIShared", "healing-given");
         /// <summary>Multiplier for health restored to a unit by a Bedouin healer. Target the patient.</summary>
@@ -237,7 +240,7 @@ namespace APIShared.Modifiers
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsAmmo(value) || IsHealing(value)) return false;
+            if (IsAmmo(value) || IsHealing(value) || value.Equals(MaximumShieldHealth)) return false;
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
             if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);

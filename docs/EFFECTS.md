@@ -340,3 +340,43 @@ retargeting occurs in the adapter. The simulation owns the contact flag,
 health-bar writes and target changes. A later subscriber may modify Heal.
 No effect is applied if either live identity is unavailable. Direct health
 writes, apothecary scripts, resurrection and shields are outside this event.
+
+## Demolisher shields
+
+Enable GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out reason)
+on every peer during LibraryLoaded. Use positive multipliers and unit targets.
+
+```csharp
+handle.TryApply("reinforcement", EffectCatalog.MaximumShieldHealth,
+    new EffectTarget(domain: EffectDomain.Unit, owner: player,
+        type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_DEMOLISHER)), 1.25m);
+```
+
+Only the Bedouin demolisher has this pool. A base type filter targets the
+base identity. Use the variant key for a specific logical variant or a
+category containing the desired identities. Call GameEffects.Refresh with
+the previous subject after changing its owner or identity. TryInspect
+reports the permanent and applied maxima. The native shield field reports
+remaining points. Projection follows the same simulation boundary as HP.
+
+The permanent input is the Extender spawn setting. While enabled the
+conversion path reads it as well. The global setting is never overwritten.
+A positive basis scales once to 1..65535. A zero setting disables projection.
+A pre-existing pool above an unknown maximum is left alone. Register before
+play and set permanent rules before missions. Direct mid-game changes to
+the global setting do not trigger reconciliation.
+
+Shield fractions are independent of body HP. Native hits and fire consume
+absolute points on the current scale. A broken shield stays broken.
+Example with a 40000 basis and 30001 remaining points. Half capacity shows
+15001. Losing 100 and removing the effect restores 29801. The shield sprite
+uses the applied denominator and remains within the eleven native images.
+
+The optional SHD1 section follows projectile records in the effect snapshot.
+It retains the generation, basis, maximum, remaining count and exact fraction
+for tracked carriers, including unmodified ones for authoritative repair.
+Older snapshots without that section load normally. With the adapter
+absent on single-player load a stored fraction returns to its saved basis.
+Older SDKs cannot interpret saves containing this new section. The session
+and health archive must agree on the live generation. No shield is created
+for portable shields, other units or replacements.

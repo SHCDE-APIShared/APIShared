@@ -166,7 +166,7 @@ coordinated edits and inspection. [Transaction filters](EFFECTS.md#transaction-f
 describe supported coordinates and save compatibility.
 [GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
 recruitment gold, movement rate, [siege ammunition](EFFECTS.md#siege-ammunition),
-[Bedouin healing](EFFECTS.md#bedouin-healing) and individual damage families to the same session.
+[Bedouin healing](EFFECTS.md#bedouin-healing), [demolisher shields](EFFECTS.md#demolisher-shields) and individual damage families to the same session.
 
 `APIShared.Health.HealthModifiers` coordinates initialization-only unit/building
 HP, process-rooted policy handles, saved original bases and linked siege towers.

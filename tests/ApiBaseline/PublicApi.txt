@@ -2882,6 +2882,7 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MarketPrice
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumHealth
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumShieldHealth
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production

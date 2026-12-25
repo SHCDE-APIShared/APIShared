@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Demolisher shields in 0.111.0
+
+- Adjust [shield capacity](docs/EFFECTS.md#demolisher-shields) and display its remaining share across saves and multiplayer repair.
+
 ### Bedouin healing in 0.109.0
 
 - Apply separate multipliers to the healer and the patient in the [same pulse](docs/EFFECTS.md#bedouin-healing).
