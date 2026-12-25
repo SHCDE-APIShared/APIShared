@@ -315,3 +315,28 @@ fifth with Control. Each shot consumes 1 / effective shots of this budget
 and the corresponding fraction of its engine's price. Resolve the lowest
 ammunition first, break ties by global ID and round the combined debit up
 once. A target that cannot receive a shot does not block a cheaper target.
+
+## Bedouin healing
+
+With GameplayEffects.TryEnable register HealingGiven for a multiplier on the
+healer, HealingReceived for a multiplier on the patient, or both. Register
+each value before the first mission. Use unit targets, including current
+owners, individual generations, logical variants and categories. These values
+take no transaction axes.
+
+```csharp
+handle.TryApply("training", EffectCatalog.HealingGiven,
+    new EffectTarget(domain: EffectDomain.Unit, owner: healerOwner), .5m);
+handle.TryApply("recovery", EffectCatalog.HealingReceived,
+    new EffectTarget(patient), 2m);
+```
+
+At the Script Extender Pre event the positive Heal value already includes
+the permanent matrix for the patient's type. Both subjects contribute
+factors before a single rounding step. With a basis of 9, half strength and
+double recovery restore 9 HP, limited to missing health. Zero yield consumes
+the native pulse. No fractional remainder, additional target search or
+retargeting occurs in the adapter. The simulation owns the contact flag,
+health-bar writes and target changes. A later subscriber may modify Heal.
+No effect is applied if either live identity is unavailable. Direct health
+writes, apothecary scripts, resurrection and shields are outside this event.

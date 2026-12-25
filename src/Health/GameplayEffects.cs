@@ -15,6 +15,7 @@ namespace APIShared.Modifiers
     {
         private static readonly HashSet<EffectKey> Enabled = new HashSet<EffectKey>();
         private static IDisposable income;
+        private static IDisposable healing;
 
         /// <summary>Enable one built-in value on Unity during LibraryLoaded before the first lobby.
         /// Repeat on every peer. Returns false with a diagnostic for unsupported values or missing services.
@@ -47,6 +48,11 @@ namespace APIShared.Modifiers
                     try { e.Income = Settlement(e.PlayerId, e.Income); }
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
+            }
+            else if (EffectCatalog.IsHealing(value))
+            {
+                if (healing == null)
+                    healing = UnitR3EventHooks.OnUnitHealByBedouinHealer.Observable.Subscribe(HealingEffects.Pulse);
             }
             else if (EffectCatalog.IsAmmo(value))
             {

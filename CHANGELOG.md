@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Bedouin healing in 0.109.0
+
+- Apply separate multipliers to the healer and the patient in the [same pulse](docs/EFFECTS.md#bedouin-healing).
+
 ### Siege ammunition in 0.108.0
 
 - Apply stone price and ammunition multipliers at reload. See [siege ammunition](docs/EFFECTS.md#siege-ammunition).

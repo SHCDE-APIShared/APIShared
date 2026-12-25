@@ -30,7 +30,7 @@ matrices can also affect the same quantity.
 | BuildingDamage, FortificationDamage, WallDamage, global, wall, tower, civil, demolisher and sapper multipliers | StructureDamagePatch and StructureDamageMultiplierHandler | DamageFor(BuildingDirect/BuildingArea) for reported contacts. Walls represented by tiles and unattributed area hits lack a general attacker filter. |
 | Unit and building fire multipliers and matrices, DiseaseDamage1..3 and disease multiplier | FireAndHealMultipliersConfig, fire matrix loaders and LoadGameGlobals | DamageFor(Fire/Disease) with unit or building selectors. Independent fire resets still apply. |
 | KillingPitDamage, Eunuch area matrix | KillingPitDamageProperty and EunuchAoeDamageMatrixLoader | DamageFor(Trap) for identified pits. No separate Eunuch family. Extreme and Collapse are additional APIShared contact kinds. |
-| Bedouin heal multiplier and heal matrix | BedouinHealMatrixLoader | Healing needs its own recipient, cap and timing contract. Damage factors never create healing. |
+| Bedouin heal multiplier and heal matrix | BedouinHealMatrixLoader | [HealingGiven and HealingReceived](EFFECTS.md#bedouin-healing) apply to the live healer and patient on the Extender pulse. |
 
 ## GameplaySettings and other inputs
 

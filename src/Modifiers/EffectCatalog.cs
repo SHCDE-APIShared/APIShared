@@ -227,11 +227,17 @@ namespace APIShared.Modifiers
         /// <summary>Shots per package, also the target level for Vanilla group reload.</summary>
         public static readonly EffectKey SiegeAmmoAmount = new EffectKey("APIShared", "siege-ammo-amount");
 
+        /// <summary>Multiplier for health restored by a Bedouin healer. Target the healer.</summary>
+        public static readonly EffectKey HealingGiven = new EffectKey("APIShared", "healing-given");
+        /// <summary>Multiplier for health restored to a unit by a Bedouin healer. Target the patient.</summary>
+        public static readonly EffectKey HealingReceived = new EffectKey("APIShared", "healing-received");
+
+        internal static bool IsHealing(EffectKey value) => value.Equals(HealingGiven) || value.Equals(HealingReceived);
         internal static bool IsAmmo(EffectKey value) => value.Equals(SiegeAmmoCost) || value.Equals(SiegeAmmoAmount);
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsAmmo(value)) return false;
+            if (IsAmmo(value) || IsHealing(value)) return false;
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
             if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);

@@ -3735,3 +3735,13 @@ The original signed JGE consumes flags and both paths overwrite RCX.
 Recheck D55B0, 119F90 against GetUnits and 67E8400 + id*490 + 9BA as a
 signed word. Exercise original replay, savings, refunds excluded, partial
 purchase, AI requests, ownership, stale slots and fair reload on both peers.
+
+## Bedouin healing pulse (FBCB9319)
+
+Recheck state 7 of 174100. The target slot at manager + slot*490 + AAC and
+global at AB0 must be live. 1748AE checks the target contact byte AB4.
+174912 reads current HP and 17491A adds ten. The Extender replaces the ADD,
+exposes R9 / 490 as patient and the current context as healer and adds the
+mutable Heal value to RAX. Check 174920 through 174953 (signed maximum,
+cap, bars and retarget) and 1749C7 (percentage). Keep 181340 candidate
+generation and 18DE10 acquisition untouched. No APIShared native patch here.

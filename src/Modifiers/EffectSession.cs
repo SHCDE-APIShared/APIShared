@@ -152,7 +152,7 @@ namespace APIShared.Modifiers
         internal static bool Valid(EffectKey value, EffectTarget target, decimal factor, EffectSubject? source,
             EffectBinding binding, byte[] data) =>
             target != null && EffectCatalog.Supports(value, target.Conditions) &&
-            (!EffectCatalog.IsAmmo(value) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
+            (!(EffectCatalog.IsAmmo(value) || EffectCatalog.IsHealing(value)) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Unit))) &&
             (!value.Equals(EffectCatalog.MarketPrice) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Player))) &&

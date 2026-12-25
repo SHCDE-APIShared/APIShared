@@ -2877,6 +2877,8 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterEffect(APIShared.Modi
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterReader(APIShared.Modifiers.EffectKey value, System.Func<APIShared.Modifiers.EffectSubject, APIShared.Modifiers.EffectContext, APIShared.Modifiers.EffectBasis?> read)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingGiven
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingReceived
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MarketPrice
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumHealth

@@ -93,13 +93,17 @@ See [siege ammunition](EFFECTS.md#siege-ammunition) for the transaction,
 fair distribution and limits. Retain the native stock and signed-word tests
 when updating the DLL. Initial loads remain a separate spawn-time decision.
 
-## 3. Combat (candidate)
+## 3. Combat (in progress)
+
+First slice: [Bedouin healing](EFFECTS.md#bedouin-healing). Verify source,
+patient and cap on actual pulses. Keep attack cadence, projectile timing,
+shields and environmental effects as separate investigations.
 
 - Trace attack cadence, reload, range and engagement separately. Verify acquisition,
   animation, hit timing, flight and retargeting. Compare ordinary and variant
   units while a rate changes mid-action. Never shorten an already launched flight.
-- Define shield maximum and independent remaining fraction. Separate received
-  and outgoing healing, source identity, overheal caps and simultaneous contacts.
+- Define shield maximum and independent remaining fraction. Check simultaneous
+  healers and distinguish other healing sources before broadening coverage.
 - Assess detection, accuracy, run bonuses, trap specialization, fire spread,
   firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
