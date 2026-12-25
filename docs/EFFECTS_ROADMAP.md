@@ -1,0 +1,157 @@
+# Runtime effects roadmap
+
+Working plan for #52. Update the scope, dependencies, evidence and remaining risks
+after each experiment. A candidate here is not a public commitment. The contract
+for released behavior lives in [EFFECTS](EFFECTS.md). Track the source comparison
+in [TWEAKER_VALUES](TWEAKER_VALUES.md).
+
+## Invariants and review gates
+
+1. Identify the owner of the permanent rule and all places reading, showing,
+   checking, consuming or refunding the value. Trace native callers and the
+   installed Extender and Fixes paths before committing to an adapter.
+2. Keep one authority for each calculation. Resolve the real payer, producer or
+   recipient, logical variant and generation. Never infer ownership from selection.
+   Compose nonnegative temporary factors exactly and round once at the native
+   boundary. Document bounds, zeros, accumulated fractions and snapshot timing.
+3. Mods determine duration, conditions and synchronized commands. Keep queries
+   side-effect free. Registration order must not affect peer results. Preserve
+   existing API signatures, save readers and dormant behavior. Check missing
+   providers in SP and strict repair in MP.
+4. For each stage run focused regressions, API compatibility and documentation
+   checks. Test relevant live transactions, save/load, restart, editor and two-peer
+   repair. Coordinate builds and host/client reservations through Tests.ps1.
+   Record which layers were actually exercised. Separate calculations from real
+   transactions and visual checks.
+
+## 1. Shared foundations (implemented and verified)
+
+- Provide a read-only breakdown per subject and value. Include source and instance,
+  permanent input, optional original input, exact combined factor, calculated and
+  observed output. Support registered providers and explicit transaction inputs.
+  Return unavailable for unknown baselines. Keep reads off hot paths.
+- Add typed context filters for goods, materials, manufactured output, trading
+  direction, recruitment site and combat opponent. Intersect with existing
+  owner/type/category selectors. Missing context never broadens a match.
+  Persist filters, preserve old records and reject malformed input. Use attacker
+  identity frozen at launch for defenses. Preserve existing projectile timing.
+- Publish documented common unit, building and goods sets. Keep logical variants
+  independent with explicit category opt-in and deterministic overrides.
+- Apply, update and remove multiple instances atomically under one provider.
+  Validate all members first and publish once. Keep per-instance IDs and binding
+  rules across restore. Test rejection, reentrancy, overlapping groups, stale
+  identities, private state and unchanged snapshots on failure.
+- Exit when providers can explain values without duplicating arithmetic, selectors
+  survive save and repair, and observers cannot see a half-applied group. The
+  separate UnitCosts work owns permanent recruitment prices and menu integration.
+
+### Decisions for stage 1
+
+- Grouping is a write operation scoped to a single definition. Keep normal
+  instance IDs for inspection, save, update and expiry. A mod that controls
+  several durations can end any subset together. Avoid a second lifetime or
+  persistent group identity that would need reconciliation on restore.
+- Maximum HP has a live reader. For transaction values use the permanent input
+  at the decision point. A scalar breakdown cannot predict inventory credits,
+  a movement delay, a rescue decision or the next month's tax base.
+- Output mapping only covers unambiguous production roles. Leave ambiguous
+  workshops and replacement products unfiltered until the final good is known.
+  A site condition needs an explicit recruiting site on every pricing path.
+  Keep ordinary quotes site-independent until admission, display and debit agree.
+- Old saves without context keep the existing wire format. Context-bearing
+  entries require EFF2-capable readers. Include mixed old and new records in
+  future migration tests and use the same release on both peers.
+
+## 2. Transactions and resources (candidate)
+
+- Start with market buy and sell, per payer and good. Trace manual, automatic,
+  AI, lot rounding and ally-transfer valuation. Exclude gifts unless explicitly
+  requested. Test one item, bulk, scarcity, free goods and insufficient funds.
+- Extend construction by material, structure and mapper. Coordinate placement,
+  previews, repair, cancellation and demolition with ConstructionCostModifiers,
+  HumanConstructionCosts and refund policies. Retain the actual payment when
+  restoring or refunding a discounted object. Check walls, partial placement,
+  variant buildings and both owners.
+- Evaluate siege ammunition price and amount together after inventory admission.
+  Verify unchanged charges on failure and no gain from repeated refunds.
+
+## 3. Combat (candidate)
+
+- Trace attack cadence, reload, range and engagement separately. Verify acquisition,
+  animation, hit timing, flight and retargeting. Compare ordinary and variant
+  units while a rate changes mid-action. Never shorten an already launched flight.
+- Define shield maximum and independent remaining fraction. Separate received
+  and outgoing healing, source identity, overheal caps and simultaneous contacts.
+- Assess detection, accuracy, run bonuses, trap specialization, fire spread,
+  firefighting and disease duration only with stable ownership and timing.
+  Require attribution evidence before adding splash or environmental source filters.
+
+## 4. Economy, population and popularity (candidate)
+
+- Separate production speed from output. Test elapsed progress, input consumption,
+  labor, blocked storage and worker replacement. Investigate food consumption,
+  horse regeneration and peasant arrival per owner. Define zero-rate behavior,
+  reservations and saved timer fractions before enabling changes.
+- Assess housing, growth and source-specific signed popularity contributions
+  for tax, food, religion, ale and fear. Preserve penalties under multiplication,
+  reconcile occupied capacity and show the same result in reports.
+- Treat hard limits, permissions, one-shot awards and AI policy as separate
+  mechanisms. Revisit only when there is a coherent reversible scalar.
+
+## 5. Presentation and integration (candidate)
+
+- Optional localized metadata, icons, source, visibility, beneficial/adverse
+  effect and consumer-supplied duration. Show the authoritative transaction
+  breakdown. Avoid revealing hostile private state or driving gameplay from UI.
+- Exercise multiple providers, joins, ownership transfers, missing mods,
+  save upgrades and two-peer divergence. Profile idle and heavily stacked worlds
+  with many units. Set performance budgets from comparable measurements before
+  optimizing. Keep per-step caches bounded and invalidate on identity changes.
+
+## Order and decision points
+
+Work on one transaction family at a time. Start stage 2 with a read-only
+buy/sell quote matrix for two owners and two goods. Compare the displayed,
+authorized and actually paid amounts before connecting any multiplier.
+Advance to writes only if all three use the same price or can share a provider.
+If a path lacks an owner or an unambiguous quantity, record the missing evidence
+and move to construction independently. Require a zero-net-gain cancellation
+test before approving refund support.
+
+Stages 3 and 4 depend on stage 1 and can proceed independently of market work.
+Split cadence from range and output from production time into separate changes.
+For each adapter add a worked example, an opt-in contract, a disabled-path
+regression and a replayable acceptance test. Deliver transaction-specific UI
+together with its calculation. Stage 5 covers cross-mod presentation.
+
+## Evidence and decisions
+
+Record passing and failing scenarios, change rationale and scope adjustments here.
+Prior work established real monthly income, a discounted MakeTroop order, a mill
+delivery and two successive automatic repairs. These runs predate package 1.
+
+### Stage 1 verification
+
+- The shared workspace build with full checks passed after a concurrent input
+  change invalidated the first package. Core passed 1,043 tests. APIShared
+  passed 2,296 with the optional friend consumer scan skipped.
+  Focused cases in [EffectTests](../tests/Core.Tests/EffectTests.cs) cover
+  rejection, observer visibility, reader guards, strict restore, missing
+  categories, transfer, variant matching and the incoming damage cache.
+- EffectAcceptance.foundations passed in isolated SP (run 234). Save and reload
+  preserved both category filters. A failed removal left the group intact.
+  Four calls through the installed yield wrapper at 1.25 produced five units
+  using a temporary worker link. This checks fractional output and excludes
+  transport. A live maximum of 25,000 was still observed when the projection
+  was 50,000. The test confirmed the later projection and return to 25,000.
+  The runner verified restoration of plugins and settings.
+- Coordinated EffectAcceptance.prices and values passed with and without
+  UnitCosts (235 and 236). The discounted slinger cost six in both the HUD
+  and the actual order. The variant quote was 36 in the UnitCosts case.
+- MP-mod-drift-host passed on two computers (237, paired 473, host 13/13,
+  client 6/6). After each of two forced divergences both peers confirmed
+  archer quotes of 20 and 44, speed 6, tax 5 and output 5 for flour versus
+  4 without an output key. These checks cover restored simulation queries.
+  They do not measure transport, pathing or actual purchases in MP.
+- No separate editor, long-duration or per-category live sweep was run in
+  this stage. Recheck relevant scenarios when adding each native adapter.

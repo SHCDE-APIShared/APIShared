@@ -59,8 +59,8 @@ namespace APIShared.Modifiers
             Target = target; Factor = factor; Order = order; Source = source; Binding = binding;
             Data = data; Suspended = suspended; InactiveTicks = elapsed;
         }
-        internal bool Matches(EffectCatalog catalog, EffectSubject subject) =>
-            !Suspended && Target.Matches(catalog, subject) &&
+        internal bool Matches(EffectCatalog catalog, EffectSubject subject, EffectContext context = null) =>
+            !Suspended && (Target.Conditions == null || Target.Conditions.Accepts(catalog, context)) && Target.Matches(catalog, subject) &&
             ((Binding & EffectBinding.SameOwner) == 0 || Source.Value.Owner == subject.Owner);
     }
 
@@ -71,13 +71,20 @@ namespace APIShared.Modifiers
         private readonly EffectKey key;
         internal EffectHandle(EffectSession session, EffectKey key) { this.session = session; this.key = key; }
 
+        /// <summary>Run one synchronous transaction on this definition. Use only the supplied
+        /// draft handle. Return the conjunction of all requested operations. False, a thrown
+        /// exception, any rejected draft operation, no changes or duplicate writes to an ID discard the draft. Exceptions
+        /// propagate. On success observers see the complete state in operation order.
+        /// Outside side effects cannot be undone. Nested transactions are rejected.</summary>
+        public bool TryBatch(Func<EffectHandle, bool> edit) => session.Batch(key, edit);
+
         /// <summary>Installs once. Caller owns duration. An explicit order replaces this definition's default.</summary>
         public bool TryApply(string id, EffectKey value, EffectTarget target, decimal factor, int? order = null,
             EffectSubject? source = null, EffectBinding binding = EffectBinding.None, byte[] state = null)
         {
             if (!EffectKey.IsIdentifier(id) ||
                 !session.Catalog.Values.TryGetValue(value, out var schema) || target == null || !session.Catalog.Known(target) ||
-                !EffectSession.Valid(value, target, factor, source, binding, state) || session.Find(key, id) != null) return false;
+                !EffectSession.Valid(value, target, factor, source, binding, state) || session.Find(key, id) != null) return session.Reject();
             return session.Change(null, new EffectInstance(key, id, value, schema.Version, target, factor,
                 order ?? session.Catalog.Definitions[key], source, binding, Copy(state)), EffectChange.Applied);
         }
@@ -86,7 +93,7 @@ namespace APIShared.Modifiers
         public bool TryUpdate(string id, decimal factor, int? order = null, byte[] state = null)
         {
             var e = session.Find(key, id);
-            if (e == null || e.Suspended || !EffectSession.Valid(e.Value, e.Target, factor, e.Source, e.Binding, state)) return false;
+            if (e == null || e.Suspended || !EffectSession.Valid(e.Value, e.Target, factor, e.Source, e.Binding, state)) return session.Reject();
             return session.Change(e, new EffectInstance(key, id, e.Value, e.Version, e.Target, factor, order ?? e.Order,
                 e.Source, e.Binding, state == null ? e.Data : Copy(state)), EffectChange.Updated);
         }
@@ -94,7 +101,7 @@ namespace APIShared.Modifiers
         public bool TryRemove(string id)
         {
             var e = session.Find(key, id);
-            return e != null && session.Change(e, null, EffectChange.Removed);
+            return e == null ? session.Reject() : session.Change(e, null, EffectChange.Removed);
         }
         /// <summary>Copy of opaque provider state, or null if absent.</summary>
         public byte[] GetState(string id)
@@ -108,7 +115,7 @@ namespace APIShared.Modifiers
         public bool TryResume(EffectInstance e, byte[] state = null)
         {
             if (e == null || !e.Suspended || !key.Equals(e.Definition) || session.Find(key, e.Instance) != e ||
-                !session.Compatible(e) || state?.Length > EffectSession.MaximumState) return false;
+                !session.Compatible(e) || state?.Length > EffectSession.MaximumState) return session.Reject();
             return session.Change(e, new EffectInstance(key, e.Instance, e.Value, e.Version, e.Target, e.Factor, e.Order,
                 e.Source, e.Binding, state == null ? e.Data : Copy(state)), EffectChange.Restored);
         }
@@ -144,7 +151,7 @@ namespace APIShared.Modifiers
         }
         internal static bool Valid(EffectKey value, EffectTarget target, decimal factor, EffectSubject? source,
             EffectBinding binding, byte[] data) =>
-            target != null && (!value.Equals(EffectCatalog.RecruitmentGold) || !target.Individual.HasValue) && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
+            target != null && EffectCatalog.Supports(value, target.Conditions) && (!value.Equals(EffectCatalog.RecruitmentGold) || !target.Individual.HasValue) && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
             !(data?.Length > MaximumState) && ((int)binding & ~15) == 0 &&
             ((binding & EffectBinding.TargetOwner) == 0 || target.Individual.HasValue) &&
             ((binding & ~EffectBinding.TargetOwner) == 0 || source.HasValue) &&
@@ -162,13 +169,20 @@ namespace APIShared.Modifiers
             if (c == 0) c = a.Definition.CompareTo(b.Definition);
             return c != 0 ? c : string.CompareOrdinal(a.Instance, b.Instance);
         }
+        private bool editing;
+        private bool rejected;
+        internal bool Reject()
+        {
+            if (editingDraft) rejected = true;
+            return false;
+        }
         internal bool Change(EffectInstance before, EffectInstance after, EffectChange reason)
         {
-            if (notifying || Retired) return false;
+            if (notifying || Retired || editing || reading) return false;
             if (after != null && IsCurrent != null &&
                 ((after.Target.Individual is EffectSubject target && !IsCurrent(target)) ||
                  (after.Source is EffectSubject source && (after.Binding & ~EffectBinding.TargetOwner) != 0 && !IsCurrent(source))))
-                return false;
+                return Reject();
             var next = new List<EffectInstance>(Instances);
             if (before != null && !next.Remove(before)) return false;
             if (after != null) next.Add(after);
@@ -178,6 +192,29 @@ namespace APIShared.Modifiers
             Notify(reason, after ?? before);
             return true;
         }
+        // A detached draft reuses the same validation, identity checks and copy
+        // rules as a single write. No observer sees a partially published group.
+        internal bool Batch(EffectKey definition, Func<EffectHandle, bool> edit)
+        {
+            if (edit == null || reading || editingDraft || editing || notifying || Retired) return Reject();
+            var draft = new EffectSession(Catalog) { Instances = Instances, IsCurrent = IsCurrent, editingDraft = true };
+            var changes = new List<(EffectChange kind, EffectInstance instance)>();
+            draft.Changed += (kind, e) => changes.Add((kind, e));
+            editing = true;
+            try
+            {
+                if (!edit(draft.For(definition)) || draft.rejected || changes.Count == 0) return false;
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var change in changes)
+                    if (!ids.Add(change.instance.Instance)) return false;
+                Instances = draft.Instances;
+                foreach (var change in changes) Dirty?.Invoke(change.instance);
+                foreach (var change in changes) Notify(change.kind, change.instance);
+                return true;
+            }
+            finally { draft.Retired = true; editing = false; }
+        }
+        private bool editingDraft;
         private void Notify(EffectChange reason, EffectInstance e)
         {
             var handlers = Changed;
@@ -194,7 +231,7 @@ namespace APIShared.Modifiers
         /// <summary>Reconcile a verified transition before evaluation. Pass null for death or removal.</summary>
         public void Transition(EffectSubject previous, EffectSubject? current)
         {
-            if (Retired || notifying) throw new InvalidOperationException("Nested transition.");
+            if (Retired || notifying || editing || reading) throw new InvalidOperationException("Nested transition.");
             if (current.HasValue && !previous.SameSlot(current.Value)) throw new ArgumentException("Slot mismatch.");
             bool retired = !current.HasValue || !previous.SameLife(current.Value);
             if (!retired && previous.Owner == current.Value.Owner) return;
@@ -210,7 +247,7 @@ namespace APIShared.Modifiers
                     removed.Add(e);
                 else if ((target || source) && !retired)
                     keep.Add(new EffectInstance(e.Definition, e.Instance, e.Value, e.Version,
-                        target ? new EffectTarget(current, e.Target.Domain, e.Target.Owner, e.Target.Type, e.Target.Categories.ToArray()) : e.Target,
+                        target ? new EffectTarget(current, e.Target.Domain, e.Target.Owner, e.Target.Type, e.Target.Categories.ToArray()).WithContext(e.Target.Conditions) : e.Target,
                         e.Factor, e.Order, source ? current : e.Source, e.Binding, e.Data, e.Suspended, e.InactiveTicks));
                 else keep.Add(e);
             }
@@ -255,21 +292,26 @@ namespace APIShared.Modifiers
             return false;
         }
 
-        internal bool Applies(EffectSubject subject, EffectKey value)
+        internal bool Applies(EffectSubject subject, EffectKey value, EffectContext context = null)
         {
             foreach (var e in Instances)
-                if (e.Value.Equals(value) && e.Matches(Catalog, subject)) return true;
+                if (e.Value.Equals(value) && e.Matches(Catalog, subject, context)) return true;
             return false;
         }
 
         /// <summary>Simulation-thread quote before a unit exists. Uses unit group filters only.
         /// Supply the actual payer and original or variant key. Returns the permanent price without demand.</summary>
-        public int RecruitmentPrice(int player, EffectKey type, int permanentGold)
+        public int RecruitmentPrice(int player, EffectKey type, int permanentGold) =>
+            RecruitmentPrice(player, type, permanentGold, null);
+
+        /// <summary>Quote for a provider that knows the logical site at admission and payment.
+        /// Without an explicit site, site-specific requirements do not participate.</summary>
+        public int RecruitmentPrice(int player, EffectKey type, int permanentGold, EffectContext context)
         {
             if (player <= 0 || !type.Valid || permanentGold < 0) throw new ArgumentException("Invalid recruitment quote.");
             if (!Has(EffectCatalog.RecruitmentGold)) return permanentGold;
             var subject = new EffectSubject(EffectDomain.Unit, 1, 1, 1, type, player);
-            return Evaluate(subject, EffectCatalog.RecruitmentGold, permanentGold);
+            return Evaluate(subject, EffectCatalog.RecruitmentGold, permanentGold, context);
         }
 
         private readonly Dictionary<int, (EffectSubject Subject, ushort Base, ushort Result)> movement =
@@ -301,10 +343,10 @@ namespace APIShared.Modifiers
             return (ushort)BigInteger.Max(0, BigInteger.Min(slowest, period - 1));
         }
 
-        internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value)
+        internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value, EffectContext context = null)
         {
             foreach (var e in Instances)
-                if (e.Value.Equals(value) && e.Matches(Catalog, subject)) yield return ValueModifierContribution.Factor(e.Factor);
+                if (e.Value.Equals(value) && e.Matches(Catalog, subject, context)) yield return ValueModifierContribution.Factor(e.Factor);
         }
         /// <summary>Compose once from the provider's permanent baseline.</summary>
         public int Evaluate(EffectSubject subject, EffectKey value, int baseline)

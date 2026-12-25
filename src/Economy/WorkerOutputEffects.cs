@@ -59,6 +59,25 @@ namespace APIShared.Economy
             finally { *slot = previous; }
         }
 
+        // Final goods only. Multi-product workshops and replacement recipes need
+        // a confirmed product at this point, so they omit that coordinate.
+        private static EffectContext Output(eGoods good) => new EffectContext(EffectAxis.Output, GameEffects.Good(good));
+        private static readonly Dictionary<eChimps, EffectContext> Outputs = new Dictionary<eChimps, EffectContext>
+        {
+            [eChimps.CHIMP_TYPE_WOODCUTTER] = Output(eGoods.STORED_WOOD_PLANKS),
+            [eChimps.CHIMP_TYPE_QUARRY_GRUNT] = Output(eGoods.STORED_STONE_BLOCKS),
+            [eChimps.CHIMP_TYPE_PITCHMAN] = Output(eGoods.STORED_PITCH_RAW),
+            [eChimps.CHIMP_TYPE_FARMER_WHEAT] = Output(eGoods.STORED_RAW_WHEAT),
+            [eChimps.CHIMP_TYPE_FARMER_HOPS] = Output(eGoods.STORED_RAW_HOPS),
+            [eChimps.CHIMP_TYPE_FARMER_APPLE] = Output(eGoods.STORED_FOOD_FRUIT),
+            [eChimps.CHIMP_TYPE_FARMER_CATTLE] = Output(eGoods.STORED_FOOD_CHEESE),
+            [eChimps.CHIMP_TYPE_MILLER] = Output(eGoods.STORED_FLOUR),
+            [eChimps.CHIMP_TYPE_BAKER] = Output(eGoods.STORED_FOOD_BREAD),
+            [eChimps.CHIMP_TYPE_BREWER] = Output(eGoods.STORED_FOOD_ALE),
+            [eChimps.CHIMP_TYPE_MINER2] = Output(eGoods.STORED_IRON_INGOTS),
+            [eChimps.CHIMP_TYPE_HUNTER] = Output(eGoods.STORED_FOOD_MEAT)
+        };
+
         private static bool Prepare(int input, long* entry)
         {
             var session = GameEffects.Current;
@@ -70,13 +89,14 @@ namespace APIShared.Economy
             if (!UnitAccess.TryGetById(actor, out GameUnit* worker, out _) ||
                 worker->r_ControllableForPlayerId < 1 || worker->r_ControllableForPlayerId > GamePlayerManagerAPI.MAX_PLAYERS ||
                 !GameEffects.TryGet(EffectDomain.Building, worker->r_LinkedProductionBuildingId, out var home) ||
-                home.GlobalId != worker->r_LinkedProductionBuildingGlobalId || home.Owner != worker->r_ControllableForPlayerId ||
-                !session.Applies(home, EffectCatalog.Production)) return false;
+                home.GlobalId != worker->r_LinkedProductionBuildingGlobalId || home.Owner != worker->r_ControllableForPlayerId) return false;
             var role = worker->r_UnitChimp;
             if (role == eChimps.CHIMP_TYPE_QUARRY_OX) role = eChimps.CHIMP_TYPE_QUARRY_GRUNT;
             if (role == eChimps.CHIMP_TYPE_MILLER || !WorkerProductionCompiler.IsWorker(role)) return false;
+            Outputs.TryGetValue(role, out var output);
+            if (!session.Applies(home, EffectCatalog.Production, output)) return false;
             var basis = rules.GetEntry(role, WorkerProductionRuntime.IsAiRole(home.Owner), input);
-            session.GetRatio(home, EffectCatalog.Production, 1, out var n, out var d);
+            session.GetRatio(home, EffectCatalog.Production, 1, output, out var n, out var d);
             if (n == d) return false;
             int limit = WorkerProductionCompiler.MaximumBase(rules.FixedBonusPercent, role,
                 WorkerProductionCompiler.MaximumFearBonus(rules.FearBonusByLevel));

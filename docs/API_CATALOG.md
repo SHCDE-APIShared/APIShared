@@ -161,6 +161,9 @@ HP, market base prices, popularity, fear popularity and AI sale policies expose
 these stages while retaining their own safety and legacy contracts.
 
 For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+Use [atomic batches and value breakdowns](EFFECTS.md#groups-and-inspection) for
+coordinated edits and inspection. [Transaction filters](EFFECTS.md#transaction-filters)
+describe supported coordinates and save compatibility.
 [GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
 recruitment gold, movement rate and individual damage families to the same session.
 

@@ -15,6 +15,118 @@ public sealed class EffectTests
     }
 
     [TestMethod]
+    public void BatchPublishesOnceAndRejectsPartialEdits()
+    {
+        var c = Catalog();
+        var s = c.Start();
+        var h = s.For(A);
+        var target = new EffectTarget(Target);
+        int notifications = 0, expected = 2;
+        bool partial = false;
+        s.Changed += (_, e) =>
+        {
+            notifications++;
+            partial |= s.GetActive(Target).Length != expected || h.TryRemove("a");
+        };
+        Assert.IsTrue(h.TryBatch(b => b.TryApply("a", EffectCatalog.MaximumHealth, target, 2) &&
+            b.TryApply("b", EffectCatalog.Incoming, target, .5m)));
+        var before = s.Capture();
+        Assert.IsFalse(h.TryBatch(b => { b.TryRemove("missing"); return b.TryRemove("b"); }));
+        Assert.IsFalse(h.TryBatch(b => b.TryUpdate("a", 3) && b.TryUpdate("a", 4)));
+        Assert.IsFalse(h.TryBatch(b => b.TryRemove("a") && b.TryUpdate("b", -1)));
+        Assert.ThrowsExactly<System.InvalidOperationException>(() => h.TryBatch(b =>
+        { b.TryRemove("b"); throw new System.InvalidOperationException(); }));
+        CollectionAssert.AreEqual(before, s.Capture());
+        Assert.AreEqual(2, notifications);
+        Assert.IsTrue(h.TryBatch(b => b.TryUpdate("a", 4) && b.TryUpdate("b", .25m)));
+        Assert.AreEqual(40, s.Evaluate(Target, EffectCatalog.MaximumHealth, 10));
+        expected = 0;
+        Assert.IsTrue(h.TryBatch(b => b.TryRemove("a") && b.TryRemove("b")));
+        Assert.AreEqual(6, notifications);
+        Assert.IsFalse(partial);
+    }
+
+    [TestMethod]
+    public void ExplainIsOrderedExactAndReaderCannotMutate()
+    {
+        var c = Catalog();
+        var value = new EffectKey("shop", "cost");
+        Assert.IsTrue(c.TryRegisterValue(value, 1, 0, 130));
+        EffectSession s = null;
+        bool mutated = false;
+        Assert.IsTrue(c.TryRegisterReader(value, (subject, facts) =>
+        {
+            mutated = s.For(A).TryRemove("a");
+            return new EffectBasis(120, 100, 125);
+        }));
+        s = c.Start();
+        Assert.IsFalse(c.TryRegisterReader(value, (_, _) => null));
+        Assert.IsTrue(s.For(B).TryApply("b", value, new(owner: 2), 0.8m));
+        Assert.IsTrue(s.For(A).TryApply("a", value, new(Target), 1.5m));
+        Assert.IsTrue(s.TryInspect(Target, value, out var result));
+        Assert.IsFalse(mutated);
+        Assert.AreEqual(100, result.Basis.Original);
+        Assert.AreEqual(125, result.Basis.Observed);
+        Assert.AreEqual("a", result.Contributions[0].Instance);
+        Assert.AreEqual(6, (int)result.Numerator);
+        Assert.AreEqual(5, (int)result.Denominator);
+        Assert.AreEqual(130, result.Calculated);
+        Assert.IsTrue(s.For(A).TryRemove("a"));
+        Assert.AreEqual(2, result.Contributions.Count);
+        Assert.IsFalse(s.TryInspect(Target, EffectCatalog.Outgoing, out _));
+    }
+
+    [TestMethod]
+    public void ContextIsCanonicalAndSurvivesTransferSuspensionAndRepair()
+    {
+        var value = new EffectKey("shop", "price");
+        var wood = new EffectKey("base", "wood");
+        var materials = new EffectKey("shop", "materials");
+        var c = Catalog();
+        Assert.IsTrue(c.TryRegisterValue(value, 1, 0, 200));
+        Assert.IsTrue(c.TryRegisterCategory(materials, true));
+        Assert.IsTrue(c.TryAssign(A, materials, wood, true));
+        var s = c.Start();
+        var facts = new EffectContext(EffectAxis.Good, wood).And(EffectAxis.Trade, EffectContext.Buy);
+        var filter = new EffectContext(EffectAxis.Trade, EffectContext.Buy).And(EffectAxis.Good, materials, true);
+        var t = new EffectTarget(Target).WithContext(filter);
+        Assert.IsTrue(s.For(A).TryApply("sale", value, t, .5m));
+        Assert.IsTrue(s.For(B).TryApply("all", value, new(), 2));
+        Assert.AreEqual(40, s.Evaluate(Target, value, 20));
+        Assert.AreEqual(40, s.Evaluate(Target, value, 20, new(EffectAxis.Good, wood)));
+        Assert.AreEqual(20, s.Evaluate(Target, value, 20, facts));
+        Assert.ThrowsExactly<System.ArgumentException>(() => s.GetActive(Target, filter));
+        Assert.ThrowsExactly<System.ArgumentException>(() => facts.And(EffectAxis.Good, wood));
+        var next = new EffectSubject(Target.Domain, Target.Id, Target.GlobalId, Target.Generation, Knight, 3);
+        s.Transition(Target, next);
+        var data = s.Capture();
+        var repaired = EffectSession.Prepare(c, data, true);
+        CollectionAssert.AreEqual(data, repaired.Capture());
+        Assert.AreEqual(2, repaired.GetActive(next, facts).Length);
+        var absent = EffectSession.Prepare(new EffectCatalog(), data, false);
+        var resumed = EffectSession.Prepare(c, absent.Capture(), true);
+        Assert.IsTrue(resumed.For(A).TryResume(resumed.For(A).GetSuspended()[0]));
+        Assert.AreEqual(10, resumed.Evaluate(next, value, 20, facts));
+        Assert.ThrowsExactly<System.IO.InvalidDataException>(() => EffectSession.Prepare(new EffectCatalog(), data, true));
+    }
+
+    [TestMethod]
+    public void DefenseMatchesLaunchTypeAndNeverReusesAnotherAttackersRatio()
+    {
+        var c = Catalog();
+        var s = c.Start();
+        var target = new EffectTarget(Target).WithContext(new EffectContext(EffectAxis.Opponent, Knight));
+        Assert.IsFalse(s.For(A).TryApply("bad", EffectCatalog.Outgoing, target, 2));
+        Assert.IsTrue(s.For(A).TryApply("armor", EffectCatalog.Incoming, target, .5m));
+        var other = new EffectSubject(EffectDomain.Unit, 2, 1, 1, new("variant", "knight"), 1);
+        int Hit(EffectSubject? source) => s.ResolveHit(s.CaptureAttack(source, HitKind.Projectile), Target, 10, 100, 100).Damage;
+        Assert.AreEqual(5, Hit(Target));
+        Assert.AreEqual(10, Hit(other));
+        Assert.AreEqual(5, Hit(Target));
+        Assert.AreEqual(10, Hit(null));
+    }
+
+    [TestMethod]
     public void MovementCacheTracksOwnerAndDelayWithoutAllocatingOnHits()
     {
         var catalog = Catalog();

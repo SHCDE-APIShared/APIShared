@@ -34,6 +34,10 @@ namespace APIShared.Modifiers
             .Distinct().ToDictionary(x => x, x => new EffectKey("APIShared", "unit/" + x));
         private static readonly Dictionary<eStructs, EffectKey> Buildings = Enum.GetValues(typeof(eStructs)).Cast<eStructs>()
             .Distinct().ToDictionary(x => x, x => new EffectKey("APIShared", "building/" + x));
+        /// <summary>Stable stored good identity for transaction filters. Rejects sentinels.</summary>
+        public static EffectKey Good(eGoods good) => good > eGoods.STORED_NULL && good < eGoods.Count
+            ? new EffectKey("APIShared", "good/" + good) : throw new ArgumentOutOfRangeException(nameof(good));
+
         /// <summary>Stable original unit type distinct from any variant.</summary>
         public static EffectKey Unit(eChimps type) => Units.TryGetValue(type, out var key) ? key : new EffectKey("APIShared", "unit/" + type);
         /// <summary>Stable original structure type distinct from any variant.</summary>
@@ -105,6 +109,7 @@ namespace APIShared.Health
         {
             if (!IsAvailable) throw new InvalidOperationException(UnavailableReason);
             var catalog = GameEffects.Catalog;
+            catalog.TryRegisterReader(EffectCatalog.MaximumHealth, ReadMaximum);
             var defaults = new EffectKey("APIShared", "defaults");
             foreach (var category in new[] { GameEffects.Ranged, GameEffects.HeavyArmor, GameEffects.Gatehouses })
                 catalog.TryRegisterCategory(category, true);
@@ -115,6 +120,7 @@ namespace APIShared.Health
                 catalog.TryAssign(defaults, GameEffects.HeavyArmor, GameEffects.Unit(type), true, int.MinValue);
             foreach (var type in new[] { eStructs.STRUCT_GATE_MAIN, eStructs.STRUCT_GATE_INNER, eStructs.STRUCT_GATE_WOOD })
                 catalog.TryAssign(defaults, GameEffects.Gatehouses, GameEffects.Building(type), true, int.MinValue);
+            EffectCategories.Register(catalog, defaults);
             var registration = new VersionedSaveDataRegistration(APISharedPlugin.PluginGuid, "APIShared.Effects", 1, 1,
                 Parts, WriteEffects, ReadEffects)
             { SimulationRelevant = true, RequireAtomicWrite = true, Companion = HealthCompanion };
@@ -125,6 +131,28 @@ namespace APIShared.Health
             }, out var diagnostic)) throw new InvalidOperationException(diagnostic.ToString());
             catalog.Changed = RegisterEffects;
             if (catalog.Definitions.Count != 0) RegisterEffects();
+        }
+
+        private static EffectBasis? ReadMaximum(EffectSubject subject, EffectContext context)
+        {
+            if (world == null || subject.Domain == EffectDomain.Player ||
+                !TryGetSubject(subject.Domain, subject.Id, out var live) || !subject.SameLife(live) ||
+                subject.Owner != live.Owner || !ledger.Records.TryGetValue(Key(subject), out var record)) return null;
+            int observed;
+            if (subject.Domain == EffectDomain.Unit)
+            {
+                if (!UnitAccess.TryGetById(subject.Id, out GameUnit* unit, out _)) return null;
+                observed = checked((int)unit->r_MaxHealth);
+            }
+            else
+            {
+                if (!TryBuilding(subject.Id, out var building)) return null;
+                observed = building->r_MaxHealth;
+            }
+            if (observed <= 0) return null;
+            int permanent = world.Health.TryGetValue(record.Key, out var life) && life.Subject.SameLife(subject)
+                ? life.Baseline : observed;
+            return new EffectBasis(permanent, checked((int)record.Basis), observed);
         }
 
         private static void RegisterEffects()

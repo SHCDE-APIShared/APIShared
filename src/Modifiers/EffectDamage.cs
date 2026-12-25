@@ -140,34 +140,42 @@ namespace APIShared.Modifiers
         // A slot can only retain its latest generation. The immutable contribution array
         // changes on every mutation and restore, invalidating both sides together.
         private EffectInstance[] cachedInstances;
-        private readonly Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject subject, BigInteger n, BigInteger d)> ratios =
-            new Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject, BigInteger, BigInteger)>();
-        private void CombatRatio(EffectSubject subject, bool outgoing, HitKind kind, out BigInteger n, out BigInteger d)
+        private readonly Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject subject, EffectKey opponent, BigInteger n, BigInteger d)> ratios =
+            new Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject, EffectKey, BigInteger, BigInteger)>();
+        private bool contextualDefense;
+        private void CombatRatio(EffectSubject subject, bool outgoing, HitKind kind, out BigInteger n, out BigInteger d,
+            EffectSubject? attacker = null)
         {
             if (cachedInstances != Instances)
             {
                 ratios.Clear();
                 cachedInstances = Instances;
+                contextualDefense = false;
+                foreach (var e in Instances)
+                    if (!e.Suspended && e.Target.Conditions != null && EffectCatalog.IsIncoming(e.Value))
+                    { contextualDefense = true; break; }
             }
             if (Instances.Length == 0) { n = d = BigInteger.One; return; }
             var key = (subject.Domain, subject.Id, outgoing, kind);
-            if (ratios.TryGetValue(key, out var cached) && cached.subject.SameLife(subject) && cached.subject.Owner == subject.Owner)
+            var opponent = contextualDefense && attacker.HasValue ? attacker.Value.Type : default;
+            if (ratios.TryGetValue(key, out var cached) && cached.subject.SameLife(subject) && cached.subject.Owner == subject.Owner && cached.opponent.Equals(opponent))
             {
                 n = cached.n; d = cached.d;
                 return;
             }
             var value = outgoing ? EffectCatalog.Outgoing : EffectCatalog.Incoming;
-            ValueModifierPlan.Create(Factors(subject, value)).GetExactRatio(1, out n, out d);
+            var context = opponent.Valid ? new EffectContext(EffectAxis.Opponent, opponent) : null;
+            ValueModifierPlan.Create(Factors(subject, value, context)).GetExactRatio(1, out n, out d);
             if ((uint)kind <= (uint)HitKind.Collapse)
             {
                 var family = EffectCatalog.DamageFor(kind, outgoing);
-                if (Catalog.Values.ContainsKey(family) && Applies(subject, family))
+                if (Catalog.Values.ContainsKey(family) && Applies(subject, family, context))
                 {
-                    GetRatio(subject, family, 1, out var fn, out var fd);
+                    GetRatio(subject, family, 1, context, out var fn, out var fd);
                     n *= fn; d *= fd;
                 }
             }
-            ratios[key] = (subject, n, d);
+            ratios[key] = (subject, opponent, n, d);
         }
 
         /// <summary>Freeze attack-side factors at launch or at contact for a nonprojectile attack.</summary>
@@ -203,7 +211,7 @@ namespace APIShared.Modifiers
             var ordered = rules == null ? Array.Empty<HitRule>() : rules.OrderBy(x => x.Order).ThenBy(x => x.Key).ToArray();
             if (ordered.Length > 1 && ordered.Select(x => x.Key).Distinct().Count() != ordered.Length)
                 throw new ArgumentException("Duplicate hit rule.");
-            CombatRatio(target, false, attack.Kind, out var n, out var d);
+            CombatRatio(target, false, attack.Kind, out var n, out var d, attack.Source);
             if (ordered.Length != 0)
             {
                 var factors = ordered.Select(x => ValueModifierContribution.Factor(x.Factor));

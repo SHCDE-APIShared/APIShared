@@ -74,6 +74,99 @@ if (GameEffects.TryGet(EffectDomain.Unit, unitId, out var unit))
   leaves the existing HP save route in place. External edits to a completed
   save and storage hardware failures are outside this guarantee.
 
+## Groups and inspection
+
+A group is a synchronous transaction over stable instance names within one
+definition. Use the same names to edit or remove the members later. The session
+does not invent a shared timer or bind unrelated lifetimes. Independent bindings
+can retire individual members. If a member is absent the whole requested edit
+fails. For updates after load reacquire the handle from the new session.
+
+```csharp
+var handle = session.For(key);
+var self = new EffectTarget(unit);
+bool added = handle.TryBatch(draft =>
+    draft.TryApply("rage/strike", EffectCatalog.Outgoing, self, 1.5m) &&
+    draft.TryApply("rage/risk", EffectCatalog.Incoming, self, 1.3m));
+bool changed = added && handle.TryBatch(draft =>
+    draft.TryUpdate("rage/strike", 1.2m) && draft.TryUpdate("rage/risk", 1.1m));
+bool removed = changed && handle.TryBatch(draft =>
+    draft.TryRemove("rage/risk") && draft.TryRemove("rage/strike"));
+```
+
+Only use the supplied draft handle during the callback. A rejection even when
+ignored, a duplicate ID within the transaction, false return or exception discards
+the draft. Exceptions propagate. The draft expires on return. Observers receive
+ordinary events in edit order with the full new snapshot already visible. Keep
+side effects outside the callback. A batch groups publication, not the native
+application points. HP projection still runs on the simulation tick.
+
+For a live subject use `TryInspect(subject, value, out var report)` on the simulation
+thread. MaximumHealth reads the initialization ledger basis, permanent maximum and
+observed native maximum from the same life. The original input is what the health
+provider captured, which can include earlier changes. A pending projection, tower
+proxy or domain limit can explain a difference between Calculated and Observed.
+A missing pool, stale generation or absent reader returns false.
+
+For custom values register one pure reader with `TryRegisterReader` after
+`TryRegisterValue` and before freeze. Return an EffectBasis or null if unavailable.
+This optional diagnostic function is not a simulation input. Do not retain native
+pointers or use inspection to synchronize a command. Recursive inspection and
+writes to the same session during a read are rejected. Reader failures go to
+ObserverFailed. For transaction data known only at the application point use
+`session.Explain(subject, value, new EffectBasis(permanent, original), context)`.
+Contributions is an ordered, detached list. Numerator and Denominator represent
+the combined factor independently of the baseline, including when it is zero.
+Calculated rounds the scalar once using the same bounds as Evaluate. It does not
+advance production credits, convert a movement rate to a step delay, reconstruct
+an in-flight attack or settle gold. Use the respective live adapter for those
+results. Do not use the already discounted quote as a permanent input.
+
+## Transaction filters
+
+```csharp
+var target = new EffectTarget(domain: EffectDomain.Building, owner: 2)
+    .WithContext(new EffectContext(EffectAxis.Output, EffectCategories.Materials, category: true));
+bool supply = session.For(key).TryApply("supply", EffectCatalog.Production, target, 1.25m);
+var planks = new EffectContext(EffectAxis.Output, GameEffects.Good(eGoods.STORED_WOOD_PLANKS));
+var explanation = session.Explain(building, EffectCatalog.Production, new EffectBasis(4), planks);
+var active = session.GetActive(building, planks);
+```
+
+WithContext returns a copy and replaces any prior conditions. Combine coordinates
+with And before attaching. Each axis is unique. Supply exact facts at evaluation.
+Queries without context find only unconditional matches. Ordinary subject category
+requirements and context requirements intersect. Use TryGet to inspect a coordinate.
+GameEffects.Good accepts stored goods excluding sentinels. An exact variant key
+never implicitly matches its carrier.
+
+| Axis | Supplying path |
+|---|---|
+| Opponent | Incoming or per-kind incoming damage at contact uses the logical attacker type frozen at launch. For archers versus cavalry, target cavalry with an incoming factor conditional on the archer. Unknown sources do not match. Outgoing effects cannot depend on a future victim. |
+| Output | Production uses the final good for wood, quarry, pitch, wheat, hops, apple, cattle, mill, baker, brewer, iron and hunter roles. Multi-product workshops and tanner replacements omit this coordinate. The verified home building remains mandatory. |
+| RecruitmentSite | Explicit RecruitmentPrice overload for providers that know the same logical recruiting site at admission and payment. Ordinary quotes without a site omit it. |
+| Good, Material, Trade | Custom transaction providers can pass exact good, material and Buy or Sell keys. No native trade or construction change is implied. |
+
+Built-in values reject unrelated conditions. Old EFF1 archives remain readable
+and are emitted whenever no instance needs contextual selectors. EFF2 stores
+ordered axes and category flags per instance. Older implementations cannot load
+EFF2. Use matching builds on every peer. Missing categories suspend entries in
+SP and fail strict repair. Conditions persist across ownership updates, save and
+resync. The outer save registration and opaque provider payloads remain unchanged.
+
+## Shared categories
+
+The original Ranged, HeavyArmor and Gatehouses sets retain their membership.
+[EffectCategories](../src/Health/EffectCategories.cs) lists exact public defaults
+for infantry, cavalry, three recruitment cultures, siege engines, lords, healers,
+productive workers, civilians, farms, food and equipment producers, towers,
+housing, religion, military, economy, defenses, foods, materials, weapons,
+armor, raw and processed goods. Sets may overlap. Use explicit assignments for
+variants or corrections during setup, for example
+`GameEffects.Catalog.TryAssign(key, EffectCategories.Cavalry, GameEffects.UnitVariant(MyPlugin.Guid, "scout"), true)`.
+Use Contains to read final membership. Category changes participate in the peer manifest.
+See the [working roadmap](EFFECTS_ROADMAP.md) for future adapters.
+
 ## Live values
 
 During LibraryLoaded, register your effect definition as above and enable each required

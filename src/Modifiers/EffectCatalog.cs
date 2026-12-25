@@ -123,6 +123,17 @@ namespace APIShared.Modifiers
         public EffectKey? Type { get; }
         /// <summary>Required category memberships.</summary>
         public IReadOnlyList<EffectKey> Categories { get; }
+        /// <summary>Optional transaction requirements. Missing transaction data never matches.</summary>
+        public EffectContext Conditions { get; private set; }
+
+        /// <summary>Returns a copy with the supplied conditions replacing any previous ones.</summary>
+        public EffectTarget WithContext(EffectContext conditions)
+        {
+            var copy = (EffectTarget)MemberwiseClone();
+            copy.Conditions = conditions;
+            return copy;
+        }
+
         /// <summary>Combine selectors. Category inputs are copied and deduplicated.</summary>
         public EffectTarget(EffectSubject? individual = null, EffectDomain? domain = null,
             int? owner = null, EffectKey? type = null, params EffectKey[] categories)
@@ -147,7 +158,7 @@ namespace APIShared.Modifiers
     }
 
     /// <summary>Build on one setup thread before starting a simulation. Starting a session freezes definitions.</summary>
-    public sealed class EffectCatalog
+    public sealed partial class EffectCatalog
     {
         private readonly Dictionary<EffectKey, bool> categories = new Dictionary<EffectKey, bool>();
         private readonly Dictionary<(EffectKey, EffectKey), (int order, EffectKey writer, bool included)> members =
@@ -204,6 +215,17 @@ namespace APIShared.Modifiers
         {
             if ((uint)kind >= DamageKeys.Length / 2) throw new ArgumentOutOfRangeException(nameof(kind));
             return DamageKeys[(int)kind * 2 + (outgoing ? 1 : 0)];
+        }
+        internal static bool IsIncoming(EffectKey value) => value.Equals(Incoming) ||
+            (Array.IndexOf(DamageKeys, value) & 1) == 0;
+        internal static bool Supports(EffectKey value, EffectContext conditions)
+        {
+            if (conditions == null) return true;
+            if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
+            if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);
+            if (value.Equals(RecruitmentGold)) return conditions.Only(EffectAxis.RecruitmentSite);
+            return !value.Equals(MaximumHealth) && !value.Equals(MovementSpeed) && !value.Equals(TaxIncome) &&
+                !value.Equals(Outgoing) && !IsDamageKey(value);
         }
         internal static bool IsDamageKey(EffectKey key) => Array.IndexOf(DamageKeys, key) >= 0;
         /// <summary>Creates a separate registry with the three built-in values.</summary>
@@ -262,7 +284,8 @@ namespace APIShared.Modifiers
         /// <summary>Returns the winning membership for a logical type.</summary>
         public bool Contains(EffectKey category, EffectKey type) =>
             members.TryGetValue((category, type), out var member) && member.included;
-        internal bool Known(EffectTarget target) => target.Categories.All(categories.ContainsKey);
+        internal bool Known(EffectTarget target) => target.Categories.All(categories.ContainsKey) &&
+            (target.Conditions == null || target.Conditions.Known(categories));
         /// <summary>Creates isolated state. Consumers sharing a simulation must share the same session.</summary>
         public EffectSession Start() { Frozen = true; return new EffectSession(this); }
     }

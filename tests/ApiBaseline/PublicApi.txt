@@ -2840,12 +2840,33 @@ APIShared.Modifiers.DamageModifiers | public static class APIShared.Modifiers.Da
 APIShared.Modifiers.DamageModifiers | public static bool TryEnable(out string reason)
 APIShared.Modifiers.DamageModifiers | public static bool TryRegister(APIShared.Modifiers.EffectKey key, System.Func<APIShared.Modifiers.DamageContext, APIShared.Modifiers.HitRule> rule, System.Action<APIShared.Modifiers.HitDecision> complete, out string reason)
 APIShared.Modifiers.DamageModifiers | public static event System.Action<APIShared.Modifiers.HitDecision> Applied
+APIShared.Modifiers.EffectAxis | public enum APIShared.Modifiers.EffectAxis : byte
+APIShared.Modifiers.EffectAxis | Good = 1
+APIShared.Modifiers.EffectAxis | Material = 2
+APIShared.Modifiers.EffectAxis | Opponent = 4
+APIShared.Modifiers.EffectAxis | Output = 3
+APIShared.Modifiers.EffectAxis | RecruitmentSite = 5
+APIShared.Modifiers.EffectAxis | Trade = 6
+APIShared.Modifiers.EffectBasis | public struct APIShared.Modifiers.EffectBasis
+APIShared.Modifiers.EffectBasis | public .ctor(int permanent, int? original = null, int? observed = null)
+APIShared.Modifiers.EffectBasis | public int Permanent { get; }
+APIShared.Modifiers.EffectBasis | public int? Observed { get; }
+APIShared.Modifiers.EffectBasis | public int? Original { get; }
 APIShared.Modifiers.EffectBinding | public enum APIShared.Modifiers.EffectBinding : int
 APIShared.Modifiers.EffectBinding | None = 0
 APIShared.Modifiers.EffectBinding | SameOwner = 8
 APIShared.Modifiers.EffectBinding | SourceAlive = 2
 APIShared.Modifiers.EffectBinding | SourceOwner = 4
 APIShared.Modifiers.EffectBinding | TargetOwner = 1
+APIShared.Modifiers.EffectBreakdown | public sealed class APIShared.Modifiers.EffectBreakdown
+APIShared.Modifiers.EffectBreakdown | public APIShared.Modifiers.EffectBasis Basis { get; }
+APIShared.Modifiers.EffectBreakdown | public APIShared.Modifiers.EffectContext Context { get; }
+APIShared.Modifiers.EffectBreakdown | public APIShared.Modifiers.EffectKey Value { get; }
+APIShared.Modifiers.EffectBreakdown | public APIShared.Modifiers.EffectSubject Subject { get; }
+APIShared.Modifiers.EffectBreakdown | public System.Collections.Generic.IReadOnlyList<APIShared.Modifiers.EffectInstance> Contributions { get; }
+APIShared.Modifiers.EffectBreakdown | public System.Numerics.BigInteger Denominator { get; }
+APIShared.Modifiers.EffectBreakdown | public System.Numerics.BigInteger Numerator { get; }
+APIShared.Modifiers.EffectBreakdown | public int Calculated { get; }
 APIShared.Modifiers.EffectCatalog | public sealed class APIShared.Modifiers.EffectCatalog
 APIShared.Modifiers.EffectCatalog | public .ctor()
 APIShared.Modifiers.EffectCatalog | public APIShared.Modifiers.EffectSession Start()
@@ -2853,6 +2874,7 @@ APIShared.Modifiers.EffectCatalog | public bool Contains(APIShared.Modifiers.Eff
 APIShared.Modifiers.EffectCatalog | public bool TryAssign(APIShared.Modifiers.EffectKey writer, APIShared.Modifiers.EffectKey category, APIShared.Modifiers.EffectKey type, bool included, int order = 0)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterCategory(APIShared.Modifiers.EffectKey key, bool shared)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterEffect(APIShared.Modifiers.EffectKey definition, int order = 0)
+APIShared.Modifiers.EffectCatalog | public bool TryRegisterReader(APIShared.Modifiers.EffectKey value, System.Func<APIShared.Modifiers.EffectSubject, APIShared.Modifiers.EffectContext, APIShared.Modifiers.EffectBasis?> read)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
@@ -2862,6 +2884,32 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGold
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey TaxIncome
+APIShared.Modifiers.EffectCategories | public static class APIShared.Modifiers.EffectCategories
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Arabian
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Armor
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Bedouin
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Cavalry
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Civilians
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Defenses
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Economy
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey EquipmentProduction
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey European
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Farms
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Food
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey FoodProduction
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Healers
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Housing
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Infantry
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Lords
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Materials
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Military
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey ProcessedGoods
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey RawGoods
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Religion
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey SiegeEngines
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Towers
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Weapons
+APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Workers
 APIShared.Modifiers.EffectChange | public enum APIShared.Modifiers.EffectChange : int
 APIShared.Modifiers.EffectChange | Applied = 0
 APIShared.Modifiers.EffectChange | OwnerChanged = 4
@@ -2871,6 +2919,12 @@ APIShared.Modifiers.EffectChange | Retired = 5
 APIShared.Modifiers.EffectChange | Suspended = 6
 APIShared.Modifiers.EffectChange | TypeChanged = 3
 APIShared.Modifiers.EffectChange | Updated = 1
+APIShared.Modifiers.EffectContext | public sealed class APIShared.Modifiers.EffectContext
+APIShared.Modifiers.EffectContext | public .ctor(APIShared.Modifiers.EffectAxis axis, APIShared.Modifiers.EffectKey key, bool category = false)
+APIShared.Modifiers.EffectContext | public APIShared.Modifiers.EffectContext And(APIShared.Modifiers.EffectAxis axis, APIShared.Modifiers.EffectKey key, bool category = false)
+APIShared.Modifiers.EffectContext | public bool TryGet(APIShared.Modifiers.EffectAxis axis, out APIShared.Modifiers.EffectKey key, out bool category)
+APIShared.Modifiers.EffectContext | public static readonly APIShared.Modifiers.EffectKey Buy
+APIShared.Modifiers.EffectContext | public static readonly APIShared.Modifiers.EffectKey Sell
 APIShared.Modifiers.EffectDomain | public enum APIShared.Modifiers.EffectDomain : int
 APIShared.Modifiers.EffectDomain | Building = 2
 APIShared.Modifiers.EffectDomain | Player = 3
@@ -2878,6 +2932,7 @@ APIShared.Modifiers.EffectDomain | Unit = 1
 APIShared.Modifiers.EffectHandle | public sealed class APIShared.Modifiers.EffectHandle
 APIShared.Modifiers.EffectHandle | public APIShared.Modifiers.EffectInstance[] GetSuspended()
 APIShared.Modifiers.EffectHandle | public bool TryApply(string id, APIShared.Modifiers.EffectKey value, APIShared.Modifiers.EffectTarget target, decimal factor, int? order = null, APIShared.Modifiers.EffectSubject? source = null, APIShared.Modifiers.EffectBinding binding = (APIShared.Modifiers.EffectBinding)0, byte[] state = null)
+APIShared.Modifiers.EffectHandle | public bool TryBatch(System.Func<APIShared.Modifiers.EffectHandle, bool> edit)
 APIShared.Modifiers.EffectHandle | public bool TryRemove(string id)
 APIShared.Modifiers.EffectHandle | public bool TryResume(APIShared.Modifiers.EffectInstance e, byte[] state = null)
 APIShared.Modifiers.EffectHandle | public bool TryUpdate(string id, decimal factor, int? order = null, byte[] state = null)
@@ -2908,9 +2963,12 @@ APIShared.Modifiers.EffectKey | public string Name { get; }
 APIShared.Modifiers.EffectKey | public string Owner { get; }
 APIShared.Modifiers.EffectSession | public sealed class APIShared.Modifiers.EffectSession
 APIShared.Modifiers.EffectSession | public APIShared.Modifiers.AttackSnapshot CaptureAttack(APIShared.Modifiers.EffectSubject? source, APIShared.Modifiers.HitKind kind, int? projectileType = null, decimal factor = 1)
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectBreakdown Explain(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, APIShared.Modifiers.EffectBasis basis, APIShared.Modifiers.EffectContext context = null)
 APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectHandle For(APIShared.Modifiers.EffectKey definition)
 APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectInstance[] GetActive(APIShared.Modifiers.EffectSubject subject)
+APIShared.Modifiers.EffectSession | public APIShared.Modifiers.EffectInstance[] GetActive(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectContext context)
 APIShared.Modifiers.EffectSession | public APIShared.Modifiers.HitDecision ResolveHit(APIShared.Modifiers.AttackSnapshot attack, APIShared.Modifiers.EffectSubject target, int baseline, int current, int maximum, System.Collections.Generic.IEnumerable<APIShared.Modifiers.HitRule> rules = null, bool bodyDamage = true)
+APIShared.Modifiers.EffectSession | public bool TryInspect(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, out APIShared.Modifiers.EffectBreakdown result, APIShared.Modifiers.EffectContext context = null)
 APIShared.Modifiers.EffectSession | public byte[] Capture(long elapsedTicks = 0)
 APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.EffectChange, APIShared.Modifiers.EffectInstance> Changed
 APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.EffectInstance> SuspendedRestored
@@ -2918,9 +2976,12 @@ APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifie
 APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.HitDecision, APIShared.Modifiers.ModifierConflict> ModifierConflictDetected
 APIShared.Modifiers.EffectSession | public event System.Action<System.Exception> ObserverFailed
 APIShared.Modifiers.EffectSession | public int Evaluate(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline)
+APIShared.Modifiers.EffectSession | public int Evaluate(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline, APIShared.Modifiers.EffectContext context)
 APIShared.Modifiers.EffectSession | public int RecruitmentPrice(int player, APIShared.Modifiers.EffectKey type, int permanentGold)
+APIShared.Modifiers.EffectSession | public int RecruitmentPrice(int player, APIShared.Modifiers.EffectKey type, int permanentGold, APIShared.Modifiers.EffectContext context)
 APIShared.Modifiers.EffectSession | public static APIShared.Modifiers.EffectSession Prepare(APIShared.Modifiers.EffectCatalog catalog, byte[] bytes, bool strict)
 APIShared.Modifiers.EffectSession | public void Commit(APIShared.Modifiers.EffectSession prepared)
+APIShared.Modifiers.EffectSession | public void GetRatio(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline, APIShared.Modifiers.EffectContext context, out System.Numerics.BigInteger numerator, out System.Numerics.BigInteger denominator)
 APIShared.Modifiers.EffectSession | public void GetRatio(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline, out System.Numerics.BigInteger numerator, out System.Numerics.BigInteger denominator)
 APIShared.Modifiers.EffectSession | public void NotifySuspended()
 APIShared.Modifiers.EffectSession | public void Transition(APIShared.Modifiers.EffectSubject previous, APIShared.Modifiers.EffectSubject? current)
@@ -2935,9 +2996,11 @@ APIShared.Modifiers.EffectSubject | public uint Generation { get; }
 APIShared.Modifiers.EffectSubject | public uint GlobalId { get; }
 APIShared.Modifiers.EffectTarget | public sealed class APIShared.Modifiers.EffectTarget
 APIShared.Modifiers.EffectTarget | public .ctor(APIShared.Modifiers.EffectSubject? individual = null, APIShared.Modifiers.EffectDomain? domain = null, int? owner = null, APIShared.Modifiers.EffectKey? type = null, params APIShared.Modifiers.EffectKey[] categories)
+APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectContext Conditions { get; }
 APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectDomain? Domain { get; }
 APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectKey? Type { get; }
 APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectSubject? Individual { get; }
+APIShared.Modifiers.EffectTarget | public APIShared.Modifiers.EffectTarget WithContext(APIShared.Modifiers.EffectContext conditions)
 APIShared.Modifiers.EffectTarget | public System.Collections.Generic.IReadOnlyList<APIShared.Modifiers.EffectKey> Categories { get; }
 APIShared.Modifiers.EffectTarget | public int? Owner { get; }
 APIShared.Modifiers.GameEffects | public static class APIShared.Modifiers.GameEffects
@@ -2945,6 +3008,7 @@ APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectCatalo
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Building(SHCDESE.Interop.eStructs type)
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey BuildingVariant(string provider, string id)
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Gatehouses { get; }
+APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Good(SHCDESE.Interop.eGoods good)
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey HeavyArmor { get; }
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Ranged { get; }
 APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectKey Unit(SHCDESE.Interop.eChimps type)
