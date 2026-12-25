@@ -140,9 +140,9 @@ namespace APIShared.Modifiers
         // A slot can only retain its latest generation. The immutable contribution array
         // changes on every mutation and restore, invalidating both sides together.
         private EffectInstance[] cachedInstances;
-        private readonly Dictionary<(EffectDomain, int, bool), (EffectSubject subject, BigInteger n, BigInteger d)> ratios =
-            new Dictionary<(EffectDomain, int, bool), (EffectSubject, BigInteger, BigInteger)>();
-        private void CombatRatio(EffectSubject subject, bool outgoing, out BigInteger n, out BigInteger d)
+        private readonly Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject subject, BigInteger n, BigInteger d)> ratios =
+            new Dictionary<(EffectDomain, int, bool, HitKind), (EffectSubject, BigInteger, BigInteger)>();
+        private void CombatRatio(EffectSubject subject, bool outgoing, HitKind kind, out BigInteger n, out BigInteger d)
         {
             if (cachedInstances != Instances)
             {
@@ -150,7 +150,7 @@ namespace APIShared.Modifiers
                 cachedInstances = Instances;
             }
             if (Instances.Length == 0) { n = d = BigInteger.One; return; }
-            var key = (subject.Domain, subject.Id, outgoing);
+            var key = (subject.Domain, subject.Id, outgoing, kind);
             if (ratios.TryGetValue(key, out var cached) && cached.subject.SameLife(subject) && cached.subject.Owner == subject.Owner)
             {
                 n = cached.n; d = cached.d;
@@ -158,6 +158,15 @@ namespace APIShared.Modifiers
             }
             var value = outgoing ? EffectCatalog.Outgoing : EffectCatalog.Incoming;
             ValueModifierPlan.Create(Factors(subject, value)).GetExactRatio(1, out n, out d);
+            if ((uint)kind <= (uint)HitKind.Collapse)
+            {
+                var family = EffectCatalog.DamageFor(kind, outgoing);
+                if (Catalog.Values.ContainsKey(family) && Applies(subject, family))
+                {
+                    GetRatio(subject, family, 1, out var fn, out var fd);
+                    n *= fn; d *= fd;
+                }
+            }
             ratios[key] = (subject, n, d);
         }
 
@@ -166,7 +175,7 @@ namespace APIShared.Modifiers
             decimal factor = 1)
         {
             BigInteger n = 1, d = 1;
-            if (source.HasValue) CombatRatio(source.Value, true, out n, out d);
+            if (source.HasValue) CombatRatio(source.Value, true, kind, out n, out d);
             if (factor != 1)
             {
                 ValueModifierPlan.Create(new[] { ValueModifierContribution.Factor(factor) }).GetExactRatio(1, out var fn, out var fd);
@@ -194,7 +203,7 @@ namespace APIShared.Modifiers
             var ordered = rules == null ? Array.Empty<HitRule>() : rules.OrderBy(x => x.Order).ThenBy(x => x.Key).ToArray();
             if (ordered.Length > 1 && ordered.Select(x => x.Key).Distinct().Count() != ordered.Length)
                 throw new ArgumentException("Duplicate hit rule.");
-            CombatRatio(target, false, out var n, out var d);
+            CombatRatio(target, false, attack.Kind, out var n, out var d);
             if (ordered.Length != 0)
             {
                 var factors = ordered.Select(x => ValueModifierContribution.Factor(x.Factor));

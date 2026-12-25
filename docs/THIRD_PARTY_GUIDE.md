@@ -2109,6 +2109,8 @@ meaning, including the absolute coefficient in fear `SetMultiplier`. Read the
 [numeric contract and economy APIs](VALUE_MODIFIERS.md) before mixing policies.
 
 For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+[GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
+recruitment gold, movement rate and individual damage families to the same session.
 
 For maximum HP, register `HealthModifiers` after `LibraryLoaded` and enable
 immutable contributions at synchronized mission boundaries. APIShared captures

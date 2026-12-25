@@ -132,12 +132,13 @@ namespace APIShared.Units
                     RuntimeHealth.Failure(log, "unit-variants/ai-recruitment-hook", false, "AI variant recruitment decision failed: " + error.Message);
                 }
             }
-            if (plan == null) return original(units, type, building, player, checkOnly);
+            if (plan == null) return UnitVariantRecruitment.Carrier(european, original, units, type, building, player, checkOnly);
             bool called = false; int id = 0;
             try
             {
                 return UnitVariantRecruitment.Run(plan, european, units, type, building, player,
-                    (u, t, b, p, c) => { called = true; return id = original(u, t, b, p, c); });
+                    (u, t, b, p, c) => { called = true; return id = plan.Variant.HasValue ? original(u, t, b, p, c) :
+                        UnitVariantRecruitment.Carrier(european, original, u, t, b, p, c); });
             }
             catch (Exception error)
             {

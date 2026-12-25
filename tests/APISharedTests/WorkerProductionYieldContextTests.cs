@@ -86,6 +86,24 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void BatchAdapterMatchesInstalledWrapperAndPreservesExactBase()
+        {
+            using (var definition = new DynamicMethodDefinition(WorkerProductionYieldContext.Resolve()))
+            using (var il = new ILContext(definition.Definition))
+            {
+                il.ReferenceBag = RuntimeILReferenceBag.Instance;
+                WorkerProductionYieldContext.Apply(il, 1);
+                WorkerOutputEffects.Rewrite(il);
+                Assert.IsNotNull(definition.Generate());
+            }
+            var basis = new WorkerProductionCompiledEntry(1, 250000, 1000000);
+            var scaled = WorkerOutputEffects.Scale(basis, 3, 2, 100);
+            Assert.AreEqual(1u, scaled.Whole);
+            Assert.AreEqual(875000UL, scaled.Numerator);
+            Assert.AreEqual(100u, WorkerOutputEffects.Scale(basis, int.MaxValue, 1, 100).Whole);
+        }
+
+        [TestMethod]
         public void OriginalOwnerSurvivesRedirectAndNestedPreAndPostCalls()
         {
             Fixture(() => {

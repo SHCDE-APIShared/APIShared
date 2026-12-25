@@ -20,6 +20,9 @@ namespace APIShared.Economy
     internal static unsafe class WorkerProductionRuntime
     {
         private static readonly IntPtr configurationSlot=AllocateSlot();
+        internal static readonly IntPtr EffectSlot=AllocateSlot();
+        internal static WorkerProductionCompiledRules ActiveOutput => Volatile.Read(ref activeRules);
+        internal static bool IsAiRole(int player) => Marshal.ReadInt32(auditedImage, 0x8574C44 + player * 4) != 0;
         private static readonly Dictionary<(string Digest,bool Extended),IntPtr> nativePlans=
             new Dictionary<(string Digest,bool Extended),IntPtr>();
         private static readonly WorkerProductionStateRequirement noSavedState=new WorkerProductionStateRequirement(true,false,0,"","");
@@ -77,7 +80,7 @@ namespace APIShared.Economy
             unchecked((ulong)configurationSlot.ToInt64()),unchecked((ulong)WorkerProductionStateStore.RowsAddress.ToInt64()),
             unchecked((ulong)WorkerProductionStateStore.ControlAddress.ToInt64()),
             unchecked((ulong)WorkerProductionWorldSafety.NativeFaultAddress.ToInt64()),image+0x8574C44,
-            WorkerProductionYieldContext.OriginalUnitAddress);
+            WorkerProductionYieldContext.OriginalUnitAddress, unchecked((ulong)EffectSlot.ToInt64()));
         }
 
         private static IntPtr AllocateSlot() { IntPtr p=Marshal.AllocHGlobal(8);Marshal.WriteInt64(p,0);return p; }

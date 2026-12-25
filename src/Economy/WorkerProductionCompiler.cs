@@ -201,7 +201,10 @@ namespace APIShared.Economy
             int maximumFear=MaximumFearBonus(fear);
             var whole=new uint[WorkerTypes.Count*2*InputCount];
             var numerators=new BigInteger[whole.Length]; var denominators=new BigInteger[whole.Length];
+            // Only the opt-in profile reserves fractional resolution for changing live factors.
             BigInteger common=BigInteger.One;
+            foreach (var owner in active)
+                if (owner.Profile.RuntimeEffects) common = 1000000;
             bool precisionIssue=false;
             if(savedDenominators!=null) foreach(ulong denominator in savedDenominators)
             {

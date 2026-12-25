@@ -15,6 +15,96 @@ public sealed class EffectTests
     }
 
     [TestMethod]
+    public void MovementCacheTracksOwnerAndDelayWithoutAllocatingOnHits()
+    {
+        var catalog = Catalog();
+        Assert.IsTrue(catalog.TryRegisterValue(EffectCatalog.MovementSpeed, 1, 0, int.MaxValue));
+        var s = catalog.Start();
+        Assert.IsTrue(s.For(A).TryApply("march", EffectCatalog.MovementSpeed, new(owner: 2), 2m));
+        var transferred = new EffectSubject(Target.Domain, Target.Id, Target.GlobalId, Target.Generation, Target.Type, 1);
+        Assert.AreEqual(1, (int)s.StepDelay(Target, 3));
+        Assert.AreEqual(3, (int)s.StepDelay(transferred, 3));
+        Assert.AreEqual(2, (int)s.StepDelay(Target, 5));
+        // Warm up the same loop and tiered code before measuring the second pass.
+        static int Hits(EffectSession session)
+        {
+            int value = 0;
+            for (int i = 0; i < 10000; i++) value += session.StepDelay(Target, 5);
+            return value;
+        }
+        Assert.AreEqual(20000, Hits(s));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int sum = Hits(s);
+        long used = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.AreEqual(20000, sum);
+        Assert.AreEqual(0L, used);
+    }
+
+    [TestMethod]
+    public void FamilyFactorsKeepLaunchAndContactSeparate()
+    {
+        var c = Catalog();
+        var outgoing = EffectCatalog.DamageFor(HitKind.Projectile, true);
+        var incoming = EffectCatalog.DamageFor(HitKind.Fire, false);
+        Assert.IsTrue(c.TryRegisterValue(outgoing, 1, 0, int.MaxValue));
+        Assert.IsTrue(c.TryRegisterValue(incoming, 1, 0, int.MaxValue));
+        var s = c.Start();
+        var a = s.For(A);
+        Assert.IsTrue(a.TryApply("bow", outgoing, new(Target), 2m));
+        Assert.IsTrue(a.TryApply("fire", incoming, new(Target), 0.5m));
+        Assert.IsTrue(a.TryApply("all", EffectCatalog.Incoming, new(Target), 1.5m));
+        var shot = s.CaptureAttack(Target, HitKind.Projectile);
+        Assert.AreEqual(15, s.ResolveHit(s.CaptureAttack(Target, HitKind.Melee), Target, 10, 100, 100).Damage);
+        Assert.AreEqual(8, s.ResolveHit(s.CaptureAttack(null, HitKind.Fire), Target, 10, 100, 100).Damage);
+        Assert.IsTrue(a.TryRemove("bow"));
+        Assert.AreEqual(30, s.ResolveHit(shot, Target, 10, 100, 100).Damage);
+        Assert.AreEqual(15, s.ResolveHit(s.CaptureAttack(Target, HitKind.Projectile), Target, 10, 100, 100).Damage);
+    }
+
+    [TestMethod]
+    public void LiveValuesFollowOwnersVariantsAndRestoredDemand()
+    {
+        var c = Catalog();
+        var variant = new EffectKey("mod", "unit-variant/guard");
+        Assert.IsTrue(c.TryRegisterCategory(A, true));
+        Assert.IsTrue(c.TryAssign(A, A, variant, true));
+        foreach (var key in new[] { EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome,
+            EffectCatalog.RecruitmentGold, EffectCatalog.Production })
+            Assert.IsTrue(c.TryRegisterValue(key, 1, 0, int.MaxValue));
+        var s = c.Start();
+        var a = s.For(A);
+        var b = s.For(B);
+        Assert.IsFalse(s.Has(EffectCatalog.MovementSpeed));
+        Assert.IsTrue(a.TryApply("fast", EffectCatalog.MovementSpeed, new(Target), 2m));
+        Assert.IsTrue(b.TryApply("slow", EffectCatalog.MovementSpeed, new(owner: 2), 0.5m));
+        Assert.IsTrue(a.TryApply("income", EffectCatalog.TaxIncome, new(EffectSubject.Player(2)), 1.5m));
+        Assert.IsTrue(a.TryApply("gold", EffectCatalog.RecruitmentGold, new(owner: 2, categories: new[] { A }), 0.5m));
+        Assert.IsFalse(a.TryApply("existing", EffectCatalog.RecruitmentGold, new(Target), 2m));
+        Assert.IsTrue(b.TryApply("gold", EffectCatalog.RecruitmentGold, new(type: variant), 1.5m));
+        Assert.AreEqual(3, (int)s.StepDelay(Target, 3));
+        Assert.AreEqual(8, s.RecruitmentPrice(2, variant, 10));
+        Assert.AreEqual(15, s.RecruitmentPrice(1, variant, 10));
+        Assert.AreEqual(10, s.RecruitmentPrice(2, Knight, 10));
+        var home = new EffectSubject(EffectDomain.Building, 4, 8, 2, new("mod","mill"), 2);
+        Assert.IsTrue(a.TryApply("output", EffectCatalog.Production, new(home), 1.25m));
+        var restored = EffectSession.Prepare(c, s.Capture(), true);
+        Assert.IsTrue(restored.Has(EffectCatalog.MovementSpeed));
+        Assert.AreEqual(8, restored.RecruitmentPrice(2, variant, 10));
+        Assert.AreEqual(15, restored.Evaluate(EffectSubject.Player(2), EffectCatalog.TaxIncome, 10));
+        Assert.AreEqual(10, restored.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 10));
+        restored.GetRatio(home, EffectCatalog.Production, 2, out var n, out var d);
+        Assert.IsTrue(n * 2 == d * 5);
+        Assert.IsTrue(restored.For(B).TryRemove("slow"));
+        Assert.AreEqual(1, (int)restored.StepDelay(Target, 3));
+        Assert.IsTrue(restored.For(A).TryRemove("fast"));
+        Assert.IsFalse(restored.Has(EffectCatalog.MovementSpeed));
+        Assert.IsTrue(a.TryRemove("fast"));
+        Assert.AreEqual(7, (int)s.StepDelay(Target, 3));
+        Assert.IsTrue(b.TryRemove("slow"));
+        Assert.AreEqual(3, (int)s.StepDelay(Target, 3));
+    }
+
+    [TestMethod]
     public void StackIndependentOfRemovalOrderAndGeneration()
     {
         var c = Catalog();

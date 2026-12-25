@@ -144,7 +144,7 @@ namespace APIShared.Modifiers
         }
         internal static bool Valid(EffectKey value, EffectTarget target, decimal factor, EffectSubject? source,
             EffectBinding binding, byte[] data) =>
-            target != null && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
+            target != null && (!value.Equals(EffectCatalog.RecruitmentGold) || !target.Individual.HasValue) && factor >= 0 && (!value.Equals(EffectCatalog.MaximumHealth) || factor > 0) &&
             !(data?.Length > MaximumState) && ((int)binding & ~15) == 0 &&
             ((binding & EffectBinding.TargetOwner) == 0 || target.Individual.HasValue) &&
             ((binding & ~EffectBinding.TargetOwner) == 0 || source.HasValue) &&
@@ -230,6 +230,76 @@ namespace APIShared.Modifiers
         }
         /// <summary>Returns a detached, ordered array including all applying group effects.</summary>
         public EffectInstance[] GetActive(EffectSubject subject) => Instances.Where(e => e.Matches(Catalog, subject)).ToArray();
+
+        // Instance arrays are replaced on every write, including owner invalidation and restore.
+        private EffectInstance[] demandSnapshot;
+        private bool moving, producing, recruiting;
+        internal bool Has(EffectKey value)
+        {
+            if (Instances != demandSnapshot)
+            {
+                moving = producing = recruiting = false;
+                foreach (var e in Instances)
+                {
+                    if (e.Suspended) continue;
+                    moving |= e.Value.Equals(EffectCatalog.MovementSpeed);
+                    producing |= e.Value.Equals(EffectCatalog.Production);
+                    recruiting |= e.Value.Equals(EffectCatalog.RecruitmentGold);
+                }
+                demandSnapshot = Instances;
+            }
+            if (value.Equals(EffectCatalog.MovementSpeed)) return moving;
+            if (value.Equals(EffectCatalog.Production)) return producing;
+            if (value.Equals(EffectCatalog.RecruitmentGold)) return recruiting;
+            foreach (var e in Instances) if (!e.Suspended && e.Value.Equals(value)) return true;
+            return false;
+        }
+
+        internal bool Applies(EffectSubject subject, EffectKey value)
+        {
+            foreach (var e in Instances)
+                if (e.Value.Equals(value) && e.Matches(Catalog, subject)) return true;
+            return false;
+        }
+
+        /// <summary>Simulation-thread quote before a unit exists. Uses unit group filters only.
+        /// Supply the actual payer and original or variant key. Returns the permanent price without demand.</summary>
+        public int RecruitmentPrice(int player, EffectKey type, int permanentGold)
+        {
+            if (player <= 0 || !type.Valid || permanentGold < 0) throw new ArgumentException("Invalid recruitment quote.");
+            if (!Has(EffectCatalog.RecruitmentGold)) return permanentGold;
+            var subject = new EffectSubject(EffectDomain.Unit, 1, 1, 1, type, player);
+            return Evaluate(subject, EffectCatalog.RecruitmentGold, permanentGold);
+        }
+
+        private readonly Dictionary<int, (EffectSubject Subject, ushort Base, ushort Result)> movement =
+            new Dictionary<int, (EffectSubject, ushort, ushort)>();
+        private EffectInstance[] movementSnapshot;
+        internal ushort StepDelay(EffectSubject subject, ushort delay)
+        {
+            if (movementSnapshot != Instances)
+            {
+                movement.Clear();
+                movementSnapshot = Instances;
+            }
+            if (movement.TryGetValue(subject.Id, out var saved) && saved.Base == delay &&
+                saved.Subject.SameLife(subject) && saved.Subject.Owner == subject.Owner) return saved.Result;
+            ushort result = ComputeDelay(subject, delay);
+            movement[subject.Id] = (subject, delay, result);
+            return result;
+        }
+
+        private ushort ComputeDelay(EffectSubject subject, ushort delay)
+        {
+            if (!Applies(subject, EffectCatalog.MovementSpeed)) return delay;
+            GetRatio(subject, EffectCatalog.MovementSpeed, 1, out var n, out var d);
+            if (n == d) return delay;
+            // Leave room for signed terrain, marching and task adjustments. A rate is not a stop order.
+            const ushort slowest = 30;
+            if (n.IsZero) return slowest;
+            var period = ((delay + 1) * d + n / 2) / n;
+            return (ushort)BigInteger.Max(0, BigInteger.Min(slowest, period - 1));
+        }
 
         internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value)
         {

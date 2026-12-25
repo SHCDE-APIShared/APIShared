@@ -13,17 +13,17 @@ internal static partial class Program
     private sealed class HotConfiguration : IDisposable
     {
         internal readonly IntPtr Slot = Marshal.AllocHGlobal(8), Header = Marshal.AllocHGlobal(WorkerProductionHotAssembly.HeaderSize),
-            Fault = Marshal.AllocHGlobal(32), Ai = Marshal.AllocHGlobal(36), OriginalUnit = Marshal.AllocHGlobal(4);
+            Fault = Marshal.AllocHGlobal(32), Ai = Marshal.AllocHGlobal(36), OriginalUnit = Marshal.AllocHGlobal(4), Effect = Marshal.AllocHGlobal(8);
         internal IntPtr Table, FearTable;
         internal WorkerProductionHotAddresses Addresses => new WorkerProductionHotAddresses(
             (ulong)Slot.ToInt64(), (ulong)WorkerProductionStateStore.RowsAddress.ToInt64(),
-            (ulong)WorkerProductionStateStore.ControlAddress.ToInt64(), (ulong)Fault.ToInt64(), (ulong)Ai.ToInt64(), (ulong)OriginalUnit.ToInt64());
+            (ulong)WorkerProductionStateStore.ControlAddress.ToInt64(), (ulong)Fault.ToInt64(), (ulong)Ai.ToInt64(), (ulong)OriginalUnit.ToInt64(), (ulong)Effect.ToInt64());
         internal HotConfiguration()
         {
             Marshal.WriteInt64(Slot, Header.ToInt64());
             Marshal.WriteInt64(Header, WorkerProductionHotAssembly.FearTableOffset, 0);
             Marshal.WriteInt32(Header, WorkerProductionHotAssembly.FearHasNegativeOffset, 0);
-            Marshal.WriteInt32(OriginalUnit, 0);
+            Marshal.WriteInt32(OriginalUnit, 0); Marshal.WriteInt64(Effect, 0);
             for (int n = 0; n < 36; n += 4) Marshal.WriteInt32(Ai, n, 0);
             ResetFault();
         }
@@ -61,7 +61,7 @@ internal static partial class Program
         {
             if (Table != IntPtr.Zero) Marshal.FreeHGlobal(Table);
             if (FearTable != IntPtr.Zero) Marshal.FreeHGlobal(FearTable);
-            Marshal.FreeHGlobal(Slot); Marshal.FreeHGlobal(Header); Marshal.FreeHGlobal(Fault); Marshal.FreeHGlobal(Ai); Marshal.FreeHGlobal(OriginalUnit);
+            Marshal.FreeHGlobal(Slot); Marshal.FreeHGlobal(Header); Marshal.FreeHGlobal(Fault); Marshal.FreeHGlobal(Ai); Marshal.FreeHGlobal(OriginalUnit); Marshal.FreeHGlobal(Effect);
         }
     }
 
@@ -113,6 +113,19 @@ internal static partial class Program
                     }
                 }
             }
+            // A 3x temporary effect on the permanent quarter leaves 3/4 in the same row.
+            WorkerProductionStateStore.Clear(); WorkerProductionStateStore.Admit(WorkerProductionWorldMode.Extended);
+            Marshal.WriteInt32(configuration.Ai, 4, 0); Marshal.WriteInt32(percent, 0);
+            Word(WorkerProductionBonusNativeDefinition.UnitManagerRva + UnitStride + 0x6E6, (int)eChimps.CHIMP_TYPE_WOODCUTTER);
+            Put(WorkerProductionBonusNativeDefinition.UnitManagerRva + UnitStride + 0x6F0, 123);
+            ResetYield(100, 0, 0);
+            long* entry = stackalloc long[4];
+            entry[0] = 0; entry[1] = 3; entry[2] = 4; entry[3] = (123L << 32) | 1;
+            Marshal.WriteInt64(configuration.Effect, (long)entry);
+            Check(YieldFunction(1, 1, 0) == 0 && WorkerProductionStateStore.RowPointer(1)->Numerator == 3,
+                "Temporary lookup uses the physical actor credit.");
+            Marshal.WriteInt64(configuration.Effect, 0);
+            Check(YieldFunction(1, 1, 0) == 1, "Removing the effect keeps prior credit.");
             // Model the audited SE Pre UnitId change at the native entry boundary:
             // its original actor context is1, but the helper receives target2. Real
             // original arithmetic must keep productivity/bonus words at target2.

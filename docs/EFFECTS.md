@@ -1,6 +1,6 @@
 # Runtime value modifiers and damage
 
-Experimental working tree for issue #52. The shared store is independent of the game.
+Experimental adapters for issue #52. The shared store is independent of the game.
 The live adapter requires the supported native build. Check registration failures and
 keep a feature disabled when its required service is unavailable.
 
@@ -59,10 +59,8 @@ if (GameEffects.TryGet(EffectDomain.Unit, unitId, out var unit))
   are reconciled on the simulation tick. The service keeps the exact health
   fraction between projections, incorporates intervening injuries and restores
   the permanent maximum after the last effect. Native domain limits still apply.
-- Other values use TryRegisterValue with a schema version and bounds. For example
-  a production provider calls Evaluate with its permanent output and a building
-  subject. A tax provider uses EffectSubject.Player. GetRatio supplies the
-  unrounded numerator and denominator. The provider owns the actual write.
+- For custom scalars use TryRegisterValue with a schema version and bounds.
+  GetRatio supplies the unrounded numerator and denominator. The provider owns the write.
 - Mod state is opaque, up to 1 MiB per instance. The shared record has a 7 MiB
   ceiling including fractions and in-flight attacks. In single player absent
   providers leave suspended entries. Query GetSuspended and GetState even when
@@ -75,6 +73,55 @@ if (GameEffects.TryGet(EffectDomain.Unit, unitId, out var unit))
   save. Reduce provider state before retrying. An inactive effects service
   leaves the existing HP save route in place. External edits to a completed
   save and storage hardware failures are outside this guarantee.
+
+## Live values
+
+During LibraryLoaded, register your effect definition as above and enable each required
+value once on every peer. Multiple consumers can enable the same value. Check the
+return value before using it. Never register the same key manually in the game catalog.
+For a detached calculator, use TryRegisterValue with version 1 and bounds 0..Int32.MaxValue.
+
+```csharp
+var fire = EffectCatalog.DamageFor(HitKind.Fire, outgoing: false);
+foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.Production,
+    EffectCatalog.MovementSpeed, EffectCatalog.RecruitmentGold, fire })
+    if (!GameplayEffects.TryEnable(value, out var diagnostic))
+        throw new InvalidOperationException(diagnostic);
+
+// Inside a synchronized simulation action, after Ready
+var handle = GameEffects.Current.For(key);
+var archer = GameEffects.Unit(eChimps.CHIMP_TYPE_ARCHER);
+var army = new EffectTarget(domain: EffectDomain.Unit, owner: 2, type: archer);
+bool tax = handle.TryApply("levy", EffectCatalog.TaxIncome, new EffectTarget(EffectSubject.Player(2)), 1.25m);
+bool price = handle.TryApply("training", EffectCatalog.RecruitmentGold, army, 0.75m);
+bool speed = handle.TryApply("march", EffectCatalog.MovementSpeed, army, 1.5m);
+bool resistance = handle.TryApply("coats", fire, army, 0.5m);
+bool batch = handle.TryApply("harvest", EffectCatalog.Production,
+    new EffectTarget(domain: EffectDomain.Building, owner: 2), 1.25m);
+```
+
+All adapters use the current session. GetActive includes matching groups. Source bindings
+and removal work like health. Reacquire handles after resync. Entries share the existing
+effects archive, definition handshake and strict repair. No extra clock is stored.
+The game paths have the following limits.
+
+| Value | Sampling and boundaries |
+|---|---|
+| TaxIncome | Positive monthly booking in SE OnPlayerTaxIncome, after weekly accumulation, fairness and division. Earlier subscribers supply the baseline. Later subscribers can change the result. Positive increases saturate at the remaining Int32 balance capacity. No change to donations, popularity, previous weekly samples, HUD estimates or previously stored figures. |
+| MovementSpeed | At tile entry, after the permanent variant adjustment, divide the base period (delay + 1) by the rate, round to nearest and convert to delay 0..30. A neutral product keeps the input. Zero selects delay 30. Terrain, marching limits, running, task-specific writes and the current step remain native. No immobilization guarantee. |
+| RecruitmentGold | Unit group selectors only. Use session.RecruitmentPrice(player, logicalType, permanentGold) for a consumer quote. Applies at the European and gold-only executors, including carrier dry runs. Known AI variants use their own key and permanent price. A later mark cannot identify a prospective human variant at payment. Weapons, horses, owner charges, outer admission, queue reservations and UI prices remain separate. A blocked button can still prevent a discounted order. Synchronous observers inside the original can see adjusted gold. |
+| Production | Select the building, including variant or category. The physical worker must link to the same living building by ID, global ID and owner. Missing or ambiguous links leave the permanent amount intact. Applies to eligible yield calls, including the Baker output gate. An Ox needs a verified home link. The Miller produces flour outside this wrapper and retains permanent rules only. |
+| DamageFor(kind, outgoing) | Adds the selected HitKind to ordinary damage factors before rounding. Outgoing uses the identified source at capture, incoming the target at contact. Environmental hits without a known source support only incoming effects. The adapter supplies the family, independently of visual projectile labels. |
+
+Production opts into [extended worker admission](WORKER_PRODUCTION_BONUS.md) even before
+the first effect. Check WorkerProductionModifiers.Status and lobby admission. The compiled
+profile reserves a denominator divisible by one million, combined with permanent and saved
+denominators by LCM. Unsupported precision blocks preparation. The scoped adapter scales
+the exact permanent batch after SE Pre, rounds once to this grid and limits it to the
+safe role maximum before the existing quantizer. Fear and bonus processing follow.
+Credits survive changing or removing effects and remain attached to the worker. A new
+worker does not inherit them. Permanent profiles alone keep their existing precision.
+See the [Tweaker comparison](TWEAKER_VALUES.md) for omitted values and migration limits.
 
 ## Combat
 

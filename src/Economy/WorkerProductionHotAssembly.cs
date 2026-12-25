@@ -8,14 +8,15 @@ namespace APIShared.Economy
 {
     internal readonly struct WorkerProductionHotAddresses
     {
-        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0)
-        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; }
+        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0, ulong effectSlot=0)
+        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; EffectSlot=effectSlot; }
         internal ulong ConfigurationSlot { get; }
         internal ulong Rows { get; }
         internal ulong StoreControl { get; }
         internal ulong Fault { get; }
         internal ulong AiLineup { get; }
         internal ulong OriginalUnit { get; }
+        internal ulong EffectSlot { get; }
         internal bool IsDefined => ConfigurationSlot != 0;
     }
 
@@ -84,12 +85,25 @@ namespace APIShared.Economy
             a.mov(rax,r13);a.mov(rcx,units);a.sub(rax,rcx); a.xor(edx, edx); a.mov(ecx, 0x490); a.div(rcx);
             a.cmp(eax, 1); a.jl(faultState); a.cmp(eax, 9999); a.jg(faultState);
             a.shl(rax, 5); a.mov(r12, addresses.Rows); a.add(r12, rax);
+            var quantize = a.CreateLabel();
+            if (addresses.EffectSlot != 0)
+            {
+                // A scoped entry replaces only this original actor's final Pre input.
+                var normal = a.CreateLabel();
+                a.mov(rax, addresses.EffectSlot); a.mov(rax, __qword_ptr[rax]);
+                a.test(rax, rax); a.je(normal);
+                a.cmp(__dword_ptr[rax + 24], r10d); a.jne(normal);
+                a.mov(ecx, __dword_ptr[r13 + GlobalIdOffset]); a.cmp(__dword_ptr[rax + 28], ecx); a.jne(normal);
+                a.mov(rdi, rax); a.jmp(quantize);
+                a.Label(ref normal);
+            }
             a.bt(__qword_ptr[rbx + ActiveRoleMaskOffset], rdi);
             var needQuantizer = a.CreateLabel(); a.jc(needQuantizer);
             a.mov(ecx, __dword_ptr[r13 + GlobalIdOffset]); a.cmp(__dword_ptr[r12], ecx); a.jne(noBase);
             a.Label(ref needQuantizer);
             a.imul(edi, edi, EntriesPerRole); a.add(edi, r10d);
             a.imul(rdi, rdi, EntrySize); a.add(rdi, __qword_ptr[rbx + TableOffset]);
+            a.Label(ref quantize);
             Quantize(a, faultState);
             a.mov(__qword_ptr[rsp + SavedR10], r10);
             // Preserve a zero/scaled Ox batch even if the consumer later disappears.

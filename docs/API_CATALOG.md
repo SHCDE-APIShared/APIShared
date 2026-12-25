@@ -161,6 +161,8 @@ HP, market base prices, popularity, fear popularity and AI sale policies expose
 these stages while retaining their own safety and legacy contracts.
 
 For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+[GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
+recruitment gold, movement rate and individual damage families to the same session.
 
 `APIShared.Health.HealthModifiers` coordinates initialization-only unit/building
 HP, process-rooted policy handles, saved original bases and linked siege towers.

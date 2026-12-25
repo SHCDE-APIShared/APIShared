@@ -2854,9 +2854,14 @@ APIShared.Modifiers.EffectCatalog | public bool TryAssign(APIShared.Modifiers.Ef
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterCategory(APIShared.Modifiers.EffectKey key, bool shared)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterEffect(APIShared.Modifiers.EffectKey definition, int order = 0)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
+APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MaximumHealth
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGold
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey TaxIncome
 APIShared.Modifiers.EffectChange | public enum APIShared.Modifiers.EffectChange : int
 APIShared.Modifiers.EffectChange | Applied = 0
 APIShared.Modifiers.EffectChange | OwnerChanged = 4
@@ -2913,6 +2918,7 @@ APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifie
 APIShared.Modifiers.EffectSession | public event System.Action<APIShared.Modifiers.HitDecision, APIShared.Modifiers.ModifierConflict> ModifierConflictDetected
 APIShared.Modifiers.EffectSession | public event System.Action<System.Exception> ObserverFailed
 APIShared.Modifiers.EffectSession | public int Evaluate(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline)
+APIShared.Modifiers.EffectSession | public int RecruitmentPrice(int player, APIShared.Modifiers.EffectKey type, int permanentGold)
 APIShared.Modifiers.EffectSession | public static APIShared.Modifiers.EffectSession Prepare(APIShared.Modifiers.EffectCatalog catalog, byte[] bytes, bool strict)
 APIShared.Modifiers.EffectSession | public void Commit(APIShared.Modifiers.EffectSession prepared)
 APIShared.Modifiers.EffectSession | public void GetRatio(APIShared.Modifiers.EffectSubject subject, APIShared.Modifiers.EffectKey value, int baseline, out System.Numerics.BigInteger numerator, out System.Numerics.BigInteger denominator)
@@ -2947,6 +2953,8 @@ APIShared.Modifiers.GameEffects | public static APIShared.Modifiers.EffectSessio
 APIShared.Modifiers.GameEffects | public static bool TryGet(APIShared.Modifiers.EffectDomain domain, int id, out APIShared.Modifiers.EffectSubject subject)
 APIShared.Modifiers.GameEffects | public static event System.Action<APIShared.Modifiers.EffectSession> Ready
 APIShared.Modifiers.GameEffects | public static void Refresh(APIShared.Modifiers.EffectSubject previous)
+APIShared.Modifiers.GameplayEffects | public static class APIShared.Modifiers.GameplayEffects
+APIShared.Modifiers.GameplayEffects | public static bool TryEnable(APIShared.Modifiers.EffectKey value, out string reason)
 APIShared.Modifiers.HitDecision | public sealed class APIShared.Modifiers.HitDecision
 APIShared.Modifiers.HitDecision | public APIShared.Modifiers.AttackSnapshot Attack { get; }
 APIShared.Modifiers.HitDecision | public APIShared.Modifiers.EffectSubject Target { get; }

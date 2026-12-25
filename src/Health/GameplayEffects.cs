@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using APIShared.Economy;
+using APIShared.Health;
+using APIShared.Internal;
+using APIShared.Units;
+using R3;
+using SHCDESE.API;
+using SHCDESE.EventAPI;
+
+namespace APIShared.Modifiers
+{
+    /// <summary>Opt-in live value adapters. Registrations last for the process. Effects live in GameEffects.Current.</summary>
+    public static class GameplayEffects
+    {
+        private static readonly HashSet<EffectKey> Enabled = new HashSet<EffectKey>();
+        private static IDisposable income;
+
+        /// <summary>Enable one built-in value on Unity during LibraryLoaded before the first lobby.
+        /// Repeat on every peer. Returns false with a diagnostic for unsupported values or missing services.
+        /// Production also requests the extended production save and network contract.</summary>
+        public static bool TryEnable(EffectKey value, out string reason)
+        {
+            reason = string.Empty;
+            if (!UnityMainThreadDispatch.IsMainThread || !NativeInlinePatchWindow.IsOpen || GameEffects.Catalog.Frozen)
+            { reason = "Register gameplay effects on Unity before the first mission."; return false; }
+            if (Enabled.Contains(value)) return true;
+            if (!HealthRuntime.IsAvailable) { reason = HealthRuntime.UnavailableReason; return false; }
+            if (GameEffects.Catalog.Values.ContainsKey(value)) { reason = "Value already claimed."; return false; }
+            if (value.Equals(EffectCatalog.MovementSpeed))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(UnitVariantSpeedNative.Install, out reason)) return false;
+            }
+            else if (value.Equals(EffectCatalog.RecruitmentGold))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(UnitVariantRecruitNative.Install, out reason)) return false;
+            }
+            else if (EffectCatalog.IsDamageKey(value))
+            {
+                if (!DamageModifiers.TryEnable(out reason)) return false;
+            }
+            else if (value.Equals(EffectCatalog.TaxIncome))
+            {
+                if (income == null) income = PlayerR3EventHooks.OnPlayerTaxIncome.Observable.Subscribe(e =>
+                {
+                    if (e.Phase != EventHookPhase.Pre || e.Income <= 0) return;
+                    try { e.Income = Settlement(e.PlayerId, e.Income); }
+                    catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
+                });
+            }
+            else if (value.Equals(EffectCatalog.Production))
+            {
+                if (!WorkerOutputEffects.Enable(out reason)) return false;
+            }
+            else { reason = "Unknown gameplay value."; return false; }
+            if (!GameEffects.Catalog.TryRegisterValue(value, 1, 0, int.MaxValue))
+            { reason = "Value registration failed."; return false; }
+            Enabled.Add(value);
+            return true;
+        }
+
+        private static unsafe int Settlement(int player, int amount)
+        {
+            var session = GameEffects.Current;
+            if (session == null || !session.Has(EffectCatalog.TaxIncome) ||
+                !GoodsWalletNative.Instance.TryGetGoldCell(player, out int* balance)) return amount;
+            return Credit(session, player, amount, *balance);
+        }
+
+        internal static int Credit(EffectSession session, int player, int amount, int balance)
+        {
+            if (amount <= 0) return amount;
+            int result = session.Evaluate(EffectSubject.Player(player), EffectCatalog.TaxIncome, amount);
+            return result <= amount ? result : Math.Min(result, int.MaxValue - Math.Max(0, balance));
+        }
+    }
+}

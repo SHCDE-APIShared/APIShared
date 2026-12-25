@@ -57,7 +57,7 @@ namespace APIShared.Units
                 EnsureInstalled(AiMilitary.Native.AiRaidAdmissionNative.InstallVariantGuards, out _);
         }
 
-        private static bool EnsureInstalled(Action<CrusaderLibraryLoadContext, string, ManualLogSource> install, out string reason)
+        internal static bool EnsureInstalled(Action<CrusaderLibraryLoadContext, string, ManualLogSource> install, out string reason)
         {
             if (!UnityMainThreadDispatch.IsMainThread || !NativeInlinePatchWindow.IsOpen ||
                 MissionLifecycleService.NativeWorld != null)

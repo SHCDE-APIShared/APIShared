@@ -3662,3 +3662,23 @@ the reader still owns its slot. Samples and bytes are valid for one map epoch
 and only confirmed after an actual upload. Validate zoom, rotation and a
 same-size map replacement, alongside the game-independent cadence and
 generation tests.
+
+## Gameplay value adapters
+
+For native FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2,
+recheck these paths alongside [runtime effects](docs/EFFECTS.md#live-values).
+
+* Calendar scheduler 0xD1E13 calls 0xCCBB0. At 0xCCC82 RDI is the player and
+  EDX the separately normalized monthly income. SE publishes OnPlayerTaxIncome
+  before the gold and statistic adds. Confirm writeback and distinguish 0xCD600 preview.
+* Verify 0x19B260 and callers 0x184405, 0x18452A, 0x18497A, effective delay +0x9A2,
+  base +0x9A4, signed cadence at 0x184203 and interpolation. Reuse UnitVariantSpeedNative.
+* Recheck 0x190CA0 table 0x311CF0, 0x1819D0 SE replacement at 0x181B6E, player gold
+  +0x50C, positive paid return, dry-run flag and batch loop 0xD5250. Preserve the single
+  UnitVariantRecruitNative owner. Confirm the currency check and debit see the same value.
+* WorkerOutputEffects replaces the sole delegate Invoke in the SE yield wrapper after
+  Pre. Recheck original actor, building link +0x334/+0x364, AI lineup 0x8574C44,
+  worker selection at 0x18D940 and the extended quantizer. The scoped 32-byte entry
+  holds whole, numerator, denominator, input and global ID. It lives only through the
+  synchronous call under the engine lock. No pointer is saved. Check Miller separately.
+  Run Core.Tests, APISharedTests and WorkerProductionBonus.NativeTests before game tests.

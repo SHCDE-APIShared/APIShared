@@ -98,7 +98,7 @@ namespace APIShared.Modifiers
         /// <summary>Create a verified subject from a live generation.</summary>
         public EffectSubject(EffectDomain domain, int id, uint globalId, uint generation, EffectKey type, int owner)
         {
-            if (!Enum.IsDefined(typeof(EffectDomain), domain) || id <= 0 || !type.Valid || owner < 0 ||
+            if ((domain < EffectDomain.Unit || domain > EffectDomain.Player) || id <= 0 || !type.Valid || owner < 0 ||
                 globalId == 0 || generation == 0) throw new ArgumentException("Invalid simulation identity.");
             Domain = domain; Id = id; GlobalId = globalId; Generation = generation; Type = type; Owner = owner;
         }
@@ -188,6 +188,24 @@ namespace APIShared.Modifiers
         public static readonly EffectKey Outgoing = new EffectKey("APIShared", "damage-out");
         /// <summary>Incoming damage factor at contact.</summary>
         public static readonly EffectKey Incoming = new EffectKey("APIShared", "damage-in");
+        /// <summary>Monthly income credited to a player after calendar normalization.</summary>
+        public static readonly EffectKey TaxIncome = new EffectKey("APIShared", "tax-income");
+        /// <summary>Movement rate. The step period is inversely proportional to the product.</summary>
+        public static readonly EffectKey MovementSpeed = new EffectKey("APIShared", "movement-speed");
+        /// <summary>Gold for a prospective unit, selected by player and logical unit type.</summary>
+        public static readonly EffectKey RecruitmentGold = new EffectKey("APIShared", "recruitment-gold");
+        /// <summary>Actual worker batch before productivity, selected by producing building.</summary>
+        public static readonly EffectKey Production = new EffectKey("APIShared", "production");
+        private static readonly EffectKey[] DamageKeys = Enum.GetValues(typeof(HitKind)).Cast<HitKind>()
+            .SelectMany(kind => new[] { new EffectKey("APIShared", "damage-in/" + kind),
+                new EffectKey("APIShared", "damage-out/" + kind) }).ToArray();
+        /// <summary>Additional multiplier for a specific contact family. Outgoing requires an identified source.</summary>
+        public static EffectKey DamageFor(HitKind kind, bool outgoing)
+        {
+            if ((uint)kind >= DamageKeys.Length / 2) throw new ArgumentOutOfRangeException(nameof(kind));
+            return DamageKeys[(int)kind * 2 + (outgoing ? 1 : 0)];
+        }
+        internal static bool IsDamageKey(EffectKey key) => Array.IndexOf(DamageKeys, key) >= 0;
         /// <summary>Creates a separate registry with the three built-in values.</summary>
         public EffectCatalog()
         {
