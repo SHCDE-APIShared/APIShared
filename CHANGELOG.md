@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Siege ammunition in 0.108.0
+
+- Apply stone price and ammunition multipliers at reload. See [siege ammunition](docs/EFFECTS.md#siege-ammunition).
+
 ### Local troop marks in 0.105.0
 
 - Mods can use `MarkedUnitSelectionAPI.TryFilterMarkedGroup` to remove or keep one player's marked troop type without issuing orders. See [Filtering local unit marks](docs/THIRD_PARTY_GUIDE.md#filtering-local-unit-marks).

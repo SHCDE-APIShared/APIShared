@@ -48,6 +48,10 @@ namespace APIShared.Modifiers
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
             }
+            else if (EffectCatalog.IsAmmo(value))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(SiegeAmmoNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.MarketPrice))
             {
                 if (!MarketPriceNativeRuntime.EnableMarketEffects(out reason)) return false;

@@ -289,6 +289,23 @@ namespace APIShared.Economy
             a.Label(ref leave); PopAll(a); a.xor(eax, eax); a.AddUnrestrictedJmp(image + 0x18D9E1);
         }
 
+        // Inside PushAll. R14 anchors the original stack, with Win64 home space,
+        // volatile SIMD registers and a private 32-byte result above the call.
+        internal static void BeginEffectCall(Assembler a)
+        {
+            a.mov(r14, rsp); a.and(rsp, -16); a.sub(rsp, 160);
+            a.movdqu(__xmmword_ptr[rsp + 32], xmm0); a.movdqu(__xmmword_ptr[rsp + 48], xmm1);
+            a.movdqu(__xmmword_ptr[rsp + 64], xmm2); a.movdqu(__xmmword_ptr[rsp + 80], xmm3);
+            a.movdqu(__xmmword_ptr[rsp + 96], xmm4); a.movdqu(__xmmword_ptr[rsp + 112], xmm5);
+        }
+
+        internal static void RestoreEffectVectors(Assembler a)
+        {
+            a.movdqu(xmm0, __xmmword_ptr[rsp + 32]); a.movdqu(xmm1, __xmmword_ptr[rsp + 48]);
+            a.movdqu(xmm2, __xmmword_ptr[rsp + 64]); a.movdqu(xmm3, __xmmword_ptr[rsp + 80]);
+            a.movdqu(xmm4, __xmmword_ptr[rsp + 96]); a.movdqu(xmm5, __xmmword_ptr[rsp + 112]);
+        }
+
         internal static void PushAll(Assembler a)
         {
             a.pushfq(); a.push(rax); a.push(rcx); a.push(rdx); a.push(rbx); a.push(rbp); a.push(rsi); a.push(rdi);

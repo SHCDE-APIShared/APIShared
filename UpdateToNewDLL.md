@@ -3715,3 +3715,23 @@ Int16 sale field, formatting call and play-state fields on the installed
 Assembly-CSharp. Recheck that the local player corresponds to the report
 owner. Refuse the market adapter on an incompatible IL shape. The ordinary
 trade window already consumes the lot totals from 19D960.
+
+## Siege ammunition
+
+FBCB9319. Recheck SiegeAmmoNative.Rvas and Bytes as a group. Require the exact
+image, instruction boundaries, exclusive live spans and verified generated code.
+Chore 86 at 18AE0 tail-jumps to D5710 (player, unit) or D55B0 (player, tribe).
+The 20-byte single prefix ends with a RIP-relative image base load. Replay
+it explicitly. The group prefix is 15 bytes. Both return void. Entry RSP
+above the 128-byte register save identifies automatic returns 153057, 153156,
+1542C6, 1543C7, 18FD8A. Manual calls do not have these origins.
+Keep D5791 available to independent pending-demand observers on original
+execution. Recheck 8574B90, 8574BCC and 8574C44 guards and the pending field.
+D5739 also determines good ID through D5750. Never patch its quantity alone.
+
+191DC0 writes the selected slot at 67E8400+560. Check both local admission
+spans 820E6 and 8C41B (IMUL and CMP, 15 bytes each). EAX is the player.
+The original signed JGE consumes flags and both paths overwrite RCX.
+Recheck D55B0, 119F90 against GetUnits and 67E8400 + id*490 + 9BA as a
+signed word. Exercise original replay, savings, refunds excluded, partial
+purchase, AI requests, ownership, stale slots and fair reload on both peers.

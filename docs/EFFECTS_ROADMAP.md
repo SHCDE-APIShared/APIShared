@@ -89,21 +89,9 @@ in [TWEAKER_VALUES](TWEAKER_VALUES.md).
 
 ### Ammunition decision
 
-Keep temporary refill cost and amount out of the public value list until
-the full transaction can be supported. The Extender cost immediate at D5739
-also supplies the good ID through D5750 (cost minus six). Changing only ten
-to eight would request wood planks instead of stone. The two admission
-checks, fixed AI demand, signed 16-bit ammunition, partial group refill and
-the optional fair distribution feature require independent handling.
-
-A future adapter must resolve a package per actual owner and logical engine
-before admission and again during execution. Preserve the stone identity
-independently of the quantity. Define mixed selections, partial availability,
-zero costs and the 32,767 cap. Revalidate each device and inventory before
-one debit. Coordinate tooltip, packet validation and execution with fair
-restocking. Exercise one and multiple engines at 0, 9 and 10 stone, stale
-targets, automatic demand and repeated requests on both peers. Never refund
-a previously consumed load when a multiplier expires.
+See [siege ammunition](EFFECTS.md#siege-ammunition) for the transaction,
+fair distribution and limits. Retain the native stock and signed-word tests
+when updating the DLL. Initial loads remain a separate spawn-time decision.
 
 ## 3. Combat (candidate)
 

@@ -39,7 +39,7 @@ registered by GlobalConfigSystem. A generated field alone does not establish a w
 
 | Configuration | Implementation and scope | Shared service or limitation |
 |---|---|---|
-| SiegeEngineRestockStoneAmount, SiegeEngineRestockStoneCost, SiegeEngineInitialStoneAmount | LoadGameGlobals writes three catapult constants | Restock is a payment and a cargo change. No scoped transaction here. |
+| SiegeEngineRestockStoneAmount, SiegeEngineRestockStoneCost, SiegeEngineInitialStoneAmount | LoadGameGlobals writes three catapult constants | [SiegeAmmoCost and SiegeAmmoAmount](EFFECTS.md#siege-ammunition) cover refill. Initial ammunition is a spawn-time value, outside reload. |
 | StealthDetectionRange, StealthTransparencyThreshold | LoadGameGlobals writes global assassin values | Detection and presentation need separate ownership rules. |
 | StablesHorseRegenTickTarget, StablesHorsesCap | Global tick and capacity fields | Existing reservations and limited horse slots preclude arbitrary scaling. |
 | GateHouseCloseDistance, GateHouseReOpenDistance | Loader reads current values and avoids unsafe setters | No effective distance override in this path. |

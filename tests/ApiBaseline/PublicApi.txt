@@ -2884,6 +2884,8 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGold
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoAmount
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoCost
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey TaxIncome
 APIShared.Modifiers.EffectCategories | public static class APIShared.Modifiers.EffectCategories
 APIShared.Modifiers.EffectCategories | public static readonly APIShared.Modifiers.EffectKey Arabian
@@ -3057,6 +3059,9 @@ APIShared.Modifiers.ModifierConflict | public APIShared.Modifiers.HitRule Accept
 APIShared.Modifiers.ModifierConflict | public APIShared.Modifiers.HitRule Skipped { get; }
 APIShared.Modifiers.ModifierConflict | public int Maximum { get; }
 APIShared.Modifiers.ModifierConflict | public int Minimum { get; }
+APIShared.Modifiers.SiegeAmmo | public static class APIShared.Modifiers.SiegeAmmo
+APIShared.Modifiers.SiegeAmmo | public static bool TryQuote(int player, int unitId, int baseStone, int baseShots, out int stone, out int shots)
+APIShared.Modifiers.SiegeAmmo | public static event System.Action<int, int, int, bool> RequestingStone
 APIShared.Modifiers.ValueModifierBounds | public struct APIShared.Modifiers.ValueModifierBounds
 APIShared.Modifiers.ValueModifierBounds | public bool WasClamped { get; }
 APIShared.Modifiers.ValueModifierBounds | public decimal Maximum { get; }

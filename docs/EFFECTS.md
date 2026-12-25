@@ -276,3 +276,42 @@ Registering the provider again allows one confirmed resume after notification. A
 test checks automatic repair of an opaque state mismatch while HP stays buffed.
 Separate checks cover normal building fire, traps and both Extreme area attacks.
 Terrain paths and third-party combinations require further testing.
+
+## Siege ammunition
+
+Enable one or both values with GameplayEffects.TryEnable during LibraryLoaded.
+SiegeAmmoCost scales the stone price. SiegeAmmoAmount scales shots per package.
+Use a Unit target, the current owner and the logical engine type or category.
+An individual target also tracks its generation. No extra context axes apply.
+The regular session owns persistence, stacking, removal and repair. Expiration
+does not take back ammunition or refund stone.
+
+```csharp
+var engine = new EffectTarget(domain: EffectDomain.Unit, owner: player,
+    type: GameEffects.Unit(eChimps.CHIMP_TYPE_CATAPULT));
+handle.TryApply("discount", EffectCatalog.SiegeAmmoCost, engine, .8m);
+handle.TryApply("supply", EffectCatalog.SiegeAmmoAmount, engine, 2m);
+```
+
+With a 10 stone / 20 shot base this provides 40 shots for 8 stone.
+Single and automatic reloads use the Script Extender package. They require
+the whole price unless the signed 32,767 ceiling limits the delivery.
+The original group command has its own fixed 10/20 basis and tops up
+each engine to its effective package size in native slot order. Limited stock
+can buy a partial group refill. Round up per engine. A zero price allows free
+shots. A zero yield or invalid packed word never incurs a charge. Initial loads
+and firing cadence are outside the contract. The tooltip quotes the requested
+delivery before inventory limits on hover.
+
+Use SiegeAmmo.TryQuote under the simulation lock when replacing the command.
+Pass the permanent package and resolve again during execution. Never use a UI
+quote as network authority. RequestingStone identifies an adapted pending
+stone write before it happens. Observers must only track provenance.
+Unmodified execution without active effects continues through the original
+functions, including any independently installed patches.
+
+BugfixesAndQoL fair reload uses one shared package, five with Shift or one
+fifth with Control. Each shot consumes 1 / effective shots of this budget
+and the corresponding fraction of its engine's price. Resolve the lowest
+ammunition first, break ties by global ID and round the combined debit up
+once. A target that cannot receive a shot does not block a cheaper target.
