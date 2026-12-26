@@ -3848,3 +3848,11 @@ and 184571 (RBX manager, RAX offset, RDX slot). Recheck +916 signed task,
 and +6E6/+6EE/+6F0 identity. Check branch entries and any new movement reads.
 Keep task readers in combat and target prediction independent. Run RunBonusTests,
 EffectAcceptance.run and MP-effects-host.
+
+### Killing pit specialization (FBCB9319)
+
+Recheck the actual step at 185BF6 into C70B0, tile lookup C70DA/C70E2,
+type 43h, native eligibility, Extender damage event at C71C5, post-store
+confirmation C71D8 and consumption at C724B. Verify the victim and live pit
+independently of the event building argument. Keep the existing hooks.
+Run EffectAcceptance.trap and MP-effects-host.

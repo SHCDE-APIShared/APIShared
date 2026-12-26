@@ -285,7 +285,8 @@ namespace APIShared.Modifiers
             if (value.Equals(ConstructionCost)) return conditions.Only(EffectAxis.Material);
             if (value.Equals(RecruitmentGoods)) return conditions.Only(EffectAxis.Good);
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
-            if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
+            if (IsIncoming(value) || value.Equals(DamageFor(HitKind.Trap, true)))
+                return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);
             if (value.Equals(RecruitmentGold)) return conditions.Only(EffectAxis.RecruitmentSite);
             return !value.Equals(MaximumHealth) && !value.Equals(MovementSpeed) && !value.Equals(TaxIncome) &&

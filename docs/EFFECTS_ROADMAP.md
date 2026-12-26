@@ -112,7 +112,8 @@ uses a separate saved fraction and scales the native shield indicator.
 - DetectionRange scales eligible observers before the shared stealth minimum. Separate local transparency settings remain outside simulation effects.
 - Ranged aim now covers the elevation roll and ground aim offsets. Projectile-specific spread stays native.
 - [RunSpeedBonus](EFFECTS.md#running) scales existing positive movement bonuses. Forced running and animation overrides stay out of scope.
-- Assess trap specialization, fire spread,
+- [Killing pits](EFFECTS.md#killing-pit-specialization) support outgoing victim filters. Pitch ditches stay on the fire path.
+- Assess fire spread,
   firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
 

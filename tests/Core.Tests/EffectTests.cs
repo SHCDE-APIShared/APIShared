@@ -15,6 +15,54 @@ public sealed class EffectTests
     }
 
     [TestMethod]
+    public void TrapFiltersUseCurrentVictimAndSourceWithoutDoubleCountingOrFlightLeakage()
+    {
+        var c = Catalog();
+        var outgoing = EffectCatalog.DamageFor(HitKind.Trap, true);
+        var incoming = EffectCatalog.DamageFor(HitKind.Trap, false);
+        var shot = EffectCatalog.DamageFor(HitKind.Projectile, true);
+        foreach (var key in new[] { outgoing, incoming, shot })
+            Assert.IsTrue(c.TryRegisterValue(key, 1, 0, int.MaxValue));
+        var mounted = new EffectKey("mod", "mounted");
+        var type = new EffectKey("mod", "charger");
+        var pitType = new EffectKey("mod", "pit");
+        Assert.IsTrue(c.TryRegisterCategory(mounted, true));
+        Assert.IsTrue(c.TryAssign(A, mounted, type, true));
+        var pit = new EffectSubject(EffectDomain.Building, 8, 24, 24, pitType, 1);
+        var variant = new EffectSubject(EffectDomain.Unit, 2, 8, 1, type, 2);
+        var source = new EffectTarget(domain: EffectDomain.Building, owner: 1, type: pitType);
+        var facts = new EffectContext(EffectAxis.Opponent, type);
+        var filter = source.WithContext(new(EffectAxis.Opponent, mounted, true));
+        var s = c.Start();
+        var h = s.For(A);
+        Assert.IsFalse(h.TryApply("invalid", shot, filter, 3));
+        Assert.IsFalse(h.TryApply("invalid", outgoing, new EffectTarget(Target).WithContext(facts), 3));
+        Assert.IsFalse(h.TryApply("invalid", outgoing, source.WithContext(new(EffectAxis.Good, type)), 3));
+        Assert.IsTrue(h.TryApply("base", outgoing, source, .5m));
+        Assert.IsTrue(h.TryApply("special", outgoing, filter, 3m));
+        Assert.IsTrue(h.TryApply("variant", outgoing, new EffectTarget(pit).WithContext(facts), .5m));
+        Assert.IsTrue(s.For(B).TryApply("armor", incoming, new EffectTarget(variant)
+            .WithContext(new(EffectAxis.Opponent, pitType)), .5m));
+        var bytes = s.Capture();
+        s = EffectSession.Prepare(c, bytes, true);
+        CollectionAssert.AreEqual(bytes, s.Capture());
+        Assert.AreEqual(3, s.GetActive(pit, facts).Length);
+        var attack = s.CaptureAttack(pit, HitKind.Trap);
+        int Hit(AttackSnapshot a, EffectSubject victim) => s.ResolveHit(a, victim, 10, 100, 100).Damage;
+        Assert.AreEqual(4, Hit(attack, variant));
+        Assert.AreEqual(5, Hit(attack, Target));
+        Assert.AreEqual(4, Hit(attack, variant));
+        Assert.AreEqual(10, Hit(s.CaptureAttack(null, HitKind.Trap), variant));
+        Assert.AreEqual(10, Hit(s.CaptureAttack(pit, HitKind.Projectile), variant));
+        var other = new EffectSubject(EffectDomain.Building, 8, 25, 25, pitType, 3);
+        Assert.AreEqual(5, Hit(s.CaptureAttack(other, HitKind.Trap), variant));
+        Assert.IsTrue(s.For(A).TryRemove("special"));
+        Assert.AreEqual(1, Hit(attack, variant));
+        Assert.IsTrue(s.For(A).TryRemove("variant"));
+        Assert.AreEqual(3, Hit(attack, variant));
+    }
+
+    [TestMethod]
     public void MarketLotsRespectSidePayerAndActualLargestPreview()
     {
         var c = Catalog();

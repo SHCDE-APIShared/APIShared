@@ -142,7 +142,7 @@ never implicitly matches its carrier.
 
 | Axis | Supplying path |
 |---|---|
-| Opponent | Incoming or per-kind incoming damage at contact uses the logical attacker type frozen at launch. For archers versus cavalry, target cavalry with an incoming factor conditional on the archer. Unknown sources do not match. Outgoing effects cannot depend on a future victim. |
+| Opponent | Incoming or per-kind incoming damage at contact uses the logical attacker type frozen at launch. For archers versus cavalry, target cavalry with an incoming factor conditional on the archer. Unknown sources do not match. Outgoing trap damage can select the unit entering the pit. Other outgoing damage cannot depend on a future victim. |
 | Output | Production uses the final good for wood, quarry, pitch, wheat, hops, apple, cattle, mill, baker, brewer, iron and hunter roles. Multi-product workshops and tanner replacements omit this coordinate. The verified home building remains mandatory. |
 | RecruitmentSite | Explicit RecruitmentPrice overload for providers that know the same logical recruiting site at admission and payment. Ordinary quotes without a site omit it. |
 | Good, Trade | MarketPrice uses the exact ware and Buy or Sell key. See [market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots). |
@@ -222,7 +222,7 @@ The game paths have the following limits.
 | RecruitmentGoods | Multiply ordinary and variant goods after permanent rules. Filter with Good. Native weapons and real horses retain their independent requirements. |
 | RecruitmentGold | Multiplicative unit group effects on the permanent price for the payer. See [Recruitment prices](#recruitment-prices) for the combined quote, HUD, payment and variant rules. |
 | Production | Select the building, including variant or category. The physical worker must link to the same living building by ID, global ID and owner. Missing or ambiguous links leave the permanent amount intact. Applies to eligible yield calls, including the Baker output gate. An Ox needs a verified home link. The Miller produces flour outside this wrapper and retains permanent rules only. |
-| DamageFor(kind, outgoing) | Adds the selected HitKind to ordinary damage factors before rounding. Outgoing uses the identified source at capture, incoming the target at contact. Environmental hits without a known source support only incoming effects. The adapter supplies the family, independently of visual projectile labels. |
+| DamageFor(kind, outgoing) | Adds the selected HitKind to ordinary damage factors before rounding. Outgoing uses the identified source at capture. Incoming factors and victim-specific trap factors apply at contact. Environmental hits without a known source support only incoming effects. The adapter supplies the family, independently of visual projectile labels. |
 
 Production opts into [extended worker admission](WORKER_PRODUCTION_BONUS.md) even before
 the first effect. Check WorkerProductionModifiers.Status and lobby admission. The compiled
@@ -576,3 +576,32 @@ duration. Ongoing interpolation is not restarted.
 This does not force a run, change animation, or change how targeting, combat
 and AI interpret the task. Mods writing native strength before the reads supply
 the basis. Overlapping patches to the read sites are unsupported.
+
+## Killing pit specialization
+
+Enable the outgoing trap family with `GameplayEffects.TryEnable` during
+LibraryLoaded. For example, to halve the damage dealt by one player's
+killing pits to infantry, apply this rule on the simulation thread.
+
+```csharp
+var pitDamage = EffectCatalog.DamageFor(HitKind.Trap, outgoing: true);
+var pits = new EffectTarget(domain: EffectDomain.Building, owner: player,
+    type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT));
+var infantry = new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, category: true);
+bool applied = handle.TryApply("pit-infantry", pitDamage, pits.WithContext(infantry), 0.5m);
+```
+
+The source is the live building on the triggering tile. Use its logical variant
+key or a registered category for modded pits. The opponent is the victim's
+logical unit key. A variant must belong to the requested category to match.
+Use a concrete Opponent key for GetActive or Evaluate. Missing sources cannot
+supply outgoing factors.
+
+CaptureAttack retains unconditional offensive factors. ResolveHit evaluates
+victim-specific trap rules at contact alongside incoming factors and rounds
+the combined damage once. The baseline is the damage passed by the Extender,
+including changes to KillingPitDamage. A later subscriber can still overwrite
+that event. Neither zero damage nor immunity prevents vanilla consumption.
+This filter does not change activation, allegiance checks, fire or collapse.
+Older builds cannot validate this new filter. Use matching SDK versions for
+saves with active specialized traps and on all peers.

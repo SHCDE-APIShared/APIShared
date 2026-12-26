@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Killing pits in 0.121.0
+
+- Allow outgoing trap effects to select the victim at contact with the Opponent filter. The existing hit adapter and archive format remain in use.
+
 ### AI procurement diagnostics in 0.120.1
 
 - Identify unavailable materials in AI payments. Warnings and errors share a ten-minute cooldown per AI player.

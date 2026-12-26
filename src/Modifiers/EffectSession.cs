@@ -152,6 +152,9 @@ namespace APIShared.Modifiers
         internal static bool Valid(EffectKey value, EffectTarget target, decimal factor, EffectSubject? source,
             EffectBinding binding, byte[] data) =>
             target != null && EffectCatalog.Supports(value, target.Conditions) &&
+            (target.Conditions == null || !value.Equals(EffectCatalog.DamageFor(HitKind.Trap, true)) ||
+                ((!target.Domain.HasValue || target.Domain == EffectDomain.Building) &&
+                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
             (!EffectCatalog.IsUnitOnly(value) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Unit))) &&
             (!value.Equals(EffectCatalog.MarketPrice) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
@@ -352,10 +355,13 @@ namespace APIShared.Modifiers
             return (ushort)BigInteger.Max(0, BigInteger.Min(slowest, period - 1));
         }
 
-        internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value, EffectContext context = null)
+        internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value, EffectContext context = null,
+            bool conditionalOnly = false)
         {
             foreach (var e in Instances)
-                if (EffectCatalog.ContributesTo(e.Value, value) && e.Matches(Catalog, subject, context)) yield return ValueModifierContribution.Factor(e.Factor);
+                if ((!conditionalOnly || e.Target.Conditions != null) &&
+                    EffectCatalog.ContributesTo(e.Value, value) && e.Matches(Catalog, subject, context))
+                    yield return ValueModifierContribution.Factor(e.Factor);
         }
         /// <summary>Compose once from the provider's permanent baseline.</summary>
         public int Evaluate(EffectSubject subject, EffectKey value, int baseline)

@@ -198,7 +198,8 @@ namespace APIShared.Modifiers
             return (int)(lower ? decimal.Ceiling(raw) : decimal.Floor(raw));
         }
         /// <summary>Evaluate one eligible contact after native preprocessing. Do not pass an unresolved
-        /// matrix sentinel. Rules are sampled by the adapter, with no side effects until completion.</summary>
+        /// matrix sentinel. Outgoing trap filters on the victim are evaluated here.
+        /// Rules are sampled by the adapter, with no side effects until completion.</summary>
         public HitDecision ResolveHit(AttackSnapshot attack, EffectSubject target, int baseline, int current, int maximum,
             IEnumerable<HitRule> rules = null, bool bodyDamage = true) =>
             ResolveContactHit(attack, target, baseline, current, maximum, rules, bodyDamage, int.MaxValue);
@@ -212,6 +213,18 @@ namespace APIShared.Modifiers
             if (ordered.Length > 1 && ordered.Select(x => x.Key).Distinct().Count() != ordered.Length)
                 throw new ArgumentException("Duplicate hit rule.");
             CombatRatio(target, false, attack.Kind, out var n, out var d, attack.Source);
+            // CaptureAttack already includes every unconditional attack factor.
+            // Only a trap has an outgoing filter evaluated against the contact victim.
+            // Never cache these factors under the source alone or apply them to flights.
+            if (attack.Kind == HitKind.Trap && attack.Source is EffectSubject pit &&
+                pit.Domain == EffectDomain.Building && target.Domain == EffectDomain.Unit)
+            {
+                var trap = EffectCatalog.DamageFor(HitKind.Trap, true);
+                var victim = new EffectContext(EffectAxis.Opponent, target.Type);
+                ValueModifierPlan.Create(Factors(pit, trap, victim, conditionalOnly: true))
+                    .GetExactRatio(1, out var tn, out var td);
+                n *= tn; d *= td;
+            }
             if (ordered.Length != 0)
             {
                 var factors = ordered.Select(x => ValueModifierContribution.Factor(x.Factor));
