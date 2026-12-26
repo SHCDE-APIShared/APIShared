@@ -200,6 +200,7 @@ namespace APIShared.Health
             ShieldNative.Reset(false);
             RangedTimingNative.Clear();
             MeleeTimingNative.Clear();
+            DetectionRangeNative.Clear();
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
         private static World Attach(EffectSession session)
@@ -353,6 +354,7 @@ namespace APIShared.Health
                 {
                     RangedTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
                     MeleeTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
+                    DetectionRangeNative.Refresh(state.Session, subject, (eChimps)record.Type);
                 }
                 RefreshShield(state, record, subject);
                 RefreshHealth(state, record, subject);

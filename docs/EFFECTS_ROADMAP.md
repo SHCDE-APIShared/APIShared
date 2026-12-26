@@ -109,7 +109,8 @@ uses a separate saved fraction and scales the native shield indicator.
   EffectAcceptance.healing and MP-effects-host. Direct HP writes, including
   the Tweaker apothecary, remain separate. Only add providers that expose
   an attributable heal before the HP write.
-- Assess detection, accuracy, run bonuses, trap specialization, fire spread,
+- DetectionRange scales eligible observers before the shared stealth minimum. Separate local transparency settings remain outside simulation effects.
+- Assess accuracy, run bonuses, trap specialization, fire spread,
   firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
 

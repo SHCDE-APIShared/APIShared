@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+### Direct gate damage in 0.118.0
+
+- DrawbridgeProtection and DamageModifiers now share the direct building hit. Protection alone requires no managed damage callbacks.
+
 ### AI procurement in 0.117.0
 
 - Offer mod goods for purchase and request missing native goods during real AI payments. See [purchase costs](docs/PURCHASE_COSTS.md).
+
+### Stealth detection in 0.116.0
+
+- [DetectionRange](docs/EFFECTS.md#stealth-detection) scales each eligible observer's reach against assassins and Bedouin ambushers.
 
 ### Melee attack rate in 0.115.0
 

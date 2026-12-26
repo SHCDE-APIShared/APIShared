@@ -491,3 +491,41 @@ is limited to the normal melee dispatch against units. Special area pulses,
 direct damage calls, building attacks, target selection and visible swing
 animations remain independent. A rate on a unit incapable of normal melee
 does not grant that ability.
+
+## Stealth detection
+
+Enable `GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out reason)`
+during LibraryLoaded on all peers. Target the observing unit by actual owner,
+base type, variant, category or instance. The basis is 1000 per mille, with
+effective values clamped to 1 through 65535. A factor of 1.5 extends a native
+160 world-unit threshold to 240 and an 80 threshold to 120. The value is a
+scale because thresholds vary by hidden type and consumer.
+
+On the next native enemy scan, each eligible observer contributes
+`ceil(worldDistance * 1000 / scale)` to the hidden unit's shared minimum.
+A farther scout can therefore win. Allies, selection and crew checks remain
+native. Changes and removals follow the same scan cadence as movement.
+Assassins and Bedouin ambushers have a single cached result shared across
+opponents. Consumers including local transparency see that result, subject
+to their own thresholds, timers and combat exceptions. There is no separate
+per-viewer visibility or transparency override. Ordinary combat distance,
+weapon range and global settings are unchanged. Only the normal effect
+state persists. Observer rows rebuild from the mission ledger.
+
+## Drawbridge protection
+
+Register `DrawbridgeProtection.TryRegister(owner, out request, out reason)`
+during LibraryLoaded with a unique EffectKey. Call `request.SetEnabled(...)`
+on Unity from synchronized settings on every peer. Requests live for the process.
+Any enabled request protects attached bridges on direct hits to either stone
+gate type if final signed HP is positive. Each owner controls only its own
+request. Entries and ProtectedHits are shared diagnostic counters and can wrap.
+
+The direct site is installed once regardless of registration order. A fully
+blocked direct hit already skips early removal even without an enabled request.
+Otherwise, with no request, surviving gates follow the native early removal
+rule. Lethal hits, area hits, manual demolition and later cleanup stay native.
+This service does not restore a lost bridge or persist settings in effect saves.
+Use BugfixesAndQoL 1.0.279 or newer alongside damage consumers. Older builds
+own an overlapping patch. Unknown native images and conflicting patches are
+unsupported and must not be forced past the live byte checks.

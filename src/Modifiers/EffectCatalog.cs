@@ -245,6 +245,9 @@ namespace APIShared.Modifiers
         /// <summary>Ordinary melee damage calls per 1000 eligible simulation ticks at continuous contact.</summary>
         public static readonly EffectKey MeleeAttackRate = new EffectKey("APIShared", "melee-attack-rate");
 
+        /// <summary>Observer range for detecting hidden enemies, in per mille of the native thresholds.</summary>
+        public static readonly EffectKey DetectionRange = new EffectKey("APIShared", "detection-range");
+
         internal static bool IsRangedPhase(EffectKey value) => value.Equals(RangedAttackFrameInterval) ||
             value.Equals(RangedReloadFrameInterval) || value.Equals(RangedAimFrameInterval);
         internal static bool IsRangedTiming(EffectKey value) => value.Equals(RangedAttackCycleInterval) || IsRangedPhase(value);
@@ -252,7 +255,7 @@ namespace APIShared.Modifiers
             contribution.Equals(value) || (contribution.Equals(RangedAttackCycleInterval) && IsRangedPhase(value));
 
         internal static bool IsPositiveUnitValue(EffectKey value) =>
-            value.Equals(MaximumShieldHealth) || IsRangedTiming(value) || value.Equals(MeleeAttackRate);
+            value.Equals(MaximumShieldHealth) || IsRangedTiming(value) || value.Equals(MeleeAttackRate) || value.Equals(DetectionRange);
         internal static bool IsUnitOnly(EffectKey value) => IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
 
         /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>

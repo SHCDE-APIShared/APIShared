@@ -2867,6 +2867,11 @@ APIShared.Modifiers.DamageModifiers | public static class APIShared.Modifiers.Da
 APIShared.Modifiers.DamageModifiers | public static bool TryEnable(out string reason)
 APIShared.Modifiers.DamageModifiers | public static bool TryRegister(APIShared.Modifiers.EffectKey key, System.Func<APIShared.Modifiers.DamageContext, APIShared.Modifiers.HitRule> rule, System.Action<APIShared.Modifiers.HitDecision> complete, out string reason)
 APIShared.Modifiers.DamageModifiers | public static event System.Action<APIShared.Modifiers.HitDecision> Applied
+APIShared.Modifiers.DrawbridgeProtection | public sealed class APIShared.Modifiers.DrawbridgeProtection
+APIShared.Modifiers.DrawbridgeProtection | public int Entries { get; }
+APIShared.Modifiers.DrawbridgeProtection | public int ProtectedHits { get; }
+APIShared.Modifiers.DrawbridgeProtection | public static bool TryRegister(APIShared.Modifiers.EffectKey owner, out APIShared.Modifiers.DrawbridgeProtection request, out string reason)
+APIShared.Modifiers.DrawbridgeProtection | public void SetEnabled(bool value)
 APIShared.Modifiers.EffectAxis | public enum APIShared.Modifiers.EffectAxis : byte
 APIShared.Modifiers.EffectAxis | Good = 1
 APIShared.Modifiers.EffectAxis | Material = 2
@@ -2905,6 +2910,7 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterReader(APIShared.Modi
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey ConstructionCost
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey DetectionRange
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingGiven
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingReceived
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming

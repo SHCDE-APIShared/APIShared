@@ -53,6 +53,10 @@ namespace APIShared.Modifiers
             {
                 if (!Costs.PurchaseCosts.Enable(value.Equals(EffectCatalog.ConstructionCost), out reason)) return false;
             }
+            else if (value.Equals(EffectCatalog.DetectionRange))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(DetectionRangeNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.MeleeAttackRate))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(MeleeTimingNative.Install, out reason)) return false;
@@ -87,6 +91,8 @@ namespace APIShared.Modifiers
             bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
             int maximum = melee ? MeleeTimingNative.Maximum : positive ? ushort.MaxValue : int.MaxValue;
             if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (value.Equals(EffectCatalog.DetectionRange) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Unit ? new EffectBasis(DetectionRangeNative.Basis) : (EffectBasis?)null)) ||
                 (melee && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Unit ? new EffectBasis(MeleeTimingNative.Basis) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.MaximumShieldHealth) && !GameEffects.Catalog.TryRegisterReader(value, HealthRuntime.ReadShield)) ||

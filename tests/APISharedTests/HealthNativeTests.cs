@@ -36,6 +36,10 @@ namespace APISharedTests
             // Exercise the production guard against the real installed Extender assembly,
             // including every HP/cache/link field, field signedness and complete record stride.
             HealthNativeObserver.ValidateLayout();
+            var detection = APIShared.Units.DetectionRangeNative.Bytes;
+            CollectionAssert.AreEqual(detection, AtRva(bytes, APIShared.Units.DetectionRangeNative.Rva, detection.Length));
+            CollectionAssert.AreEqual(DetectionRangeTests.Crew,
+                AtRva(bytes, APIShared.Units.DetectionRangeNative.CrewTable, 39));
             var melee = APIShared.Units.MeleeTimingNative.Bytes;
             CollectionAssert.AreEqual(melee, AtRva(bytes, APIShared.Units.MeleeTimingNative.Rva, melee.Length));
             var gate = APIShared.Units.RangedTimingNative.Bytes;
@@ -178,7 +182,7 @@ namespace APISharedTests
                 else after = (int)frame[7];
             };
             ulong callback = (ulong)Marshal.GetFunctionPointerForDelegate(handler).ToInt64();
-            foreach (var site in DamageNative.Sites.Concat(DamageNative.FireSites))
+            foreach (var site in DamageNative.Sites.Concat(DamageNative.DirectSites).Concat(DamageNative.FireSites))
             {
                 var expected = site.Bytes.Concat(site.Next).ToArray();
                 CollectionAssert.AreEqual(expected, AtRva(bytes, site.Rva, expected.Length), site.Rva.ToString("X"));
@@ -224,6 +228,63 @@ namespace APISharedTests
                 return result;
             }
             throw new InvalidOperationException("The audited HP initializer is outside native file sections.");
+        }
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int GateProbe(IntPtr slot, int hp, int mode, int damage);
+
+        [TestMethod]
+        public unsafe void DirectDamageSharesOneBranchWithDrawbridgeProtection()
+        {
+            var site = DamageNative.DirectSites.Single();
+            var original = NativeInlineStub.Decode(site.Bytes, (ulong)site.Rva, "Direct damage");
+            byte* state = stackalloc byte[DamageNative.StateSize];
+            new Span<byte>(state, DamageNative.StateSize).Clear();
+            ulong address = (ulong)state;
+            byte* slot = stackalloc byte[0x170];
+            int hits = 0;
+            DamageNative.Handler handler = (id, post, frame) =>
+            {
+                if (post == 0) frame[6] /= 2;
+                else
+                {
+                    if (frame[6] == 0) frame[15] &= ~0x40UL;
+                    ++hits;
+                }
+            };
+            ulong callback = (ulong)Marshal.GetFunctionPointerForDelegate(handler).ToInt64();
+            using (var probe = ExecutableFunction.Create(a =>
+            {
+                a.push(r15); a.push(rbp); a.push(r13);
+                a.mov(r15, rcx); a.xor(ebp, ebp); a.mov(r13d, r8d);
+                DamageNative.Emit(a, original, site.Rva, address, callback);
+                a.sete(al); a.movzx(eax, al);
+                a.pop(r13); a.pop(rbp); a.pop(r15); a.ret();
+            }))
+            {
+                var invoke = Marshal.GetDelegateForFunctionPointer<GateProbe>(probe.EntryPoint);
+                foreach (var type in new[] { SHCDESE.Interop.eStructs.STRUCT_GATE_MAIN,
+                    SHCDESE.Interop.eStructs.STRUCT_GATE_INNER, SHCDESE.Interop.eStructs.STRUCT_DRAWBRIDGE })
+                foreach (int requests in new[] { 0, 1, 2, 0 })
+                foreach (int callbacks in new[] { 0, 1 })
+                foreach (int mode in new[] { 0, 1, 2 })
+                foreach (int damage in new[] { 1, 19, 20, 21, 40, 42 })
+                {
+                    *(ushort*)(slot + 0x12E) = (ushort)type;
+                    *(int*)state = callbacks;
+                    *(int*)(state + DamageNative.Requests) = requests;
+                    int loss = callbacks == 0 ? damage : damage / 2;
+                    bool protect = requests > 0 && mode == 1 && loss > 0 && loss < 20 &&
+                        type != SHCDESE.Interop.eStructs.STRUCT_DRAWBRIDGE;
+                    int saved = *(int*)(state + DamageNative.Protected);
+                    hits = 0;
+                    Assert.AreEqual(mode == 1 && loss > 0 && !protect ? 1 : 0,
+                        invoke((IntPtr)slot, 20, mode, damage));
+                    Assert.AreEqual(20 - loss, (int)*(short*)(slot + 0x168));
+                    Assert.AreEqual(callbacks, hits);
+                    Assert.AreEqual(saved + (protect ? 1 : 0), *(int*)(state + DamageNative.Protected));
+                }
+            }
+            GC.KeepAlive(handler);
         }
     }
 }

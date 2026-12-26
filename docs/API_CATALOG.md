@@ -1,5 +1,7 @@
 # API catalog
 
+- [DrawbridgeProtection](EFFECTS.md#drawbridge-protection) shares the direct building hit with DamageModifiers.
+
 `APIShared.SystemMemory.TryGetAvailableBytes` samples system-wide available RAM on
 Windows and Linux, plus remaining commit when the OS exposes an applicable limit.
 See [memory headroom](THIRD_PARTY_GUIDE.md#system-memory-headroom).

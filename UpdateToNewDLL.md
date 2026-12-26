@@ -2,7 +2,8 @@
 
 ## Runtime effects
 
-DamageNative.Sites and FireSites own the exclusive Health.Damage and Health.BuildingFire groups on
+DamageNative.Sites, DirectSites and FireSites own Health.Damage,
+Health.DirectBuildingDamage and Health.BuildingFire respectively on
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 Re-audit every span, continuation, incoming branch, register lifetime, manager
 base and the installed Extender layouts before enabling a new image.
@@ -15,7 +16,8 @@ base and the installed Extender layouts before enabling a new image.
 | 19309C, 1930FB, 19311B | Projectile shield or body after the Extender, RSI unit offset and R13 projectile offset |
 | 1928E0 | Disease loss EDX |
 | 192490, 1924DC | Shield AX and fire body ECX, RBX relative to 67E8400 |
-| 7EE5E, 7E265 | Direct R9W and area SI, preserve area loop and guard bridge JNE |
+| 7EE5E | R9W direct, R15+RBP slot, signed HP +168, type +12E. Preserve CMP R13D,1 at 7EE6B. Only clear ZF for blocked hits or protected surviving gates before JNE 7EE6F to 7EF87. Check lethal branch 7F024 and both stone gates. |
+| 7E265 | Area SI, preserve area loop |
 | C65D8 | Special building fire decrement. RDX is the building record base before the manager header, R8D the slot. JGE at C65E6 consumes the signed comparison. Check the dispatch at C65CB and the 490 constant at C628B. |
 | C65EF | Reset after falling below 98 percent. RAX is the slot reloaded at C65E8, RBX the building manager. Preserve the 32C stride in RCX, HP at +168, maximum at +16A and the native cleanup at C660C. |
 | C71D8, DD8D5, C1C19 | Pit confirmation after OnUnitEnterKillingPit at C71C5. Resolve source from current unit tile as at C70DA/C70E2 (R8 holds the unit offset). Extreme and collapse writes |
@@ -3807,6 +3809,16 @@ and global +6F0. Check the Win64 home area, stack alignment, result of
 199110, its entry detour and the epilogue at 195C5A. Exclude 1879D5 and
 direct damage from this schedule. Run MeleeTimingTests, EffectAcceptance.melee
 and MP-effects-host. Verify events on both ordinary and repeated hits.
+
+## Stealth detection
+
+Recheck 181340 opponent lists, both 18C160 callers (183A99 and 19A21F),
+and the hidden-type filter preceding [18C57B,18C58E). Verify R10 observer,
+R11 slot, RBX global pointer, RSI manager, ECX raw distance and EDI raw
+minimum. Recheck selection +8FC, crew +A0C, switch 18CC78, branch 18C5C8
+and manager +1C to unit +A90, independent of +8FE. Audit all consumers
+including display thresholds 43C7B and 43CB9. Run DetectionRangeTests,
+EffectAcceptance.detection and MP-effects-host.
 
 ### AI purchase supplies
 
