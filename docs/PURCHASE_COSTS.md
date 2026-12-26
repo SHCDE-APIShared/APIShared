@@ -90,3 +90,17 @@ Buy-side MarketPrice effects use the custom good key. The current building or re
 price is kept aside before reserving any additional gold. Only actual stock withdrawals
 use the provider ledger. Virtual inventory owners remain responsible for save, load and
 resync. Native equipment, horses and previews do not generate demand here.
+
+### Procurement diagnostics
+
+When a payment needs a mod good, a missing or closed buy offer produces a
+warning. An unknown good key or a failing offer produces an error. Look for
+`feature=ai-procurement`, the AI player slot, the target (including variant),
+the good key and the shortfall. No market, insufficient gold, full storage
+and previews do not produce these diagnostics.
+
+All procurement warnings and errors for a player share one cooldown per
+mission session. The first is logged immediately. The next is eligible after
+ten minutes of elapsed real time, regardless of game speed. Repeated attempts
+do not extend that interval. Logging is local to each game process. Timestamps
+are never saved or synchronized and cannot change the payment decision.

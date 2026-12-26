@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using APIShared.Goods;
 using APIShared.Modifiers;
@@ -64,8 +65,45 @@ namespace APIShared.Costs
             return true;
         }
 
-        private static long Quote(int player, string key, int count)
+        // One local, monotonic cooldown for all goods, order types and severities
+        // of a player. Only the diagnostic depends on time, never the purchase.
+        internal sealed class NoticeWindow
         {
+            private readonly long[] next = new long[GamePlayerManagerAPI.MAX_PLAYERS + 1];
+            private long session;
+
+            internal bool Allow(long mission, int player, long now)
+            {
+                if (player <= 0 || player >= next.Length) return false;
+                lock (next)
+                {
+                    if (session != mission)
+                    {
+                        session = mission;
+                        Array.Clear(next, 0, next.Length);
+                    }
+                    if (now < next[player]) return false;
+                    next[player] = now + 600L * Stopwatch.Frequency;
+                    return true;
+                }
+            }
+        }
+
+        private static readonly NoticeWindow notices = new NoticeWindow();
+
+        private static void Report(PurchasePrice price, string key, int missing, bool error, string reason)
+        {
+            if (!notices.Allow(MissionLifecycleService.ActiveContext?.SessionId ?? 0,
+                price.Player, Stopwatch.GetTimestamp())) return;
+            string target = price.Variant?.Key ?? (price.Building.IsValid ? price.Building.Key : price.Unit.ToString());
+            string material = key == null ? string.Empty : $" good={key} missing={missing}";
+            Internal.RuntimeHealth.Failure(ApiSharedRuntime.ProcessInstance.Logger, "ai-procurement", error,
+                $"AI player={price.Player} target={target}{material}. {reason}");
+        }
+
+        private static long Quote(PurchasePrice price, string key, int count)
+        {
+            int player = price.Player;
             if (PurchaseCosts.Native.TryGetValue(key, out var native))
             {
                 // Same events, player price and temporary modifiers as CEB10. Use
@@ -77,11 +115,25 @@ namespace APIShared.Costs
                         checked((Economy.MarketEffects.Read(m, g, true) / 5) * n));
             }
             var good = PurchaseCosts.Find(key);
-            if (good == null) return -1;
+            if (good == null)
+            {
+                Report(price, key, count, true, "Unknown good. Check the cost rule and the supplying mod.");
+                return -1;
+            }
             Func<int, int> offer;
-            lock (offers) if (!offers.TryGetValue(key, out offer)) return -1;
-            int unit = offer(player);
-            if (unit <= 0) return -1;
+            lock (offers) offers.TryGetValue(key, out offer);
+            int unit;
+            try { unit = offer?.Invoke(player) ?? 0; }
+            catch (Exception ex)
+            {
+                Report(price, key, count, true, "Buy offer failed: " + ex.Message);
+                return -1;
+            }
+            if (unit <= 0)
+            {
+                Report(price, key, count, false, "No active buy offer. Supply the good or enable a market offer.");
+                return -1;
+            }
             var session = GameEffects.Current;
             if (session != null && session.Has(EffectCatalog.MarketPrice))
                 unit = session.Evaluate(EffectSubject.Player(player), EffectCatalog.MarketPrice, unit,
@@ -111,7 +163,7 @@ namespace APIShared.Costs
                 int reserve = price.Building.IsValid ? price.Amount(eGoods.STORED_GOLD) :
                     Recruitment.RecruitmentGold.Quote(player, price.Unit, price.Variant);
                 if (!Plan(price, (long)*wallet - reserve, key => PurchaseCosts.Balance(player, key),
-                    (key, n) => Quote(player, key, n), out due, out int charge)) return false;
+                    (key, n) => Quote(price, key, n), out due, out int charge)) return false;
                 if (!ReferenceEquals(world, bank.World) || !bank.TryGetGoldCell(player, out var current) ||
                     current != wallet || (long)*current - reserve < charge) return false;
                 finish = success =>
@@ -125,7 +177,7 @@ namespace APIShared.Costs
                 *current -= charge;
                 return true;
             }
-            catch (Exception ex) { Health.HealthRuntime.Report("AI procurement", ex); return false; }
+            catch (Exception ex) { Report(price, null, 0, true, "Payment preparation failed: " + ex.Message); return false; }
             finally { buying = false; }
         }
     }

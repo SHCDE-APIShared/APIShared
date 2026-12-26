@@ -10,6 +10,27 @@ namespace APISharedTests
     public sealed class PurchaseTests
     {
         [TestMethod]
+        public void ProcurementCooldownIsSharedPerPlayerAndExpiresAtTenMinutes()
+        {
+            var window = new AiProcurement.NoticeWindow();
+            long interval = System.Diagnostics.Stopwatch.Frequency * 600L;
+            Assert.IsFalse(window.Allow(1, 0, 0));
+            Assert.IsFalse(window.Allow(1, 9, 0));
+            Assert.IsTrue(window.Allow(1, 1, 0));
+            Assert.IsFalse(window.Allow(1, 1, 0));
+            Assert.IsTrue(window.Allow(1, 8, 1));
+            for (int i = 1; i < 600; i++)
+                Assert.IsFalse(window.Allow(1, 1, i * System.Diagnostics.Stopwatch.Frequency));
+            Assert.IsFalse(window.Allow(1, 1, interval - 1));
+            Assert.IsTrue(window.Allow(1, 1, interval));
+            Assert.IsFalse(window.Allow(1, 8, interval));
+            Assert.IsTrue(window.Allow(1, 8, interval + 1));
+            Assert.IsFalse(window.Allow(1, 1, 2 * interval - 1));
+            Assert.IsTrue(window.Allow(1, 1, 2 * interval));
+            Assert.IsTrue(window.Allow(2, 1, 2 * interval));
+        }
+
+        [TestMethod]
         public void ProcurementUsesStockFirstAndLeavesTheFullReceipt()
         {
             var price = new PurchasePrice(2, true, default, default, null) { Customized = true };

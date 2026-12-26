@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### AI procurement diagnostics in 0.120.1
+
+- Identify unavailable materials in AI payments. Warnings and errors share a ten-minute cooldown per AI player.
+
 ### Ranged aim in 0.119.0
 
 - Add RangedAccuracy and GroundAimScatter for the native elevation roll and ground aim offsets. Both keep the original random draws.
