@@ -3881,3 +3881,12 @@ age D0. Recheck 9A16C..9A17E, the signed JL, phase 1016 reset and A0470.
 Check projectile stride E8, source word 40 and global ID 44 at R8+RBX,
 the source arguments at 9D5EC and D196D and exemptions in ExtraFeatures.
 Run DiseaseDurationTests, HealthNativeTests, EffectAcceptance.disease and MP-effects-host.
+
+## Production speed
+
+Revalidate C60F0 active production, C634B through C635C (slot RAX, manager RBX, elapsed EDX,
+record R8 and signed JL), C64AD and type table 2DEAE0. Confirm interval +6C, last/current
++70/+74, frame +7C, mode +82, step +8A, type/owner/global +12E/+132/+134 (manager offsets).
+Check brewer B1DB5 and poleturner B089E/B0A29. Recheck checksum 22213 through 22223
+(RSI at public +10, sum EDX), type mask under 32, Chore 57 at 158B0 and Chore 55 CA379.
+Run ProductionSpeedTests and EffectAcceptance.workrate before releasing.

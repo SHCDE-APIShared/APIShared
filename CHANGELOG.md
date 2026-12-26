@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Production speed in 0.125.0
+
+- Add opt-in ProductionSpeed for ten active building clocks and include elapsed progress in multiplayer checksums.
+
 ### Disease duration in 0.124.0
 
 - DiseaseDuration scales the active lifetime threshold of attributed plague clouds. GameplayEffects.TryRegisterDiseaseDuration supplies one permanent rule and vanilla exemptions. Update ExtraFeatures to 1.0.148 before enabling this effect.

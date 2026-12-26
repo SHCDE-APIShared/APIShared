@@ -2925,6 +2925,7 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey ProductionSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAccuracy
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAimFrameInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackCycleInterval

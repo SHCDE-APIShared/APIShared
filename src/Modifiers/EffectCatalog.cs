@@ -207,6 +207,8 @@ namespace APIShared.Modifiers
         public static readonly EffectKey RecruitmentGold = new EffectKey("APIShared", "recruitment-gold");
         /// <summary>Actual worker batch before productivity, selected by producing building.</summary>
         public static readonly EffectKey Production = new EffectKey("APIShared", "production");
+        /// <summary>Rate of active production frames for supported workshops, per mille.</summary>
+        public static readonly EffectKey ProductionSpeed = new EffectKey("APIShared", "production-speed");
         private static readonly EffectKey[] DamageKeys = Enum.GetValues(typeof(HitKind)).Cast<HitKind>()
             .SelectMany(kind => new[] { new EffectKey("APIShared", "damage-in/" + kind),
                 new EffectKey("APIShared", "damage-out/" + kind) }).ToArray();
@@ -288,7 +290,7 @@ namespace APIShared.Modifiers
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsUnitOnly(value) || value.Equals(DiseaseDuration) || value.Equals(FireSpread) || value.Equals(FireProtection)) return false;
+            if (IsUnitOnly(value) || value.Equals(DiseaseDuration) || value.Equals(FireSpread) || value.Equals(FireProtection) || value.Equals(ProductionSpeed)) return false;
             if (value.Equals(ConstructionCost)) return conditions.Only(EffectAxis.Material);
             if (value.Equals(RecruitmentGoods)) return conditions.Only(EffectAxis.Good);
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();

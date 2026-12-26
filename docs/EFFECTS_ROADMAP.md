@@ -120,7 +120,7 @@ uses a separate saved fraction and scales the native shield indicator.
 
 ## 4. Economy, population and popularity (candidate)
 
-- Separate production speed from output. Test elapsed progress, input consumption,
+- [ProductionSpeed](EFFECTS.md#production-speed) covers ten building clocks separately from output. Check elapsed progress, input consumption,
   labor, blocked storage and worker replacement. Investigate food consumption,
   horse regeneration and peasant arrival per owner. Define zero-rate behavior,
   reservations and saved timer fractions before enabling changes.

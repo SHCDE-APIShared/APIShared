@@ -189,6 +189,7 @@ namespace APIShared.Health
             if (world == null) return;
             world.Anchor = Now();
             world.Ready = false;
+            Economy.ProductionSpeedNative.Clear();
             DiseaseDurationNative.Invalidate();
             FireSpreadNative.Clear();
             world.SpreadDirty = true;
@@ -204,6 +205,7 @@ namespace APIShared.Health
             RangedTimingNative.Clear();
             MeleeTimingNative.Clear();
             DetectionRangeNative.Clear();
+            Economy.ProductionSpeedNative.Clear();
             DiseaseDurationNative.Invalidate();
             FireSpreadNative.Clear();
             RunBonusNative.Clear();
@@ -222,7 +224,7 @@ namespace APIShared.Health
                 if (e == null || e.Value.Equals(EffectCatalog.FireSpread)) state.SpreadDirty = true;
                 if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth) &&
                     !EffectCatalog.IsPositiveUnitValue(e.Value) && !EffectCatalog.IsAim(e.Value) &&
-                    !e.Value.Equals(EffectCatalog.RunSpeedBonus)) return;
+                    !e.Value.Equals(EffectCatalog.RunSpeedBonus) && !e.Value.Equals(EffectCatalog.ProductionSpeed)) return;
                 if (e?.Target.Individual is EffectSubject target) state.Pending.Add(Key(target));
                 else state.Dirty = true;
             };
@@ -372,6 +374,7 @@ namespace APIShared.Health
                     RunBonusNative.Refresh(state.Session, subject, (eChimps)record.Type);
                     AimNative.Refresh(state.Session, subject, (eChimps)record.Type);
                 }
+                else Economy.ProductionSpeedNative.Refresh(state.Session, subject, (eStructs)record.Type);
                 RefreshShield(state, record, subject);
                 RefreshHealth(state, record, subject);
             }

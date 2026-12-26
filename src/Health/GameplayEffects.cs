@@ -108,12 +108,16 @@ namespace APIShared.Modifiers
             {
                 if (!MarketPriceNativeRuntime.EnableMarketEffects(out reason)) return false;
             }
+            else if (value.Equals(EffectCatalog.ProductionSpeed))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(ProductionSpeedNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.Production))
             {
                 if (!WorkerOutputEffects.Enable(out reason)) return false;
             }
             else { reason = "Unknown gameplay value."; return false; }
-            bool positive = EffectCatalog.IsPositiveUnitValue(value) || value.Equals(EffectCatalog.DiseaseDuration);
+            bool positive = value.Equals(EffectCatalog.ProductionSpeed) || EffectCatalog.IsPositiveUnitValue(value) || value.Equals(EffectCatalog.DiseaseDuration);
             bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
             int maximum = melee ? MeleeTimingNative.Maximum :
                 value.Equals(EffectCatalog.DiseaseDuration) ? DiseaseDurationNative.Maximum :
@@ -122,6 +126,7 @@ namespace APIShared.Modifiers
                 value.Equals(EffectCatalog.GroundAimScatter) ? AimNative.Basis :
                 positive || value.Equals(EffectCatalog.FireProtection) || value.Equals(EffectCatalog.RangedAccuracy) ? ushort.MaxValue : int.MaxValue;
             if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (value.Equals(EffectCatalog.ProductionSpeed) && !GameEffects.Catalog.TryRegisterReader(value, ProductionSpeedNative.Read)) ||
                 (value.Equals(EffectCatalog.FireProtection) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Building && subject.Owner > 0 && subject.Owner <= GamePlayerManagerAPI.MAX_PLAYERS
                         ? new EffectBasis(FireProtectionNative.Basis) : (EffectBasis?)null)) ||

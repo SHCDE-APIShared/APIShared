@@ -677,3 +677,23 @@ immediate deletion. Phase 1016 may be evaluated again before the next phase
 step. Once phase 1017 starts, removal cannot revive the cloud. The native
 intro, fade, damage during fade, healer treatment, movement and early removal
 still apply. Changing lifetime may change later simulation RNG consumption.
+
+## Production speed
+
+Enable `EffectCatalog.ProductionSpeed` through `GameplayEffects.TryEnable` on all peers before play.
+Target buildings by owner, type, variant, group or instance. Use the existing refresh contract
+after custom changes to ownership or variants. The rate uses 1000 as normal speed. Apply 1.5m
+for 150% active speed. Zero is rejected to avoid stranding workers. Output selection is unsupported.
+
+The woodcutter, pitch digger, hunter, fletcher, blacksmith, poleturner, armourer, tanner,
+baker and brewer use this clock. Only active frame waits change. Travel, breaks, input supply,
+storage, output quantities and other production paths (including mines, quarry, mill and farms)
+retain their rules. Total deliveries per minute can therefore scale differently.
+The minimum wait is one update. The brewer already reaches this limit and can only slow down.
+
+A change preserves elapsed active ticks. The next update can advance at most one frame.
+Adjacent rounded deadlines distribute fractions within the native frame sequence
+(e.g. 3, 2, 3 ticks for a four-tick interval at 150%). Frame resets restart rounding.
+The live base interval stays intact. Saves use existing clocks and the standard effect ledger.
+Enabling this feature adds elapsed time for supported live buildings to the MP checksum,
+including after removal. No extra per-building time state is serialized.

@@ -155,7 +155,7 @@ namespace APIShared.Modifiers
             (target.Conditions == null || !value.Equals(EffectCatalog.DamageFor(HitKind.Trap, true)) ||
                 ((!target.Domain.HasValue || target.Domain == EffectDomain.Building) &&
                  (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
-            (!value.Equals(EffectCatalog.FireProtection) ||
+            (!(value.Equals(EffectCatalog.FireProtection) || value.Equals(EffectCatalog.ProductionSpeed)) ||
                 ((!target.Domain.HasValue || target.Domain == EffectDomain.Building) &&
                  (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
             (!EffectCatalog.IsUnitOnly(value) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
@@ -165,7 +165,7 @@ namespace APIShared.Modifiers
                 ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Player))) &&
             (!(value.Equals(EffectCatalog.RecruitmentGold) || value.Equals(EffectCatalog.ConstructionCost) || value.Equals(EffectCatalog.RecruitmentGoods)) || !target.Individual.HasValue) && factor >= 0 &&
-            (factor > 0 || (!value.Equals(EffectCatalog.MaximumHealth) && !EffectCatalog.IsPositiveUnitValue(value))) &&
+            (factor > 0 || (!value.Equals(EffectCatalog.ProductionSpeed) && !value.Equals(EffectCatalog.MaximumHealth) && !EffectCatalog.IsPositiveUnitValue(value))) &&
             !(data?.Length > MaximumState) && ((int)binding & ~15) == 0 &&
             ((binding & EffectBinding.TargetOwner) == 0 || target.Individual.HasValue) &&
             ((binding & ~EffectBinding.TargetOwner) == 0 || source.HasValue) &&
