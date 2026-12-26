@@ -15,6 +15,30 @@ namespace APISharedTests
         private delegate int Deadline(IntPtr unit);
 
         [TestMethod]
+        public void PreparationUsesTheWholePageIncludingItsReturn()
+        {
+            // Pathfinding emitted 2978 bytes on the affected build. Exercise the exact
+            // upper boundary with an executable body, then reject a one-byte overflow.
+            var leaf = MovementCadence.BuildPreparation(a =>
+            {
+                for (int i = 0; i < 4090; i++) a.nop();
+                a.mov(eax, 42);
+            });
+            try
+            {
+                Assert.AreEqual(4096, leaf.Bytes.Length);
+                var call = Marshal.GetDelegateForFunctionPointer<Deadline>(leaf.Address);
+                Assert.AreEqual(42, call(IntPtr.Zero));
+            }
+            finally { leaf.RollbackUnpublished(); }
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => MovementCadence.BuildPreparation(a =>
+            {
+                for (int i = 0; i < 4096; i++) a.nop();
+            }));
+        }
+
+        [TestMethod]
         public unsafe void PreparationRunsOnceBeforeLoadsAndPreservesLiveState()
         {
             byte* unit = stackalloc byte[0x1000];
