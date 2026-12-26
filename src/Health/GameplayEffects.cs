@@ -53,6 +53,10 @@ namespace APIShared.Modifiers
             {
                 if (!Costs.PurchaseCosts.Enable(value.Equals(EffectCatalog.ConstructionCost), out reason)) return false;
             }
+            else if (value.Equals(EffectCatalog.FireProtection))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(FireProtectionNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.FireSpread))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(FireSpreadNative.Install, out reason)) return false;
@@ -105,8 +109,11 @@ namespace APIShared.Modifiers
                 value.Equals(EffectCatalog.FireSpread) ? FireSpreadNative.Basis :
                 value.Equals(EffectCatalog.RunSpeedBonus) ? 4 * RunBonusNative.Basis :
                 value.Equals(EffectCatalog.GroundAimScatter) ? AimNative.Basis :
-                positive || value.Equals(EffectCatalog.RangedAccuracy) ? ushort.MaxValue : int.MaxValue;
+                positive || value.Equals(EffectCatalog.FireProtection) || value.Equals(EffectCatalog.RangedAccuracy) ? ushort.MaxValue : int.MaxValue;
             if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (value.Equals(EffectCatalog.FireProtection) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Building && subject.Owner > 0 && subject.Owner <= GamePlayerManagerAPI.MAX_PLAYERS
+                        ? new EffectBasis(FireProtectionNative.Basis) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.FireSpread) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Player && subject.Id <= GamePlayerManagerAPI.MAX_PLAYERS
                         ? new EffectBasis(FireSpreadNative.Basis) : (EffectBasis?)null)) ||

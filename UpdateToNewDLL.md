@@ -3866,3 +3866,10 @@ Verify the RNG initializer 8600 and 1DECF4, stream 856A6D0, advance 7530,
 and first draw in 9C120. Confirm the Extender still owns the spawn entry.
 Leave the height hook at 997B4 independent. Run FireSpreadTests,
 EffectAcceptance.spread and MP-effects-host.
+
+### Water throws (FBCB9319)
+
+Verify C3C80 stack frame (+58 return), EDX target, AX duration and both
+stores C3CDE..C3CEE. Check direct and compound calls 15A2AF and 15A31A,
+excluded C660C, ignition exceptions C4D89 and countdown C66D9.
+Run FireProtectionTests, HealthNativeTests, EffectAcceptance.water and MP-effects-host.

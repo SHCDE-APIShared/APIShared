@@ -633,3 +633,21 @@ The filter is live for existing fires, including after loading or resync.
 Removal does not replay spent directions or extinguish existing effects.
 It does not intercept initial ignition, separate pitch chain logic, building
 footprint ignition, direct fire damage or firefighting.
+
+## Firefighting
+
+Enable `EffectCatalog.FireProtection` through GameplayEffects before play.
+The base is 2000 building updates. The combined multiplier is rounded by
+the effect session and bounded to 0..65535. Zero still extinguishes the
+fire. Inspection predicts a new assignment, not the remaining timer.
+
+Each successful water throw samples the current building subject immediately
+before clearing the fire. Use the actual building owner, category, type,
+registered variant or individual. This also applies independently to each
+burning part of a compound. Allied helpers do not transfer their own bonuses.
+Unresolved or neutral targets keep the native duration. Removing a modifier
+does not rewrite an assigned timer. The game owns its countdown.
+
+Only ignition paths checking this cooldown are blocked. Some native building
+types skip the check. Automatic building updates, ground fires, route selection,
+animation and damage are unchanged. Vanilla already clears a fire in one throw.

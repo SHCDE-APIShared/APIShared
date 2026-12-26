@@ -250,6 +250,8 @@ namespace APIShared.Modifiers
 
         /// <summary>Retained share of eligible ground fire spread attempts for the recorded source player, in per mille.</summary>
         public static readonly EffectKey FireSpread = new EffectKey("APIShared", "fire-spread");
+        /// <summary>Building cooldown ticks assigned by a successful water throw.</summary>
+        public static readonly EffectKey FireProtection = new EffectKey("APIShared", "fire-protection");
 
         /// <summary>Scale positive run bonuses during movement. Does not initiate running.</summary>
         public static readonly EffectKey RunSpeedBonus = new EffectKey("APIShared", "run-speed-bonus");
@@ -284,7 +286,7 @@ namespace APIShared.Modifiers
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsUnitOnly(value) || value.Equals(FireSpread)) return false;
+            if (IsUnitOnly(value) || value.Equals(FireSpread) || value.Equals(FireProtection)) return false;
             if (value.Equals(ConstructionCost)) return conditions.Only(EffectAxis.Material);
             if (value.Equals(RecruitmentGoods)) return conditions.Only(EffectAxis.Good);
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();

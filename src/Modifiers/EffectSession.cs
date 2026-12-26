@@ -155,6 +155,9 @@ namespace APIShared.Modifiers
             (target.Conditions == null || !value.Equals(EffectCatalog.DamageFor(HitKind.Trap, true)) ||
                 ((!target.Domain.HasValue || target.Domain == EffectDomain.Building) &&
                  (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
+            (!value.Equals(EffectCatalog.FireProtection) ||
+                ((!target.Domain.HasValue || target.Domain == EffectDomain.Building) &&
+                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
             (!EffectCatalog.IsUnitOnly(value) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Unit))) &&
             (!(value.Equals(EffectCatalog.MarketPrice) || value.Equals(EffectCatalog.FireSpread)) ||

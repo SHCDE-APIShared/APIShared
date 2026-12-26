@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Firefighting in 0.123.0
+
+- FireProtection scales the cooldown assigned to each burning building extinguished by a fireman. Existing cooldowns continue normally.
+
 ### Ground fire in 0.122.0
 
 - FireSpread controls the share of eligible neighbor attempts retained per source player. Ignition and damage remain separate.
