@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Movement timing in 0.126.0
+
+- Own the movement deadline once. Pathfinding registers its native preparation through MovementCadence.TryRegisterPreparation. Run speed effects apply after preparation.
+
 ### Production speed in 0.125.0
 
 - Add opt-in ProductionSpeed for ten active building clocks and include elapsed progress in multiplayer checksums.

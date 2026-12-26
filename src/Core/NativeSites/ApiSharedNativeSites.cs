@@ -244,6 +244,7 @@ namespace APIShared
             Group(Health.DamageNative.DirectGroup, Health.DamageNative.Spans(Health.DamageNative.DirectSites)),
             Group(Health.DamageNative.Group, Health.DamageNative.Spans(Health.DamageNative.Sites)),
             Group(Health.DamageNative.FireGroup, Health.DamageNative.Spans(Health.DamageNative.FireSites)),
+            Group(Units.MovementCadence.SiteGroup, Units.MovementCadence.Spans()),
             Group(VariantSpeed, VariantSpeedSpans()),
             Group(Units.UnitVariantRangeNative.SiteGroup, Units.UnitVariantRangeNative.Spans()),
             Group(Units.UnitVariantPathNative.SiteGroup, Units.UnitVariantPathNative.Spans()),

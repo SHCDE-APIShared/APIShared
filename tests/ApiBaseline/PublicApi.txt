@@ -5517,6 +5517,8 @@ APIShared.Units.IUnitMoveInvocation | public interface APIShared.Units.IUnitMove
 APIShared.Units.IUnitMoveInvocation | public void Complete(APIShared.Units.UnitMoveCompletion completion)
 APIShared.Units.IUnitMoveObserver | public interface APIShared.Units.IUnitMoveObserver
 APIShared.Units.IUnitMoveObserver | public APIShared.Units.IUnitMoveInvocation TryBegin(APIShared.Units.UnitMoveContext context)
+APIShared.Units.MovementCadence | public static class APIShared.Units.MovementCadence
+APIShared.Units.MovementCadence | public static bool TryRegisterPreparation(string ownerGuid, string registrationId, System.Action<Iced.Intel.Assembler> emit, out string reason)
 APIShared.Units.NativeCommandResult | public enum APIShared.Units.NativeCommandResult : int
 APIShared.Units.NativeCommandResult | Completed = 0
 APIShared.Units.NativeGroupMove | public struct APIShared.Units.NativeGroupMove

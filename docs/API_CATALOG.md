@@ -773,6 +773,13 @@ setting `Show_HUD_Troops`. Context notifications report availability changes
 include hiding hovered entries. These optional callbacks also run on the Unity
 thread, outside locks, with exception isolation. Registrations have no hook teardown.
 
+## Movement timing
+
+`APIShared.Units.MovementCadence.TryRegisterPreparation` accepts a single native preparation
+writer for the movement deadline. Pathfinding uses this stage for rally terrain and group pace.
+Run speed effects scale the resulting task bonus once, without changing its stored value.
+See [native hook ownership](THIRD_PARTY_GUIDE.md#declaring-native-hook-sites).
+
 ## Unit HUD sprite colours
 
 Requires APIShared 0.24.0 or later.

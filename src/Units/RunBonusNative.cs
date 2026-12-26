@@ -18,9 +18,8 @@ namespace APIShared.Units
     internal static unsafe class RunBonusNative
     {
         internal const string SiteGroup = "Units.RunBonus";
-        internal static readonly int[] Rvas = { 0x184203, 0x184271, 0x1844D5, 0x184571 };
+        internal static readonly int[] Rvas = { 0x184271, 0x1844D5, 0x184571 };
         internal static readonly byte[][] Bytes = {
-            NativeInlineStub.Hex("410FBF8016090000410FBF88A2090000"),
             NativeInlineStub.Hex("4869CA90040000440FBF841916090000"),
             NativeInlineStub.Hex("0F1000418BD20F1101450FBF8116090000"),
             NativeInlineStub.Hex("0FB78C18A209000066038C1816090000")
@@ -49,7 +48,7 @@ namespace APIShared.Units
 
         internal static void Refresh(EffectSession session, EffectSubject subject, eChimps type)
         {
-            if (rows == null || subject.Id <= 0 || subject.Id >= Capacity) return;
+            if (!Publication.IsReady || rows == null || subject.Id <= 0 || subject.Id >= Capacity) return;
             rows[subject.Id] = default;
             var key = EffectCatalog.RunSpeedBonus;
             if (!session.Applies(subject, key)) return;
@@ -72,6 +71,7 @@ namespace APIShared.Units
             Publication.ThrowIfUnavailable();
             if (!string.Equals(hash, ApiSharedRuntime.SupportedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Run bonus needs the audited native image.");
+            if (!MovementCadence.EnsureReady(out string reason)) throw new InvalidOperationException(reason);
             ulong image = unchecked((ulong)context.ModuleHandle.ToInt64());
             try
             {
@@ -102,6 +102,7 @@ namespace APIShared.Units
                 var result = Group.Commit("Run bonus preparation failed.");
                 Verify(false);
                 Group.Publish(result, typeof(RunBonusNative), () => Verify(true));
+                MovementCadence.PublishRunBonus((IntPtr)rows);
                 NativeApiLog.Info(log, "Run bonus reference-rva: 184203, 184271, 1844D5, 184571.");
                 void Verify(bool installed)
                 {
@@ -129,44 +130,55 @@ namespace APIShared.Units
 
         internal static void EmitRead(Assembler a, ReadOnlySpan<Instruction> code, int site, ulong table)
         {
-            if (site == 1) a.AddInstruction(code[0]); // RCX = slot * stride
-            if (site == 2)
+            if (site == 0) a.AddInstruction(code[0]); // RCX = slot * stride
+            if (site == 1)
             {
                 // Finish the simulation snapshot copy and restore EDX = slot.
                 a.AddInstruction(code[0]); a.AddInstruction(code[1]); a.AddInstruction(code[2]);
             }
-            if (site == 3) a.AddInstruction(code[0]); // ECX = tile delay
+            if (site == 2) a.AddInstruction(code[0]); // ECX = tile delay
 
             a.push(r11); a.push(rcx);
-            if (site != 0) a.push(rax);
+            a.push(rax);
             switch (site)
             {
-                case 0: a.mov(r11, r8); break;
-                case 1: a.lea(r11, __[rbx + rcx]); break;
-                case 2: a.mov(r11, r9); break;
-                case 3: a.lea(r11, __[rbx + rax]); break;
+                case 0: a.lea(r11, __[rbx + rcx]); break;
+                case 1: a.mov(r11, r9); break;
+                case 2: a.lea(r11, __[rbx + rax]); break;
                 default: throw new ArgumentOutOfRangeException(nameof(site));
             }
             a.movsx(eax, __word_ptr[r11 + 0x916]);
-            a.mov(ecx, site == 0 ? r9d : edx);
+            a.mov(ecx, edx);
             Scale(a, table);
-            if (site == 1 || site == 2) a.mov(r8d, eax);
-            if (site == 3) a.add(__word_ptr[rsp + 8], ax);
-            if (site != 0) a.pop(rax);
+            if (site == 0 || site == 1) a.mov(r8d, eax);
+            if (site == 2) a.add(__word_ptr[rsp + 8], ax);
+            a.pop(rax);
             a.pop(rcx); a.pop(r11);
-            if (site == 0) a.AddInstruction(code[1]);
+        }
+
+        // The shared deadline hook may have been published before this capability was requested.
+        internal static void EmitDeadlineScale(Assembler a, ulong cell)
+        {
+            var done = a.CreateLabel();
+            a.mov(r10, cell); a.mov(r10, __qword_ptr[r10]);
+            a.test(r10, r10); a.je(done);
+            a.push(r11); a.mov(r11, r8); a.mov(ecx, r9d);
+            Scale(a, null);
+            a.pop(r11);
+            a.Label(ref done); a.nop();
         }
 
         // EAX = signed task bonus, ECX = slot, R11 = live unit. Only the four
         // supported positive strengths are scaled. No managed work per step.
-        internal static void Scale(Assembler a, ulong table)
+        internal static void Scale(Assembler a, ulong? table)
         {
             var done = a.CreateLabel();
             a.test(eax, eax); a.jle(done);
             a.cmp(eax, 4); a.jg(done);
             a.cmp(ecx, Capacity); a.jae(done);
             a.shl(ecx, 4); a.push(rdx);
-            a.mov(rdx, table); a.add(rcx, rdx);
+            if (table.HasValue) { a.mov(rdx, table.Value); a.add(rcx, rdx); }
+            else a.add(rcx, r10);
             var restore = a.CreateLabel();
             a.mov(edx, __dword_ptr[rcx]); a.test(edx, edx); a.je(restore);
             a.cmp(edx, __dword_ptr[r11 + 0x6F0]); a.jne(restore);

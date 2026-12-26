@@ -28,9 +28,11 @@ namespace APISharedTests
             *(ushort*)(row + 4) = *(ushort*)(unit + 0x6E6) = (ushort)eChimps.CHIMP_TYPE_KNIGHT;
             *(ushort*)(row + 6) = *(ushort*)(unit + 0x6EE) = 2;
             *(short*)(unit + 0x9A2) = 13;
-            for (int site = 0; site < RunBonusNative.Bytes.Length; site++)
+            ulong cells = (ulong)(data + 0x80);
+            *(ulong*)(data + 0x88) = table;
+            for (int site = 0; site <= RunBonusNative.Bytes.Length; site++)
             {
-                var instructions = NativeInlineStub.Decode(RunBonusNative.Bytes[site], 0, "Invalid run read");
+                var instructions = NativeInlineStub.Decode(site == 0 ? MovementCadence.Bytes : RunBonusNative.Bytes[site - 1], 0, "Invalid run read");
                 using (var probe = ExecutableFunction.Create(a =>
                 {
                     a.push(rbx); a.mov(rbx, rcx); a.mov(edx, 1);
@@ -40,7 +42,8 @@ namespace APISharedTests
                         a.mov(r9, r8); a.mov(r10d, 1); a.mov(edx, 0);
                         a.lea(rax, __[rbx + 0x20]); a.lea(rcx, __[rbx + 0x30]);
                     }
-                    RunBonusNative.EmitRead(a, instructions, site, table);
+                    if (site == 0) MovementCadence.Emit(a, instructions, cells);
+                    else RunBonusNative.EmitRead(a, instructions, site - 1, table);
                     if (site == 1 || site == 2) a.mov(eax, r8d);
                     if (site == 3) { a.movsx(eax, cx); a.sub(eax, 13); }
                     a.imul(edx, edx, 100000); a.add(eax, edx);

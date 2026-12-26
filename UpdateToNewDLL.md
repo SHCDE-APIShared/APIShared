@@ -3890,3 +3890,13 @@ record R8 and signed JL), C64AD and type table 2DEAE0. Confirm interval +6C, las
 Check brewer B1DB5 and poleturner B089E/B0A29. Recheck checksum 22213 through 22223
 (RSI at public +10, sum EDX), type mask under 32, Chore 57 at 158B0 and Chore 55 CA379.
 Run ProductionSpeedTests and EffectAcceptance.workrate before releasing.
+
+### Shared movement deadline (FBCB9319)
+
+Re-audit the 0x182B00 unit loop and every incoming branch to [0x184203, 0x18421A).
+Units.MovementCadence exclusively owns these 23 bytes. R8 is manager + R9D * 0x490,
+EDX is elapsed time. The optional native preparation may clobber only RAX, RCX, R10
+and arithmetic flags. Verify MOVSX EAX from +0x916, MOVSX ECX from +0x9A2 and MOV R10D
+from +0x9A8, followed by the unchanged deadline comparison. Recheck Pathfinding terrain
+and synchronized movement together with MovementCadenceTests before enabling a new hash.
+RunBonusNative scales EAX after preparation. Keep its separate sites at 0x184271, 0x1844D5 and 0x184571 consistent with this reader.
