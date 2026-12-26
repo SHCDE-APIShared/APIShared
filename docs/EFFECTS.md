@@ -651,3 +651,29 @@ does not rewrite an assigned timer. The game owns its countdown.
 Only ignition paths checking this cooldown are blocked. Some native building
 types skip the check. Automatic building updates, ground fires, route selection,
 animation and damage are unchanged. Vanilla already clears a fire in one throw.
+
+## Disease duration
+
+Enable `EffectCatalog.DiseaseDuration` using GameplayEffects before play.
+Target the recorded source player, e.g. `new EffectTarget(EffectSubject.Player(player))`.
+This changes the threshold for active plague clouds, including existing ones.
+A catapult impact passes its source player to each cloud. Natural herds can
+have player zero. No player effect applies to those clouds, even if they
+are near a player's building. There is no reliable shooter variant identity.
+
+One permanent provider can register `GameplayEffects.TryRegisterDiseaseDuration`
+before play on all peers. Its two deterministic callbacks return the normal
+threshold and whether a global projectile ID is exempt. Exempt clouds keep
+800 ticks without buffs. Regular clouds use the provider's base (default 800)
+then the combined factors. The base and final threshold are each limited to
+1..32764. Inspection describes a regular cloud for that player.
+
+Use ExtraFeatures 1.0.148 or later for its permanent multiplier and synchronized
+AI flag and cesspit exceptions. Older versions try to own the same instructions.
+Never combine the old hook with this adapter.
+
+The threshold applies in the active loop. Zero requests the minimum, not
+immediate deletion. Phase 1016 may be evaluated again before the next phase
+step. Once phase 1017 starts, removal cannot revive the cloud. The native
+intro, fade, damage during fade, healer treatment, movement and early removal
+still apply. Changing lifetime may change later simulation RNG consumption.

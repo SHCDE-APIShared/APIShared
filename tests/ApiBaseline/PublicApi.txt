@@ -2911,6 +2911,7 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modif
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey ConstructionCost
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey DetectionRange
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey DiseaseDuration
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey FireProtection
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey FireSpread
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey GroundAimScatter
@@ -3070,6 +3071,7 @@ APIShared.Modifiers.GameEffects | public static event System.Action<APIShared.Mo
 APIShared.Modifiers.GameEffects | public static void Refresh(APIShared.Modifiers.EffectSubject previous)
 APIShared.Modifiers.GameplayEffects | public static class APIShared.Modifiers.GameplayEffects
 APIShared.Modifiers.GameplayEffects | public static bool TryEnable(APIShared.Modifiers.EffectKey value, out string reason)
+APIShared.Modifiers.GameplayEffects | public static bool TryRegisterDiseaseDuration(System.Func<int> lifetime, System.Func<uint, bool> exempt, out string reason)
 APIShared.Modifiers.HitDecision | public sealed class APIShared.Modifiers.HitDecision
 APIShared.Modifiers.HitDecision | public APIShared.Modifiers.AttackSnapshot Attack { get; }
 APIShared.Modifiers.HitDecision | public APIShared.Modifiers.EffectSubject Target { get; }

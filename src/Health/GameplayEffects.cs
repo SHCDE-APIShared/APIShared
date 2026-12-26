@@ -17,6 +17,12 @@ namespace APIShared.Modifiers
         private static IDisposable income;
         private static IDisposable healing;
 
+        /// <summary>Register the single permanent disease lifetime provider before play.
+        /// Return ticks and identify projectiles by global ID that must retain vanilla duration.
+        /// Both callbacks must be deterministic and safe on the simulation thread.</summary>
+        public static bool TryRegisterDiseaseDuration(Func<int> lifetime, Func<uint, bool> exempt, out string reason) =>
+            DiseaseDurationNative.Register(lifetime, exempt, out reason);
+
         /// <summary>Enable one built-in value on Unity during LibraryLoaded before the first lobby.
         /// Repeat on every peer. Returns false with a diagnostic for unsupported values or missing services.
         /// Production also requests the extended production save and network contract.</summary>
@@ -56,6 +62,10 @@ namespace APIShared.Modifiers
             else if (value.Equals(EffectCatalog.FireProtection))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(FireProtectionNative.Install, out reason)) return false;
+            }
+            else if (value.Equals(EffectCatalog.DiseaseDuration))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(DiseaseDurationNative.Install, out reason)) return false;
             }
             else if (value.Equals(EffectCatalog.FireSpread))
             {
@@ -103,9 +113,10 @@ namespace APIShared.Modifiers
                 if (!WorkerOutputEffects.Enable(out reason)) return false;
             }
             else { reason = "Unknown gameplay value."; return false; }
-            bool positive = EffectCatalog.IsPositiveUnitValue(value);
+            bool positive = EffectCatalog.IsPositiveUnitValue(value) || value.Equals(EffectCatalog.DiseaseDuration);
             bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
             int maximum = melee ? MeleeTimingNative.Maximum :
+                value.Equals(EffectCatalog.DiseaseDuration) ? DiseaseDurationNative.Maximum :
                 value.Equals(EffectCatalog.FireSpread) ? FireSpreadNative.Basis :
                 value.Equals(EffectCatalog.RunSpeedBonus) ? 4 * RunBonusNative.Basis :
                 value.Equals(EffectCatalog.GroundAimScatter) ? AimNative.Basis :
@@ -114,6 +125,9 @@ namespace APIShared.Modifiers
                 (value.Equals(EffectCatalog.FireProtection) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Building && subject.Owner > 0 && subject.Owner <= GamePlayerManagerAPI.MAX_PLAYERS
                         ? new EffectBasis(FireProtectionNative.Basis) : (EffectBasis?)null)) ||
+                (value.Equals(EffectCatalog.DiseaseDuration) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Player && subject.Id <= GamePlayerManagerAPI.MAX_PLAYERS
+                        ? new EffectBasis(DiseaseDurationNative.Permanent) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.FireSpread) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Player && subject.Id <= GamePlayerManagerAPI.MAX_PLAYERS
                         ? new EffectBasis(FireSpreadNative.Basis) : (EffectBasis?)null)) ||

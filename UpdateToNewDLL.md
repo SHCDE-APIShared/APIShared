@@ -3873,3 +3873,11 @@ Verify C3C80 stack frame (+58 return), EDX target, AX duration and both
 stores C3CDE..C3CEE. Check direct and compound calls 15A2AF and 15A31A,
 excluded C660C, ignition exceptions C4D89 and countdown C66D9.
 Run FireProtectionTests, HealthNativeTests, EffectAcceptance.water and MP-effects-host.
+
+### Disease duration (FBCB9319)
+
+Verify type 22 dispatch at 2DA9C0, phase period four at 2DAF70 and signed
+age D0. Recheck 9A16C..9A17E, the signed JL, phase 1016 reset and A0470.
+Check projectile stride E8, source word 40 and global ID 44 at R8+RBX,
+the source arguments at 9D5EC and D196D and exemptions in ExtraFeatures.
+Run DiseaseDurationTests, HealthNativeTests, EffectAcceptance.disease and MP-effects-host.

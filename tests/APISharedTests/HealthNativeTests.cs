@@ -36,6 +36,7 @@ namespace APISharedTests
             // Exercise the production guard against the real installed Extender assembly,
             // including every HP/cache/link field, field signedness and complete record stride.
             HealthNativeObserver.ValidateLayout();
+            CollectionAssert.AreEqual(DiseaseDurationNative.Bytes, AtRva(bytes, DiseaseDurationNative.Rva, DiseaseDurationNative.Bytes.Length));
             CollectionAssert.AreEqual(FireProtectionNative.Bytes, AtRva(bytes, FireProtectionNative.Rva, FireProtectionNative.Bytes.Length));
             CollectionAssert.AreEqual(FireProtectionNative.DirectCall, AtRva(bytes, FireProtectionNative.Direct, FireProtectionNative.DirectCall.Length));
             CollectionAssert.AreEqual(FireProtectionNative.LinkedCall, AtRva(bytes, FireProtectionNative.Linked, FireProtectionNative.LinkedCall.Length));

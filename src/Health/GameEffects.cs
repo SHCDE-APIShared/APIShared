@@ -189,6 +189,7 @@ namespace APIShared.Health
             if (world == null) return;
             world.Anchor = Now();
             world.Ready = false;
+            DiseaseDurationNative.Invalidate();
             FireSpreadNative.Clear();
             world.SpreadDirty = true;
             world.Dirty = true;
@@ -203,6 +204,7 @@ namespace APIShared.Health
             RangedTimingNative.Clear();
             MeleeTimingNative.Clear();
             DetectionRangeNative.Clear();
+            DiseaseDurationNative.Invalidate();
             FireSpreadNative.Clear();
             RunBonusNative.Clear();
             AimNative.Clear();

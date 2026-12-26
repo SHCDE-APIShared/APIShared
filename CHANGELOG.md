@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Disease duration in 0.124.0
+
+- DiseaseDuration scales the active lifetime threshold of attributed plague clouds. GameplayEffects.TryRegisterDiseaseDuration supplies one permanent rule and vanilla exemptions. Update ExtraFeatures to 1.0.148 before enabling this effect.
+
 ### Firefighting in 0.123.0
 
 - FireProtection scales the cooldown assigned to each burning building extinguished by a fireman. Existing cooldowns continue normally.

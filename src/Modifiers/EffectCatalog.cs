@@ -250,6 +250,8 @@ namespace APIShared.Modifiers
 
         /// <summary>Retained share of eligible ground fire spread attempts for the recorded source player, in per mille.</summary>
         public static readonly EffectKey FireSpread = new EffectKey("APIShared", "fire-spread");
+        /// <summary>Active cloud lifetime threshold by recorded source player, before fading.</summary>
+        public static readonly EffectKey DiseaseDuration = new EffectKey("APIShared", "disease-duration");
         /// <summary>Building cooldown ticks assigned by a successful water throw.</summary>
         public static readonly EffectKey FireProtection = new EffectKey("APIShared", "fire-protection");
 
@@ -286,7 +288,7 @@ namespace APIShared.Modifiers
         internal static bool Supports(EffectKey value, EffectContext conditions)
         {
             if (conditions == null) return true;
-            if (IsUnitOnly(value) || value.Equals(FireSpread) || value.Equals(FireProtection)) return false;
+            if (IsUnitOnly(value) || value.Equals(DiseaseDuration) || value.Equals(FireSpread) || value.Equals(FireProtection)) return false;
             if (value.Equals(ConstructionCost)) return conditions.Only(EffectAxis.Material);
             if (value.Equals(RecruitmentGoods)) return conditions.Only(EffectAxis.Good);
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();

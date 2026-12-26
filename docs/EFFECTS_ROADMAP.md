@@ -115,7 +115,7 @@ uses a separate saved fraction and scales the native shield indicator.
 - [Killing pits](EFFECTS.md#killing-pit-specialization) support outgoing victim filters. Pitch ditches stay on the fire path.
 - [FireSpread](EFFECTS.md#ground-fire-spread) limits eligible ground fire attempts by recorded source player. Independent ignition paths stay native.
 - [FireProtection](EFFECTS.md#firefighting) scales post-throw cooldowns. Target selection and animation stay native.
-- Assess disease duration only with stable ownership and timing.
+- [DiseaseDuration](EFFECTS.md#disease-duration) scales attributed cloud lifetime. Natural source-zero herds retain the permanent rule.
   Require attribution evidence before adding splash or environmental source filters.
 
 ## 4. Economy, population and popularity (candidate)
