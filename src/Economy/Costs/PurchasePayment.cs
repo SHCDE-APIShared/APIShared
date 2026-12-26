@@ -19,7 +19,12 @@ namespace APIShared.Costs
 
         internal bool Reserve()
         {
-            if (Price.Maximum() == 0) return false;
+            if (Price.Maximum() == 0)
+            {
+                if (!Price.IsAI || !AiProcurement.Enabled) return false;
+                AiProcurement.Supply(Price);
+                if (Price.Maximum() == 0) return false;
+            }
             var materials = new Dictionary<eGoods,int>();
             try
             {

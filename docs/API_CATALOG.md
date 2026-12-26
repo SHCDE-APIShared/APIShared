@@ -1601,4 +1601,6 @@ for grouping and the optional ITrailRuleMigration converter.
 
 ## Player purchase prices
 
+[AI procurement](PURCHASE_COSTS.md#ai-procurement) provides optional demand from real payment attempts and custom buy offers.
+
 [PurchaseCosts](PURCHASE_COSTS.md) registers permanent player and variant prices for construction and recruitment materials. Registered virtual and native storage goods are available automatically. GameplayEffects provides temporary material and good multipliers.

@@ -3807,3 +3807,11 @@ and global +6F0. Check the Win64 home area, stack alignment, result of
 199110, its entry detour and the epilogue at 195C5A. Exclude 1879D5 and
 direct damage from this schedule. Run MeleeTimingTests, EffectAcceptance.melee
 and MP-effects-host. Verify events on both ordinary and repeated hits.
+
+### AI purchase supplies
+
+On FBCB9319 verify actual Reserve callers and the live tradepost field at player offset
+01AC. Recheck signed gold at 050C and pending cells at 2A70 against GamePlayerResources.
+Recheck the 3EC90 priority table against all supported HumanConstructionGoods except gold,
+29650 stock-before-payment behavior and the 583C player stride. Preserve nonzero pending
+orders, reject other images through the owning purchase hooks and never order on dry runs.

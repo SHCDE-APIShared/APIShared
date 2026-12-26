@@ -862,6 +862,9 @@ APIShared.CoopAiStartRequest | public bool IsPreview { get; }
 APIShared.CoopAiStartRequest | public int CoopMission { get; }
 APIShared.CoopAiStartRequest | public int CoopTrail { get; }
 APIShared.CoopAiStartRequest | public long AttemptId { get; }
+APIShared.Costs.AiProcurement | public static class APIShared.Costs.AiProcurement
+APIShared.Costs.AiProcurement | public static bool Enabled { get; set; }
+APIShared.Costs.AiProcurement | public static bool TryOffer(APIShared.Goods.CustomGoodId good, System.Func<int, int> unitPrice)
 APIShared.Costs.PurchaseCosts | public static class APIShared.Costs.PurchaseCosts
 APIShared.Costs.PurchaseCosts | public static APIShared.Costs.PurchaseGood Find(string key)
 APIShared.Costs.PurchaseCosts | public static APIShared.Costs.PurchasePrice Construction(int player, APIShared.Buildings.ConstructionCostTarget target, APIShared.VariantOrder variant = null)

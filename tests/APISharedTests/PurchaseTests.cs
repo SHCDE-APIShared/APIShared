@@ -10,6 +10,24 @@ namespace APISharedTests
     public sealed class PurchaseTests
     {
         [TestMethod]
+        public void ProcurementOnlyFillsMissingTradableQuantities()
+        {
+            foreach (var g in APIShared.Buildings.HumanConstructionGoods.All)
+            {
+                Assert.AreEqual(g == eGoods.STORED_GOLD ? 0 : 3, AiProcurement.Request(g, 5, 2, 0));
+                Assert.AreEqual(0, AiProcurement.Request(g, 5, 2, 1));
+                Assert.AreEqual(0, AiProcurement.Request(g, 5, 5, 0));
+                Assert.AreEqual(0, AiProcurement.Request(g, 5, -1, 0));
+            }
+            Assert.AreEqual(0, AiProcurement.Request(eGoods.STORED_NULL, 3, 0, 0));
+            Assert.IsFalse(AiProcurement.TryOffer(default, _ => 1));
+            var id = new CustomGoodId("test.ai.supply", "silk");
+            Assert.IsFalse(AiProcurement.TryOffer(id, null));
+            Assert.IsTrue(AiProcurement.TryOffer(id, _ => 3));
+            Assert.IsFalse(AiProcurement.TryOffer(id, _ => 4));
+        }
+
+        [TestMethod]
         public void AutomaticGoodsLeaveOwnerSequenceAndPrivateLedgersAlone()
         {
             var inv = new CustomGoodsInventory();

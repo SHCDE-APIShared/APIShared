@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### AI procurement in 0.117.0
+
+- Offer mod goods for purchase and request missing native goods during real AI payments. See [purchase costs](docs/PURCHASE_COSTS.md).
+
 ### Melee attack rate in 0.115.0
 
 - [MeleeAttackRate](docs/EFFECTS.md#melee-attack-rate) schedules ordinary contact strikes on the native unit clock. Each strike uses the existing damage path.

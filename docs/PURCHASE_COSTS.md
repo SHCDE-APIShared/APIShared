@@ -63,3 +63,23 @@ ordinary building receipt. Repairs use the engine's supported repair
 materials and the current price. They do not consume virtual goods.
 When combining presets, keep the same charge out of legacy signed
 construction adjustments and new price lines unless the sum is intended.
+
+## AI procurement
+
+One host-synchronized settings owner controls `AiProcurement.Enabled` before play (default false).
+Only actual AI orders with customized lines and a live tradepost can trigger it. A native
+shortfall fills one empty pending cell per attempt. Existing orders win. The ordinary market
+retains priority, pricing and delivery. A request can be delayed, superseded or outlive
+the failed order. No extra queue, replay or save data is created.
+
+For a tradable mod good register the permanent gold price for one unit before play, e.g.
+`AiProcurement.TryOffer(new CustomGoodId("supplier.guid", "cloth"), player => 4)`.
+Any integration can offer the good, without editing its provider. This explicitly creates
+an unlimited offer. Omit it for finite sellers, production-only goods or goods with side
+effects. Zero or negative closes the offer. Use the same pure rules on every peer.
+Buy-side MarketPrice effects use the custom good key. The current building or recruit gold
+price is kept aside for immediate custom trades. Each successful purchase is retained
+even if another line fails. Physical storage uses its existing capacity and owner sequence.
+Virtual inventory owners remain responsible for save, load and resync. An AI that never
+attempts payment cannot generate demand. Native equipment, horses and previews do not
+generate new requests here.
