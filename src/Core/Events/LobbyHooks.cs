@@ -66,18 +66,36 @@ namespace APIShared.Events
 
         private static readonly ManagedInterceptionHook<Action<FRONT_Multiplayer, string>> ButtonHook =
             new ManagedInterceptionHook<Action<FRONT_Multiplayer, string>>();
-        private static readonly HookChain<Action<FRONT_Multiplayer, string>> ButtonChain =
+        // All public wrappers finish choosing (or consuming) their effective command
+        // before validation, launch agreement and the irreversible host/client transition.
+        internal enum ButtonStage { Validate, Admit, Commit }
+        private static readonly HookChain<Action<FRONT_Multiplayer, string>> ButtonStages =
             new HookChain<Action<FRONT_Multiplayer, string>>((self, command) => ButtonHook.Original(self, command));
 
-        /// <summary>Wrap FRONT_Multiplayer.ButtonClicked. See LobbyHooks for ordering, forwarding, errors and lifetime.</summary>
+        private static readonly HookChain<Action<FRONT_Multiplayer, string>> ButtonChain =
+            new HookChain<Action<FRONT_Multiplayer, string>>((self, command) => ButtonStages.Current(self, command));
+
+        internal static IDisposable RegisterStage(ButtonStage stage,
+            Action<Action<FRONT_Multiplayer, string>, FRONT_Multiplayer, string> handler)
+        {
+            string id = stage.ToString();
+            Check(APISharedPlugin.PluginGuid, id, handler);
+            InstallButton();
+            return Subscribe(ButtonStages, APISharedPlugin.PluginGuid, id, handler, (int)stage);
+        }
+
+        /// <summary>Wrap FRONT_Multiplayer.ButtonClicked before internal validation and launch admission. See LobbyHooks for ordering, forwarding, errors and lifetime.</summary>
         public static IDisposable RegisterButton(string ownerGuid, string registrationId,
             Action<Action<FRONT_Multiplayer, string>, FRONT_Multiplayer, string> handler, int order = 0)
         {
             Check(ownerGuid, registrationId, handler);
-            ButtonHook.Install(typeof(FRONT_Multiplayer), "ButtonClicked", typeof(void),
-                new[] { typeof(string) }, InvokeButton, "LobbyButton");
+            InstallButton();
             return Subscribe(ButtonChain, ownerGuid, registrationId, handler, order);
         }
+
+        private static void InstallButton() =>
+            ButtonHook.Install(typeof(FRONT_Multiplayer), "ButtonClicked", typeof(void),
+                new[] { typeof(string) }, InvokeButton, "LobbyButton");
 
         private static void InvokeButton(FRONT_Multiplayer self, string command) => ButtonChain.Current(self, command);
 

@@ -2696,7 +2696,7 @@ Original adapter measures the effective tuple and actual original mutation.
 Weapon-workshop sources reuse the existing recipe Deposit owners after their
 filters even when recipe demand is disabled. APIShared validates and owns Tanner 13EF38/16.
 Recheck both branches of ImprovedHunters' registered emitter against the shared
-relay and continuation. A custom emitter does not attest an unmodified weapon
+relay, direct stockpile entry when receipts fail, and continuation. A custom emitter does not attest an unmodified weapon
 storage route. Preserve the legacy external-owner handshake for older plugins.
 No source hooks are removed or rewritten after publication; logical demand controls
 observation. Native fixture tests execute both relay branches with all seven inputs

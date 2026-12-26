@@ -99,7 +99,7 @@ namespace APIShared.Lobby
             // whose dispatch contains the direct references.
             RequireBooleanField("skirmishGame", true, true);
             RequireBooleanField("singlePlayerCoop", false, true);
-            LobbyHooks.RegisterButton("APIShared_Serp", "launch-guards", Dispatch, 1000);
+            LobbyHooks.RegisterStage(LobbyHooks.ButtonStage.Admit, Dispatch);
             installed = true;
         }
 

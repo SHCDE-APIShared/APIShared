@@ -299,7 +299,14 @@ namespace ExtendedData
             MethodInfo missionMethod = RequireMethod("CoopMissionChanged", typeof(int), typeof(int), typeof(bool));
             missionHook = new Hook(missionMethod, (CoopMissionChangedDelegate)CoopMissionChangedHook);
             missionTrampoline = missionHook.GenerateTrampoline<CoopMissionChangedDelegate>();
-            APIShared.Events.LobbyHooks.RegisterButton("APIShared_Serp", "extended-trails", ButtonClickedHook, 500);
+            var validation = APIShared.Events.LobbyHooks.RegisterStage(
+                APIShared.Events.LobbyHooks.ButtonStage.Validate, ButtonClickedHook);
+            try
+            {
+                APIShared.Events.LobbyHooks.RegisterStage(
+                    APIShared.Events.LobbyHooks.ButtonStage.Commit, CompleteButton);
+            }
+            catch { validation.Dispose(); throw; }
             APIShared.Events.LobbyHooks.RegisterUpdate("APIShared_Serp", "extended-trails", LobbyUpdateHook, 500);
             updateHostInfoHook = new Hook(UpdateHostInfoMethod, (UpdateHostInfoDelegate)UpdateHostInfoHook);
             updateHostInfoTrampoline = updateHostInfoHook.GenerateTrampoline<UpdateHostInfoDelegate>();
@@ -717,6 +724,20 @@ namespace ExtendedData
                     }
                 }
             }
+            // Ready/unready and non-launch commands preserve the original early exits.
+            // Only a start needs the irreversible phase behind the shared guards.
+            if (IsStartCommand(command)) buttonTrampoline(self, command);
+            else FinishTrailButton(buttonTrampoline, self, command);
+        }
+
+        private void CompleteButton(Action<FRONT_Multiplayer, string> original, FRONT_Multiplayer self, string command)
+        {
+            if (!IsStartCommand(command) || self?.closePanelDisplayed == true) original(self, command);
+            else FinishTrailButton(original, self, command);
+        }
+
+        private void FinishTrailButton(Action<FRONT_Multiplayer, string> buttonTrampoline, FRONT_Multiplayer self, string command)
+        {
             if (activation.CoopPackages && selected != null && IsLaunchCommand(command))
             {
                 try

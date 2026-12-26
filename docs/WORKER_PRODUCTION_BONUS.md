@@ -236,7 +236,9 @@ ImprovedHunters Tanner routes report the final effective goods selection.
 
 APIShared publishes the Tanner deposit once. ImprovedHunters supplies its permanent
 meat and Vanilla routes through `ProductionGoodsReceived.TryInstallTannerDelivery`.
-Both use the supplied seven-argument relay. Without demand it forwards natively.
+Both use the supplied seven-argument entry. When unrelated receipt sites fail,
+APIShared supplies the verified original stockpile target and keeps receipts unavailable.
+Otherwise APIShared supplies the receipt relay. Without demand it forwards natively.
 The adapter and confirmation methods remain available for older external owners.
 At first mission initialization the ordinary source is eligible only when no
 custom source or legacy owner has claimed the site.

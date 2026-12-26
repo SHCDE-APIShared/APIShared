@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Launch admission and delivery isolation in 0.127.1
+
+- Validate the effective start command and pass launch guards before freezing or broadcasting a Coop launch.
+- Preserve custom Tanner delivery through the original stockpile entry if other worker sites fail. Receipt availability still fails closed.
+
 ### Shared game operations in 0.127.0
 
 - Share lobby update, button, AI settings and skirmish launch hooks across mods and built-in services.

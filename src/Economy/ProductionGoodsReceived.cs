@@ -185,7 +185,7 @@ namespace APIShared.Economy
         }
         /// <summary>Generates the synchronous native Tanner delivery body under APIShared ownership.</summary>
         /// <remarks>Trusted x64 only. Preserve the audited state-7 register and stack contract. Route both
-        /// normal and alternate deliveries through the supplied relay. Fall through for the original
+        /// normal and alternate deliveries through the supplied entry (the original stockpile call when receipts are unavailable). Fall through for the original
         /// continuation or branch to the audited end after completing the alternate statistics path.</remarks>
         public delegate void TannerDeliveryEmitter(Iced.Intel.Assembler assembler,
             ReadOnlySpan<Iced.Intel.Instruction> original, ulong relay);
@@ -202,6 +202,9 @@ namespace APIShared.Economy
         /// <remarks>Integration handshake, not a general availability override. Call only after all owned Tanner stubs were verified.</remarks>
         public static void ConfirmExternalTannerAdapter() => ProductionGoodsReceivedNativeRuntime.ConfirmExternalTannerAdapter();
         internal static void Initialize(CrusaderLibraryLoadContext context,string hash,ManualLogSource log)
-        {logger=log;ProductionGoodsReceivedRuntime.Initialize(context,hash,log);ProductionGoodsReceivedNativeRuntime.Initialize(context,hash,log);}
+        {
+            logger=log;
+            ProductionGoodsReceivedNativeRuntime.Initialize(context, hash, log);
+        }
     }
 }

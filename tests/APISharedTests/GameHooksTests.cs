@@ -9,6 +9,25 @@ namespace APISharedTests
     public sealed class GameHooksTests
     {
         [TestMethod]
+        public void RejectedStartCannotPublishAndRetryCommitsOnce()
+        {
+            var trace = new List<string>();
+            var stages = new HookChain<Action<int, string>>((id, cmd) => trace.Add("original"));
+            bool accepted = false;
+            LobbyHooks.Subscribe(stages, "api", "commit", (next, id, cmd) =>
+            { trace.Add("publish"); next(id, cmd); }, (int)LobbyHooks.ButtonStage.Commit);
+            LobbyHooks.Subscribe(stages, "api", "validate", (next, id, cmd) =>
+            { trace.Add("validate"); next(id, cmd); }, (int)LobbyHooks.ButtonStage.Validate);
+            LobbyHooks.Subscribe(stages, "api", "admit", (next, id, cmd) =>
+            { trace.Add("guard"); if (accepted) next(id, cmd); }, (int)LobbyHooks.ButtonStage.Admit);
+            stages.Current(1, "Play");
+            CollectionAssert.AreEqual(new[] { "validate", "guard" }, trace);
+            accepted = true;
+            stages.Current(1, "COOP_START");
+            CollectionAssert.AreEqual(new[] { "validate", "guard", "validate", "guard", "publish", "original" }, trace);
+        }
+
+        [TestMethod]
         public void LobbyVetoPrecedesLaunchAndDisabledSubscriptionsPassThrough()
         {
             var calls = new List<string>();

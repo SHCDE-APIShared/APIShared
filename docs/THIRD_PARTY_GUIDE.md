@@ -3559,6 +3559,7 @@ second private detour on a shared target. For Tanner delivery see
 
 Use `APIShared.Events.LobbyHooks` for lobby Update, lobby and AI settings buttons,
 and skirmish start. Forward through the supplied continuation synchronously. An
-outer policy can consume a command before map and trail preparation. Launch
-guards and mission lifecycle run inside those wrappers. Dispose a subscription
+outer policy can consume a command before map and trail preparation. All public
+button wrappers run before internal validation and launch guards. Only admitted
+starts enter the Coop transition. Mission lifecycle runs inside skirmish wrappers. Dispose a subscription
 to disable it permanently without detaching the shared hook.
