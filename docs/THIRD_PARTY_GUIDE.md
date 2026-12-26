@@ -451,6 +451,14 @@ this repository is sufficient; no maintainer workspace or AI assistant is requir
 
 ## Declaring native hook sites
 
+For movement timing, use APIShared.Units.MovementCadence.TryRegisterPreparation during
+LibraryLoaded on the Unity thread. APIShared alone owns the movement deadline. Pathfinding
+occupies its single preparation slot when present. A second writer must leave the feature
+disabled and report the returned reason. Never patch the same instructions independently.
+The emitter runs once and produces a trusted x64 leaf under the register contract in the XML
+remarks. Keep its data alive for the process, toggle effects through that data and synchronize
+all gameplay changes across peers. A native fault cannot be recovered as a managed exception.
+
 For an audited free function entry matching a supported signature, use
 [shared function entries](NATIVE_SITES.md#shared-function-entries). Import
 `APIShared.NativeSites` and call `ApiShared.ForMod(guid).TryRegisterGroup(...)`

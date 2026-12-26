@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Movement timing in 0.102.8
+
+- Own the movement deadline once. Pathfinding registers its native preparation through MovementCadence.TryRegisterPreparation.
+
 ### Bug fixes in 0.102.7
 
 - Respect scaled health when siege towers deploy and campfires or parade grounds burn.

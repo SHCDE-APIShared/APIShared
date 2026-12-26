@@ -36,6 +36,7 @@ namespace APISharedTests
             // Exercise the production guard against the real installed Extender assembly,
             // including every HP/cache/link field, field signedness and complete record stride.
             HealthNativeObserver.ValidateLayout();
+            CollectionAssert.AreEqual(APIShared.Units.MovementCadence.Bytes, AtRva(bytes, 0x184203, 23));
         }
 
         [TestMethod]
