@@ -422,3 +422,32 @@ The firing phase includes recovery. Acquisition, interruptions, turning,
 ammunition, forced shots and flight can affect time between hits. The
 multiplier does not guarantee a precise damage rate. Mounted salvos,
 siege weapons and melee use separate state machines.
+
+## Melee attack rate
+
+Enable GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out reason)
+in LibraryLoaded on every peer. Apply a positive factor to a unit target.
+
+```csharp
+handle.TryApply("haste", EffectCatalog.MeleeAttackRate,
+    new EffectTarget(domain: EffectDomain.Unit, owner: player,
+        type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), 1.5m);
+```
+
+With a valid contact, vanilla dispatches a damage call every simulation
+tick independently of its visual swing. The rate is expressed in strikes
+per 1000 eligible ticks of uninterrupted contact. TryInspect uses 1000 as
+the baseline. Factors compose before rounding to 1..8000. This caps the work
+at eight hits per tick. A factor of 1.5 alternates one and two strikes,
+0.5 alternates a strike and a gap. Each hit goes through the normal damage,
+fear, Script Extender and effect handlers. Per-hit effects can trigger more
+than once in a tick. The rate does not change hit strength.
+
+The unit's existing animation clock sets the fractional phase. A gap in
+contact earns no credit. Removal, save and repair require no second clock.
+Use GameEffects.Refresh(previous) after synchronized owner or variant changes.
+Base and variant keys are distinct. A category may cover both. Application
+is limited to the normal melee dispatch against units. Special area pulses,
+direct damage calls, building attacks, target selection and visible swing
+animations remain independent. A rate on a unit incapable of normal melee
+does not grant that ability.

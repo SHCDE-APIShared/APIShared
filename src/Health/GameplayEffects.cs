@@ -49,6 +49,10 @@ namespace APIShared.Modifiers
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
             }
+            else if (value.Equals(EffectCatalog.MeleeAttackRate))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(MeleeTimingNative.Install, out reason)) return false;
+            }
             else if (EffectCatalog.IsRangedTiming(value))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(RangedTimingNative.Install, out reason)) return false;
@@ -76,7 +80,11 @@ namespace APIShared.Modifiers
             }
             else { reason = "Unknown gameplay value."; return false; }
             bool positive = EffectCatalog.IsPositiveUnitValue(value);
-            if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, positive ? ushort.MaxValue : int.MaxValue) ||
+            bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
+            int maximum = melee ? MeleeTimingNative.Maximum : positive ? ushort.MaxValue : int.MaxValue;
+            if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (melee && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Unit ? new EffectBasis(MeleeTimingNative.Basis) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.MaximumShieldHealth) && !GameEffects.Catalog.TryRegisterReader(value, HealthRuntime.ReadShield)) ||
                 (EffectCatalog.IsRangedTiming(value) && !GameEffects.Catalog.TryRegisterReader(value,
                     (subject, context) => RangedTimingNative.Read(subject, value))))

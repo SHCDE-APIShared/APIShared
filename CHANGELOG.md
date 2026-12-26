@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Melee attack rate in 0.115.0
+
+- [MeleeAttackRate](docs/EFFECTS.md#melee-attack-rate) schedules ordinary contact strikes on the native unit clock. Each strike uses the existing damage path.
+
 ### Ranged attack cycles in 0.114.0
 
 - Combine a [cycle multiplier](docs/EFFECTS.md#ranged-attack-frame-interval) with individual reload, aim and firing factors before rounding. Includes Arabian slingers.

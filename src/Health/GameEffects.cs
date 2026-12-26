@@ -199,6 +199,7 @@ namespace APIShared.Health
             HealthCompanion.Active = false;
             ShieldNative.Reset(false);
             RangedTimingNative.Clear();
+            MeleeTimingNative.Clear();
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
         private static World Attach(EffectSession session)
@@ -349,7 +350,10 @@ namespace APIShared.Health
                 var domain = record.Kind == HealthObjectKind.Unit ? EffectDomain.Unit : EffectDomain.Building;
                 if (!TryGetSubject(domain, record.Id, out var subject)) continue;
                 if (domain == EffectDomain.Unit)
+                {
                     RangedTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
+                    MeleeTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
+                }
                 RefreshShield(state, record, subject);
                 RefreshHealth(state, record, subject);
             }

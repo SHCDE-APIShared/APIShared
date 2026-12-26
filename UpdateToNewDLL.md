@@ -3769,3 +3769,13 @@ previous dispatched state (1840DA..1840E2). Cross-check dispatch at
 (ticks minus one). Check the ambusher emergence exception, confirm index +908 advances once and
 +6A8 gates release. Check forced +A66 separately. Recheck 1883B0 to
 9B2B0 and test RangedTimingTests, EffectAcceptance.interval and MP-effects-host.
+
+## Ordinary melee rate (FBCB9319)
+
+Recheck the call at 184043, contact validation in 195170 and all entries
+to 195C40..195C59. Verify RSI manager, RDI slot stride, active slot 9302C4,
+target +996/+998, clock +698, life +6E4/+8F8/+A20, owner +6EE, type +6E6
+and global +6F0. Check the Win64 home area, stack alignment, result of
+199110, its entry detour and the epilogue at 195C5A. Exclude 1879D5 and
+direct damage from this schedule. Run MeleeTimingTests, EffectAcceptance.melee
+and MP-effects-host. Verify events on both ordinary and repeated hits.

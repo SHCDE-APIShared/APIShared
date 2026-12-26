@@ -100,9 +100,11 @@ cap on actual pulses. [Demolisher shield capacity](EFFECTS.md#demolisher-shields
 uses a separate saved fraction and scales the native shield indicator.
 
 - [Ranged attack cycles](EFFECTS.md#ranged-attack-frame-interval) cover six
-  carriers including reload, aim and firing. Audit melee, mounted salvos
+  carriers including reload, aim and firing. Audit mounted salvos
   and siege separately. Verify range, engagement, target changes and projectile timing
   before extending coverage. Preserve already launched flights.
+- [Melee strike rate](EFFECTS.md#melee-attack-rate) covers normal unit contact.
+  Keep building attacks, area attacks and visual animation timing separate.
 - Check simultaneous healers and distinguish other healing sources before
   broadening coverage.
 - Assess detection, accuracy, run bonuses, trap specialization, fire spread,
