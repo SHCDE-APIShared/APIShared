@@ -88,7 +88,7 @@ namespace APIShared.Health
             internal bool BindingsChanged = true;
             internal EffectSubject[] Bindings = Array.Empty<EffectSubject>();
             internal int? Anchor;
-            internal bool Dirty = true, Ready;
+            internal bool Dirty = true, SpreadDirty = true, Ready;
         }
 
         private static readonly VersionedSaveDataRegistry.AtomicCompanion HealthCompanion =
@@ -189,6 +189,8 @@ namespace APIShared.Health
             if (world == null) return;
             world.Anchor = Now();
             world.Ready = false;
+            FireSpreadNative.Clear();
+            world.SpreadDirty = true;
             world.Dirty = true;
         }
         private static int? Now() => SimulationTickEvents.TryGetCurrentTick(out int tick) ? tick : (int?)null;
@@ -201,6 +203,7 @@ namespace APIShared.Health
             RangedTimingNative.Clear();
             MeleeTimingNative.Clear();
             DetectionRangeNative.Clear();
+            FireSpreadNative.Clear();
             RunBonusNative.Clear();
             AimNative.Clear();
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
@@ -214,6 +217,7 @@ namespace APIShared.Health
             session.Dirty = e =>
             {
                 state.BindingsChanged = true;
+                if (e == null || e.Value.Equals(EffectCatalog.FireSpread)) state.SpreadDirty = true;
                 if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth) &&
                     !EffectCatalog.IsPositiveUnitValue(e.Value) && !EffectCatalog.IsAim(e.Value) &&
                     !e.Value.Equals(EffectCatalog.RunSpeedBonus)) return;
@@ -330,6 +334,11 @@ namespace APIShared.Health
                 state.BindingsChanged = false;
             }
             foreach (var subject in state.Bindings) CheckBinding(state, subject);
+            if (state.SpreadDirty)
+            {
+                FireSpreadNative.Refresh(state.Session);
+                state.SpreadDirty = false;
+            }
             if (!state.Dirty && state.Pending.Count == 0) return;
             bool all = state.Dirty;
             long[] keys = all ? ledger.Records.Keys.OrderBy(k => k).ToArray() : state.Pending.ToArray();

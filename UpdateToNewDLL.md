@@ -3856,3 +3856,13 @@ type 43h, native eligibility, Extender damage event at C71C5, post-store
 confirmation C71D8 and consumption at C724B. Verify the victim and live pit
 independently of the event building argument. Keep the existing hooks.
 Run EffectAcceptance.trap and MP-effects-host.
+
+### Ground fire spread (FBCB9319)
+
+Re-audit 99420 type 9, source player word +40 written at 9B762, phase +C8,
+strength +CA, direction +CC, height gates and effect stride E8. Check all
+entries to 99921..99936, the immediate call at 99937 and rejoin at 9993C.
+Verify the RNG initializer 8600 and 1DECF4, stream 856A6D0, advance 7530,
+and first draw in 9C120. Confirm the Extender still owns the spawn entry.
+Leave the height hook at 997B4 independent. Run FireSpreadTests,
+EffectAcceptance.spread and MP-effects-host.

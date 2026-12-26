@@ -53,6 +53,10 @@ namespace APIShared.Modifiers
             {
                 if (!Costs.PurchaseCosts.Enable(value.Equals(EffectCatalog.ConstructionCost), out reason)) return false;
             }
+            else if (value.Equals(EffectCatalog.FireSpread))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(FireSpreadNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.RunSpeedBonus))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(RunBonusNative.Install, out reason)) return false;
@@ -98,10 +102,14 @@ namespace APIShared.Modifiers
             bool positive = EffectCatalog.IsPositiveUnitValue(value);
             bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
             int maximum = melee ? MeleeTimingNative.Maximum :
+                value.Equals(EffectCatalog.FireSpread) ? FireSpreadNative.Basis :
                 value.Equals(EffectCatalog.RunSpeedBonus) ? 4 * RunBonusNative.Basis :
                 value.Equals(EffectCatalog.GroundAimScatter) ? AimNative.Basis :
                 positive || value.Equals(EffectCatalog.RangedAccuracy) ? ushort.MaxValue : int.MaxValue;
             if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (value.Equals(EffectCatalog.FireSpread) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Player && subject.Id <= GamePlayerManagerAPI.MAX_PLAYERS
+                        ? new EffectBasis(FireSpreadNative.Basis) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.RunSpeedBonus) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Unit ? new EffectBasis(RunBonusNative.Basis) : (EffectBasis?)null)) ||
                 (EffectCatalog.IsAim(value) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>

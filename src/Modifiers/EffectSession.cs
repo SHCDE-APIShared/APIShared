@@ -157,7 +157,8 @@ namespace APIShared.Modifiers
                  (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Building))) &&
             (!EffectCatalog.IsUnitOnly(value) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Unit) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Unit))) &&
-            (!value.Equals(EffectCatalog.MarketPrice) || ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
+            (!(value.Equals(EffectCatalog.MarketPrice) || value.Equals(EffectCatalog.FireSpread)) ||
+                ((!target.Domain.HasValue || target.Domain == EffectDomain.Player) &&
                 (!target.Individual.HasValue || target.Individual.Value.Domain == EffectDomain.Player))) &&
             (!(value.Equals(EffectCatalog.RecruitmentGold) || value.Equals(EffectCatalog.ConstructionCost) || value.Equals(EffectCatalog.RecruitmentGoods)) || !target.Individual.HasValue) && factor >= 0 &&
             (factor > 0 || (!value.Equals(EffectCatalog.MaximumHealth) && !EffectCatalog.IsPositiveUnitValue(value))) &&

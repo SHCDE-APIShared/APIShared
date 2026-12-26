@@ -605,3 +605,31 @@ that event. Neither zero damage nor immunity prevents vanilla consumption.
 This filter does not change activation, allegiance checks, fire or collapse.
 Older builds cannot validate this new filter. Use matching SDK versions for
 saves with active specialized traps and on all peers.
+
+## Ground fire spread
+
+Enable `EffectCatalog.FireSpread` with GameplayEffects before play. Target
+`new EffectTarget(EffectSubject.Player(player))`. The player is the source
+recorded on the burning effect. This is not necessarily the owner of the
+ground, a nearby building or the unit that originally started a chain.
+Unattributed fire bypasses this filter. There is no reliable shooter identity
+for arbitrary ground fire. Unit or building selectors cannot specialize it.
+
+Inspect against 1000 per mille. The combined multiplier is capped at vanilla.
+For example 0.25 and 2 together retain half the eligible attempts. Zero blocks
+all four neighbor attempts after refresh. A factor above one can offset
+reductions. Additional directions, repeated tries and stronger children are
+deliberately excluded to keep the native limit on chain growth.
+
+Each eligible attempt compares the top nine bits of the existing 15-bit draw
+with the retained fraction rounded to 512 buckets. The lower six bits remain
+available for native jitter. This is a threshold, not a guarantee of how many
+neighbors catch fire. Suppression consumes the initial draw and direction
+without calling SpawnFire or its event. Accepted attempts use the original
+call with native terrain, ignition and refresh checks. Subsequent fire counts
+and downstream random draws can consequently differ from an unmodified game.
+
+The filter is live for existing fires, including after loading or resync.
+Removal does not replay spent directions or extinguish existing effects.
+It does not intercept initial ignition, separate pitch chain logic, building
+footprint ignition, direct fire damage or firefighting.

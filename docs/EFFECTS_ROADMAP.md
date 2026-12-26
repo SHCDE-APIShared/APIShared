@@ -113,8 +113,8 @@ uses a separate saved fraction and scales the native shield indicator.
 - Ranged aim now covers the elevation roll and ground aim offsets. Projectile-specific spread stays native.
 - [RunSpeedBonus](EFFECTS.md#running) scales existing positive movement bonuses. Forced running and animation overrides stay out of scope.
 - [Killing pits](EFFECTS.md#killing-pit-specialization) support outgoing victim filters. Pitch ditches stay on the fire path.
-- Assess fire spread,
-  firefighting and disease duration only with stable ownership and timing.
+- [FireSpread](EFFECTS.md#ground-fire-spread) limits eligible ground fire attempts by recorded source player. Independent ignition paths stay native.
+- Assess firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
 
 ## 4. Economy, population and popularity (candidate)

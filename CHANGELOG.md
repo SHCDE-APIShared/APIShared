@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ground fire in 0.122.0
+
+- FireSpread controls the share of eligible neighbor attempts retained per source player. Ignition and damage remain separate.
+
 ### Killing pits in 0.121.0
 
 - Allow outgoing trap effects to select the victim at contact with the Opponent filter. The existing hit adapter and archive format remain in use.
