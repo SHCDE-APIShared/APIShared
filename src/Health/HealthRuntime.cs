@@ -77,8 +77,10 @@ namespace APIShared.Health
         {
             if (notification.Phase == MissionInitializationPhase.BeforeLoad) lock (Sync) Reset();
         }
+        static partial void SetFireScale(bool enabled);
         private static void Reset()
         {
+            SetFireScale(false);
             mission=null; ledger = new Ledger(); Completed.Clear();
         }
         private static void BufferArchive(byte[] bytes,LoadContext context)
@@ -194,6 +196,7 @@ namespace APIShared.Health
                 if (mission == null) return;
                 Ledger state = Volatile.Read(ref ledger);
                 Prepare(state); if (state.Malformed) return; ScanOnce(state);
+                SetFireScale(true);
                 // One demand sample selects both paths. Provenance-only processing cannot
                 // turn into an HP write if a handle changes while work is being completed.
                 Process(state.Units,state,ProcessUnit,applyPolicies);
@@ -279,6 +282,15 @@ namespace APIShared.Health
             unit->r_CurrentHealthPercentage=percent; unit->r_HealthBarBlocks=(uint)(percent/10);
             record.AppliedMaximum=maximum; state.Applied[key]=pending.Global; return true;
         }
+        // 15FB21 writes only the forward slot. 15FB40/15FB49 set both reverse fields.
+        // Some producers also supply the building global ID. Reject a conflicting one.
+        private static bool TowerLinksMatch(GameUnit* unit, int unitId, GameBuilding* proxy, int buildingId) =>
+            unitId > 0 && buildingId > 0 && unit->r_GlobalId != 0 && proxy->r_GlobalId != 0 &&
+            unit->r_UnitChimp == eChimps.CHIMP_TYPE_SIEGE_TOWER && proxy->r_BuildingType == eStructs.STRUCT_SIEGE_TOWER &&
+            proxy->N00001757 == unitId && proxy->N000017CB == unit->r_GlobalId &&
+            unit->r_LinkedProductionBuildingId == buildingId &&
+            (unit->r_LinkedProductionBuildingGlobalId == 0 || unit->r_LinkedProductionBuildingGlobalId == proxy->r_GlobalId);
+
         private static bool ProcessBuilding(Ledger state,Pending pending,bool applyPolicies)
         {
             long key=HealthRecord.KeyFor(HealthObjectKind.Building,pending.Id);
@@ -292,7 +304,7 @@ namespace APIShared.Health
                 if (unitId == 0) return false;
                 if (!UnitAccess.TryGetById(unitId,out GameUnit* tower,out _) || tower->r_GlobalId != building->N000017CB ||
                     tower->r_UnitChimp != eChimps.CHIMP_TYPE_SIEGE_TOWER) return true;
-                if (tower->r_LinkedProductionBuildingId != pending.Id || tower->r_LinkedProductionBuildingGlobalId != building->r_GlobalId) return false;
+                if (!TowerLinksMatch(tower,unitId,building,pending.Id)) return false;
                 long unitKey=HealthRecord.KeyFor(HealthObjectKind.Unit,unitId);
                 if (!state.Records.TryGetValue(unitKey,out var paired) || paired.GlobalId != tower->r_GlobalId || !state.IsApplied(unitKey,tower->r_GlobalId))
                     return state.Units.ContainsKey(unitId) ? false : true;

@@ -414,6 +414,16 @@ namespace Core.Tests
             var state = new NativeStorageState();
             var wax = Register(state);
             Apply(state, wax, 1, Empty(4), 9);
+            Assert.IsTrue(NativeStorageState.TryPlanStockpileActivation(StockpileLoadKind.Restored, state,
+                slot => slot == 4 ? Marked(slot, reserved: 0) : default, out var activation, out string why), why);
+            Assert.AreSame(state, activation.Candidate);
+            // Activation upgrades the hidden marker to the registered visible look.
+            // Unlike live reconciliation, this requires no separate RES write.
+            var activated = activation.Writes.Single();
+            AssertWrite(activated, 4, StockpileMarkerOperation.Visual);
+            Assert.AreEqual(StockpileMarker.PadVisualCode, activated.MaxStack);
+            Assert.AreEqual(0, activated.Reserved);
+            Assert.AreEqual(9, Quantity(activation.Candidate, 4));
             long sequence = state.GetLastSequence(Owner);
             Assert.IsTrue(state.ReconcileStockpile(slot => Marked(slot, reserved: 0), out var candidate, out var writes, out string reason), reason);
             Assert.AreSame(state, candidate);

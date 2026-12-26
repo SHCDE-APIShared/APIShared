@@ -1,3 +1,5 @@
+using System.Linq;
+using APIShared.Internal;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -34,6 +36,7 @@ namespace APISharedTests
             // Exercise the production guard against the real installed Extender assembly,
             // including every HP/cache/link field, field signedness and complete record stride.
             HealthNativeObserver.ValidateLayout();
+            CollectionAssert.AreEqual(APIShared.Units.MovementCadence.Bytes, AtRva(bytes, 0x184203, 23));
         }
 
         [TestMethod]
@@ -113,5 +116,50 @@ namespace APISharedTests
             }
             throw new InvalidOperationException("The audited HP initializer is outside native file sections.");
         }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int AttackFixture(IntPtr manager, int damage);
+
+        [TestMethod]
+        public unsafe void SpecialFireUsesTheLiveMaximumEvenWithoutDamageCallbacks()
+        {
+            long flags = 0;
+            ulong address = (ulong)&flags;
+            var fire = BuildingFireNative.FireSites.Single(s => s.Rva == BuildingFireNative.BuildingFire);
+            var reset = BuildingFireNative.FireSites.Single(s => s.Rva == BuildingFireNative.FireReset);
+            using (var code = ExecutableFunction.Create(a => {
+                a.push(rsi); a.push(rbx);
+                a.mov(rbx, rcx); a.mov(rdx, rcx); a.mov(esi, 490);
+                BuildingFireNative.Emit(a, NativeInlineStub.Decode(fire.Bytes, (ulong)fire.Rva, "fire"), fire.Rva, address);
+                var done = a.CreateLabel();
+                a.jge(done);
+                a.xor(eax, eax);
+                BuildingFireNative.Emit(a, NativeInlineStub.Decode(reset.Bytes, (ulong)reset.Rva, "reset"), reset.Rva, address);
+                a.Label(ref done); a.movsx(eax, __word_ptr[rbx + 0x168]);
+                a.pop(rbx); a.pop(rsi); a.ret();
+            }))
+            {
+                var invoke = Marshal.GetDelegateForFunctionPointer<AttackFixture>(code.EntryPoint);
+                byte* data = stackalloc byte[0x16C];
+                short* current = (short*)(data + 0x168);
+                ushort* maximum = (ushort*)(data + 0x16A);
+                *maximum = 250; *current = 250;
+                Assert.AreEqual(500, invoke((IntPtr)data, 0), "Dormant code must keep the original constants.");
+                flags = 1;
+                foreach (ushort max in new ushort[] { 1, 49, 250, 499, 500, 1000, 32767 })
+                {
+                    *maximum = max;
+                    int threshold = (max * 49 + 49) / 50;
+                    if (threshold < max)
+                    {
+                        *current = (short)(threshold + 1);
+                        Assert.AreEqual(threshold, invoke((IntPtr)data, 0));
+                    }
+                    *current = (short)threshold;
+                    Assert.AreEqual((int)max, invoke((IntPtr)data, 0));
+                }
+            }
+        }
+
     }
 }

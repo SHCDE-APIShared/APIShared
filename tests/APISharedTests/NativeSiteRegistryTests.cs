@@ -36,6 +36,7 @@ namespace APISharedTests
 
             var expectedWriters = new (int Rva, int Length, string Group)[]
             {
+                (0x184203, 23, APIShared.Units.MovementCadence.SiteGroup),
                 (0x3F1F3, 15, ApiSharedNativeSites.AiMarketSell), (0x29723, 15, ApiSharedNativeSites.AiMarketSell),
                 (0x2960, 15, ApiSharedNativeSites.Audio), (0x2990, 15, ApiSharedNativeSites.Audio), (0x1A41E0, 14, ApiSharedNativeSites.Audio),
                 (0xB7B70, 75, ApiSharedNativeSites.GatehousePermanent), (0xB7BBB, 37, ApiSharedNativeSites.GatehousePermanent),
@@ -103,6 +104,7 @@ namespace APISharedTests
             // (type, method, parameter count or -1, predicate of the first call that publishes or uses the site)
             var installers = new (string Type, string Method, int Parameters, Func<Mono.Cecil.MethodReference, bool> Publishes)[]
             {
+                ("APIShared.Units.MovementCadence", "Install", -1, m => m.Name == "Commit"),
                 ("APIShared.Audio.SoundRuntime", "Install", -1, m => m.Name == "CreateDetour"),
                 ("APIShared.GatehouseCapabilityResolver", "Resolve", -1, m => m.Name == ".ctor" && m.DeclaringType.Name == "GatehousePermanentRuntimeState"),
                 ("APIShared.GatehouseAutomationNativeState", "TryPublish", -1, m => m.Name == "Commit"),
