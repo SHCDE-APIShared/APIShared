@@ -248,6 +248,9 @@ namespace APIShared.Modifiers
         /// <summary>Observer range for detecting hidden enemies, in per mille of the native thresholds.</summary>
         public static readonly EffectKey DetectionRange = new EffectKey("APIShared", "detection-range");
 
+        /// <summary>Scale positive run bonuses during movement. Does not initiate running.</summary>
+        public static readonly EffectKey RunSpeedBonus = new EffectKey("APIShared", "run-speed-bonus");
+
         /// <summary>Multiplier in per mille for the native non-deviation window on eligible shots.</summary>
         public static readonly EffectKey RangedAccuracy = new EffectKey("APIShared", "ranged-accuracy");
 
@@ -263,7 +266,7 @@ namespace APIShared.Modifiers
 
         internal static bool IsPositiveUnitValue(EffectKey value) =>
             value.Equals(MaximumShieldHealth) || IsRangedTiming(value) || value.Equals(MeleeAttackRate) || value.Equals(DetectionRange);
-        internal static bool IsUnitOnly(EffectKey value) => IsAim(value) || IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
+        internal static bool IsUnitOnly(EffectKey value) => value.Equals(RunSpeedBonus) || IsAim(value) || IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
 
         /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>
         public static readonly EffectKey MaximumShieldHealth = new EffectKey("APIShared", "max-shield-health");

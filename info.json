@@ -17,6 +17,12 @@
       ]
     },
     {
+      "Version": "0.120.0",
+      "Changes": [
+        "Mods can scale an active running bonus without forcing a unit to run or changing normal walking."
+      ]
+    },
+    {
       "Version": "0.119.0",
       "Changes": [
         "Mods can adjust ranged aim accuracy and ground target scatter separately for each shooter."

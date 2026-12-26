@@ -550,3 +550,29 @@ subject (owner, carrier, variant, category or instance). Inspect against a base 
 Both retain vanilla random consumption at these sites. Neither guarantees a hit.
 Target leading, projectile-specific spread, collisions and shots in flight stay native.
 Removing effects changes subsequent aim calculations only.
+
+## Running
+
+Enable `EffectCatalog.RunSpeedBonus` through GameplayEffects before play. Target
+units by owner, carrier, variant, category or instance. Inspect the combined
+multiplier against 1000 per mille, limited to 0 through 4000. This value is
+available even when the unit is standing still.
+
+For current positive strength B from 1 through 4, movement uses
+`min(4, floor((B * scale + 500) / 1000))`. The rounding applies after combining
+effects. A knight with B=2 and a factor of 1.5 gets 3. A factor of zero cancels
+the movement advantage. Walking (0), holding (-1) and other values outside
+the supported range pass through. The native field and the four cavalry
+settings remain intact. Removal therefore follows the current task immediately
+at the next movement read after refresh, without restoring stale task data.
+
+On a clear path with no other modifiers, bonus b allows b+1 substeps after
+delay+b+1 ticks. Doubling a bonus does not double speed. Strength 1 at half
+scale still rounds to 1. MovementSpeed separately affects tile delay. Terrain,
+path checks and additional native steps remain active. The same scaled bonus
+feeds the actual and predicted step, the deadline and the next interpolation
+duration. Ongoing interpolation is not restarted.
+
+This does not force a run, change animation, or change how targeting, combat
+and AI interpret the task. Mods writing native strength before the reads supply
+the basis. Overlapping patches to the read sites are unsupported.

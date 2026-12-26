@@ -3838,3 +3838,13 @@ At 19754F verify RBP shooter, signed R8D/R9D, R11D height, original height
 at RSP+50, scratch registers and unsigned facing branch. Recheck all
 interior edges and deferred publication before enabling Units.RangedAim.
 Run AimTests, EffectAcceptance.aim and MP-effects-host.
+
+### Running (FBCB9319)
+
+Re-audit 182B00 and both calls into 1855A0. Verify 184203 (R8 unit, R9 slot),
+184271 (RBX manager, RDX slot), 1844D5 (R9 unit, R10 slot, final XMM copy)
+and 184571 (RBX manager, RAX offset, RDX slot). Recheck +916 signed task,
++9A2 delay, +74C terrain, +A2A extra steps, manager + B23F66 interpolation
+and +6E6/+6EE/+6F0 identity. Check branch entries and any new movement reads.
+Keep task readers in combat and target prediction independent. Run RunBonusTests,
+EffectAcceptance.run and MP-effects-host.

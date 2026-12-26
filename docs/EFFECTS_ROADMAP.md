@@ -111,7 +111,8 @@ uses a separate saved fraction and scales the native shield indicator.
   an attributable heal before the HP write.
 - DetectionRange scales eligible observers before the shared stealth minimum. Separate local transparency settings remain outside simulation effects.
 - Ranged aim now covers the elevation roll and ground aim offsets. Projectile-specific spread stays native.
-- Assess run bonuses, trap specialization, fire spread,
+- [RunSpeedBonus](EFFECTS.md#running) scales existing positive movement bonuses. Forced running and animation overrides stay out of scope.
+- Assess trap specialization, fire spread,
   firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
 

@@ -252,6 +252,7 @@ namespace APIShared
             Group(Units.ShieldNative.SiteGroup, Units.ShieldNative.Spans()),
             Group(Units.MeleeTimingNative.SiteGroup, Units.MeleeTimingNative.Spans()),
             Group(Units.DetectionRangeNative.SiteGroup, Units.DetectionRangeNative.Spans()),
+            Group(Units.RunBonusNative.SiteGroup, Units.RunBonusNative.Spans()),
             Group(Units.AimNative.SiteGroup, Units.AimNative.Spans()),
             Group(Units.RangedTimingNative.SiteGroup, Units.RangedTimingNative.Spans()),
             Group(Units.RecruitmentAdmissionNative.SiteGroup, Units.RecruitmentAdmissionNative.Spans()),

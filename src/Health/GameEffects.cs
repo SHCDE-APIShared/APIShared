@@ -201,6 +201,7 @@ namespace APIShared.Health
             RangedTimingNative.Clear();
             MeleeTimingNative.Clear();
             DetectionRangeNative.Clear();
+            RunBonusNative.Clear();
             AimNative.Clear();
             world = null; pendingShield = null; pitHit = null; pendingHit = null; redirected = null;
         }
@@ -214,7 +215,8 @@ namespace APIShared.Health
             {
                 state.BindingsChanged = true;
                 if (e != null && !e.Value.Equals(EffectCatalog.MaximumHealth) &&
-                    !EffectCatalog.IsPositiveUnitValue(e.Value) && !EffectCatalog.IsAim(e.Value)) return;
+                    !EffectCatalog.IsPositiveUnitValue(e.Value) && !EffectCatalog.IsAim(e.Value) &&
+                    !e.Value.Equals(EffectCatalog.RunSpeedBonus)) return;
                 if (e?.Target.Individual is EffectSubject target) state.Pending.Add(Key(target));
                 else state.Dirty = true;
             };
@@ -356,6 +358,7 @@ namespace APIShared.Health
                     RangedTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
                     MeleeTimingNative.Refresh(state.Session, subject, (eChimps)record.Type);
                     DetectionRangeNative.Refresh(state.Session, subject, (eChimps)record.Type);
+                    RunBonusNative.Refresh(state.Session, subject, (eChimps)record.Type);
                     AimNative.Refresh(state.Session, subject, (eChimps)record.Type);
                 }
                 RefreshShield(state, record, subject);
