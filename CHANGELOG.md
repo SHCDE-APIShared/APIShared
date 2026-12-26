@@ -14,9 +14,21 @@
 
 - Apply [ranged firing intervals](docs/EFFECTS.md#ranged-attack-frame-interval) per unit, owner, variant or category. Projectiles already in flight keep their trajectory.
 
+### Physical payments in 0.114.0
+
+- Charge stored goods for synchronized native orders even when the game processes them outside a mod tick. Keep the public inventory permissions unchanged.
+
+### Stockpile sectors in 0.112.0
+
+- Include ordinary stockpile claims and markers in multiplayer saves and synchronized storage repair alongside workshop deliveries. Reject incompatible building identities or native goods before publishing a repair.
+
 ### Demolisher shields in 0.111.0
 
 - Adjust [shield capacity](docs/EFFECTS.md#demolisher-shields) and display its remaining share across saves and multiplayer repair.
+
+### Purchase goods in 0.110.0
+
+- Discover registered virtual goods and native storage goods automatically for [building and unit prices](docs/PURCHASE_COSTS.md). Use a stable key from another mod without changing the supplier. Virtual purchases leave the supplier's operation sequence intact.
 
 ### Bedouin healing in 0.109.0
 
@@ -25,6 +37,16 @@
 ### Siege ammunition in 0.108.0
 
 - Apply stone price and ammunition multipliers at reload. See [siege ammunition](docs/EFFECTS.md#siege-ammunition).
+
+### Player costs and inventory payments in 0.107.0
+
+- Set construction materials or recruitment goods with `PurchaseCosts.TryRegister`. Owners can allow other mods to spend registered inventory goods. See [purchase prices](docs/PURCHASE_COSTS.md).
+- Add material filters for construction and good filters for recruitment. Native recruitment gold keeps its existing API.
+
+### Recruitment prices in 0.106.0
+
+- Register permanent gold rules per payer, troop type and variant with `RecruitmentGold.TryRegister`. Recruitment effects multiply the resulting price. Preview, quantity limits, admission and payment share the calculation without temporarily changing the player's balance.
+- Use `VariantOrders.TryQuoteRecruitment` and `TryPurchaseRecruitment` for native purchases with a known variant. Existing producer-paid orders retain their contract. See [Recruitment prices](docs/EFFECTS.md#recruitment-prices).
 
 ### Local troop marks in 0.105.0
 

@@ -51,7 +51,7 @@ namespace APIShared.Economy
         private volatile Published published = new Published(Array.Empty<Row>(), new BuildingIndex[BuildingSlots], Array.Empty<int>(), 0);
         private PreparedExchange activePlan;
 
-        internal NativeStorageState() : this(new CustomGoodsInventory()) { }
+        internal NativeStorageState() : this(CustomGoodsInventory.PrivateLedger()) { }
         private NativeStorageState(CustomGoodsInventory ledger) { this.ledger = ledger; }
         internal static bool ValidKind(StoragePool kind) => kind == StoragePool.Armory || kind == StoragePool.Granary;
         // These are the supported pools' physical limits, independently of current native use.
@@ -124,6 +124,18 @@ namespace APIShared.Economy
             if (catalog.Count >= MaximumGoods) { reason = "The storage-good catalog is full."; return false; }
             if (!ledger.ForOwner(good.OwnerGuid).TryRegister(good.LocalId, int.MaxValue, out _, out reason)) return false;
             catalog.Add(good, new CatalogEntry(kind, active, stackSize, visualCode)); reason = string.Empty; return true;
+        }
+
+        // Native purchases never retry a caller-supplied sequence. Choose the next
+        // number after maintenance, which may have retired an obsolete allocation.
+        internal bool NextPurchaseSequence(string owner, out long sequence, out string reason)
+        {
+            sequence = GetLastSequence(owner);
+            if (sequence == long.MaxValue)
+            { reason = "The storage operation sequence is exhausted."; return false; }
+            sequence++;
+            reason = string.Empty;
+            return true;
         }
 
         internal long GetLastSequence(string owner) => ledger.ForOwner(owner).LastAcceptedSequence;

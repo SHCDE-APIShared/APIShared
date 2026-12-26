@@ -65,6 +65,7 @@ namespace APIShared.Units
             Publication.ThrowIfUnavailable(); if (Publication.IsReady) return;
             if (!string.Equals(hash, ApiSharedRuntime.SupportedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("AI variant recruitment needs the audited native image.");
+            RecruitmentAdmissionNative.Install(context, hash, logger);
             UnitVariantRecruitment.Configure(context.ModuleHandle.ToInt64(), logger);
             if (context.Memory.Length < UnitVariantRecruitment.EuropeanGoodsRva + 7 * 16) throw new InvalidOperationException("Goods rows outside image.");
             IntPtr gold = context.ModuleHandle + GoldRva, european = context.ModuleHandle + EuropeanRva;
@@ -123,7 +124,7 @@ namespace APIShared.Units
         private static int Invoke(bool european, RecruitCall original, IntPtr units, int type, int building, int player, int checkOnly)
         {
             UnitVariantRecruitment.Plan plan = null;
-            if (checkOnly == 0 && Publication.IsReady)
+            if (checkOnly == 0 && Publication.IsReady && VariantOrders.RecruitmentFor(player, type) == null)
             {
                 try { plan = UnitVariantRecruitment.Prepare(player, type); }
                 catch (Exception error)
@@ -132,13 +133,48 @@ namespace APIShared.Units
                     RuntimeHealth.Failure(log, "unit-variants/ai-recruitment-hook", false, "AI variant recruitment decision failed: " + error.Message);
                 }
             }
-            if (plan == null) return UnitVariantRecruitment.Carrier(european, original, units, type, building, player, checkOnly);
+            if (!Publication.IsReady || !Costs.PurchaseCosts.UnitDemand || player <= 0 ||
+                player > GamePlayerManagerAPI.MAX_PLAYERS || type <= 0 || type >= UnitVariantValuesRuntime.Rows ||
+                (plan != null && plan.Refusal != 0))
+                return Execute(plan, european, original, units, type, building, player, checkOnly);
+            Costs.PurchasePayment payment = null;
+            int result = 0;
+            try
+            {
+                var order = VariantOrders.RecruitmentFor(player, type);
+                if (plan?.Variant != null && UnitCatalog.TryFind(plan.Variant.Value.Item1, plan.Variant.Value.Item2, out var item))
+                    order = item.Order;
+                var price = Costs.PurchaseCosts.RecruitmentGoods(player, (SHCDESE.Interop.eChimps)type, order);
+                if (price.Lines.Count != 0)
+                {
+                    if (checkOnly == 0) payment = new Costs.PurchasePayment(price);
+                    if (checkOnly == 0 ? !payment.Reserve() : price.Maximum() == 0)
+                    {
+                        // A custom good is not a native equipment index. Stop this
+                        // pass without sending the AI to buy a fictitious weapon.
+                        Marshal.WriteInt32(units, UnitVariantRecruitment.FailureReason, UnitVariantRecruitCosts.RefuseNoPeasant);
+                        return 0;
+                    }
+                }
+                return result = Execute(plan, european, original, units, type, building, player, checkOnly);
+            }
+            catch (Exception error)
+            {
+                Health.HealthRuntime.Report("recruitment goods", error);
+                return result;
+            }
+            finally { payment?.Finish(result > 0); }
+        }
+
+        private static int Execute(UnitVariantRecruitment.Plan plan, bool european, RecruitCall original,
+            IntPtr units, int type, int building, int player, int checkOnly)
+        {
+            if (plan == null) return original(units, type, building, player, checkOnly);
             bool called = false; int id = 0;
             try
             {
                 return UnitVariantRecruitment.Run(plan, european, units, type, building, player,
-                    (u, t, b, p, c) => { called = true; return id = plan.Variant.HasValue ? original(u, t, b, p, c) :
-                        UnitVariantRecruitment.Carrier(european, original, u, t, b, p, c); });
+                    (u, t, b, p, c) => { called = true; return id = original(u, t, b, p, c); });
             }
             catch (Exception error)
             {

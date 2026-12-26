@@ -25,7 +25,7 @@ namespace APIShared.Economy
             StockpileCapacityPublication.Lease capacityLease = default;
             try
             {
-                if (prepared == null || access == null || world == null)
+                if (prepared == null || access == null || world == null || (purchaseWorld != null && goldDelta != 0))
                 { reason = "A prepared stockpile change, sector access and world are required."; return false; }
                 if (!Context(out object current, out reason) || !ReferenceEquals(current, world))
                 { if (reason.Length == 0) reason = "The native world changed before publication."; return false; }

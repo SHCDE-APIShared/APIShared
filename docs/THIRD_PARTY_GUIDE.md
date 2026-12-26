@@ -1967,6 +1967,10 @@ ceiling/reservation arithmetic, including the distinction between an untouched C
 sentinel and an explicitly assigned amount. RecruitmentMaterialUi combines stock
 display bypass predicates without changing native costs or other button gates.
 
+Register permanent per-player gold rules with `RecruitmentGold.TryRegister` and use
+`RecruitmentGold.Quote` for a custom menu. See [recruitment prices](EFFECTS.md#recruitment-prices)
+for variant identity, charge ownership and temporary effects.
+
 For a custom HUD button action, assign Presentation Pre Replacement rather than
 executing effects inside Pre. It runs once after all Pre callbacks with the final
 parameter; a later veto suppresses both it and Vanilla. Presentation Post also runs

@@ -79,7 +79,7 @@ namespace APIShared.Goods
             {
                 try
                 {
-                    if (nativeLeaseActive) { reason = "A native exchange is being prepared."; return false; }
+                    if (pendingPurchases != 0 || nativeLeaseActive) { reason = "A native exchange is being prepared."; return false; }
                     State next = Decode(owned);
                     var nextEpoch = new object();
                     state = next; epoch = nextEpoch;

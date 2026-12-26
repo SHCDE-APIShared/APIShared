@@ -29,9 +29,21 @@
       ]
     },
     {
+      "Version": "0.112.0",
+      "Changes": [
+        "Custom goods on stockpile pads support multiplayer purchases, saving, loading and resynchronization."
+      ]
+    },
+    {
       "Version": "0.111.0",
       "Changes": [
         "Mods can scale Bedouin demolisher shields independently of body health."
+      ]
+    },
+    {
+      "Version": "0.110.0",
+      "Changes": [
+        "Mods can use registered goods for building and unit prices and temporary discounts automatically."
       ]
     },
     {
@@ -44,6 +56,19 @@
       "Version": "0.108.0",
       "Changes": [
         "Mods can change stone costs and ammunition per reload for individual catapults and trebuchets."
+      ]
+    },
+    {
+      "Version": "0.107.0",
+      "Changes": [
+        "Set construction prices and recruitment materials by player and variant. Mods can offer custom inventory goods as payment."
+      ]
+    },
+    {
+      "Version": "0.106.0",
+      "Changes": [
+        "Mods can set recruitment gold per player, troop type and variant. Temporary bonuses apply to that price.",
+        "Recruitment menus, affordability checks and payment use the same price."
       ]
     },
     {

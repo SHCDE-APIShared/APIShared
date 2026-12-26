@@ -106,7 +106,7 @@ namespace APIShared.Buildings
             {
                 actor=demolition?.Player??0;
                 if(actor==0 && NativeChoreContext.TryCaptureRaw(97,out var chore)) actor=chore.Sender;
-                if(ready && HumanConstructionCosts.HasReceipts)
+                if(ready && (HumanConstructionCosts.HasReceipts || Costs.PurchaseHistory.Any))
                 {
                     var span=GameProjectileManagerAPI.Instance.GetProjectilesAsSpan();
                     candidates=new List<ConstructionObjectIdentity>();

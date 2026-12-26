@@ -77,6 +77,8 @@ namespace APIShared.Economy
             {
                 if (state == null || batch == null || currentByRow == null || currentByRow.Length != batch.Count || readFinal == null)
                 { reason = "A private state, owned batch and matching native probe pass are required."; return false; }
+                if (purchaseWorld != null && batch.GoldDelta != 0)
+                { reason = "Physical purchase batches cannot change gold."; return false; }
                 if (!Context(out object world, out reason)) return false;
                 if (!ReferenceEquals(batch.World, world))
                 { reason = "The storage batch belongs to another native world."; return false; }

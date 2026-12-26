@@ -34,20 +34,17 @@ namespace APIShared.Economy
 
         private bool StockpileRegistered => Volatile.Read(ref stockpileHandles).Length != 0;
 
-        // First scope: single player and the editor. The storage record is not part of
-        // MultiplayerResyncData, so a resynced peer could not restore claims or markers.
-        // Registration still succeeds (startup has no session); every world path refuses.
         internal const string StockpileMultiplayerRefusal =
-            "Stockpile goods support single-player and editor worlds only; this world is multiplayer or has no known mode.";
-        // Activation and maintenance: only a confirmed real multiplayer session stops them.
+            "The multiplayer world requires ordinary storage with an active resync provider.";
         private static bool StockpileMultiplayer => MissionLifecycleService.NativeClock?.Context.Mode.IsRealMultiplayer == true;
-        // Public world paths additionally require the mission clock that proves the mode.
-        private static bool StockpileSingleWorld(out string reason)
+        private bool StockpileWorld(out string reason)
         {
             var clock = MissionLifecycleService.NativeClock;
-            bool single = clock != null && !clock.Context.Mode.IsRealMultiplayer;
-            reason = single ? string.Empty : StockpileMultiplayerRefusal;
-            return single;
+            bool available = clock != null && (!clock.Context.Mode.IsRealMultiplayer ||
+                (storageRepairRegistered && Multiplayer.MultiplayerResyncData.IsAvailable &&
+                 !criticalEnrollmentRequested && criticalPreparedSource == null && !retirementOnlyStartup));
+            reason = available ? string.Empty : StockpileMultiplayerRefusal;
+            return available;
         }
 
         internal bool TryRegisterStockpile(string owner, string localId, NativeStockpileGoodOptions options,
@@ -130,7 +127,7 @@ namespace APIShared.Economy
         internal bool TryObserveStockpileSector(int slot, out NativeStockpileSector sector, out string reason)
         {
             sector = default;
-            if (!StockpileSingleWorld(out reason)) return false;
+            if (!StockpileWorld(out reason)) return false;
             if (!EnsureWorld(out object world, out reason)) return false;
             if (!StockpileAccess.TryRead(slot, out StockpileProbe probe) || !probe.IsLive)
             { reason = "The building is not an exact live goods-yard sector."; return false; }
@@ -162,7 +159,7 @@ namespace APIShared.Economy
         {
             balance = default;
             if (!OwnsStockpile(good)) { reason = "The exact registered stockpile good is unavailable."; return false; }
-            if (!StockpileSingleWorld(out reason)) return false;
+            if (!StockpileWorld(out reason)) return false;
             return TryGetStock(good.Key, player, out balance, out reason);
         }
 
@@ -170,7 +167,7 @@ namespace APIShared.Economy
         {
             quantity = 0;
             if (!OwnsStockpile(good)) { reason = "The exact registered stockpile good is unavailable."; return false; }
-            if (!StockpileSingleWorld(out reason)) return false;
+            if (!StockpileWorld(out reason)) return false;
             if (!EnsureWorld(out object world, out reason)) return false;
             if (!ReferenceEquals(expected.World, world)) { reason = "The sector observation belongs to another native world."; return false; }
             if (!StockpileAccess.TryRead(expected.BuildingId, out StockpileProbe current) ||
@@ -208,7 +205,7 @@ namespace APIShared.Economy
             world = null; sectors = null;
             if (!OwnsStockpile(good)) { reason = "The exact registered stockpile good is unavailable."; return false; }
             if (player < 1 || player > 8) { reason = "A player 1-8 is required."; return false; }
-            if (!StockpileSingleWorld(out reason)) return false;
+            if (!StockpileWorld(out reason)) return false;
             if (!EnsureWorld(out world, out reason)) return false;
             sectors = new List<StockpileProbe>();
             if (!StockpileAccess.TryReadPlayer(player, sectors)) { reason = "Native goods-yard records are unavailable."; return false; }
@@ -239,35 +236,38 @@ namespace APIShared.Economy
         }
 
         internal bool TryExchangeStockpilePlayer(NativeStockpileGood good, int player, long sequence, int quantityDelta,
-            int goldDelta, out GoodsTransactionStatus status, out string reason)
+            int goldDelta, out GoodsTransactionStatus status, out string reason, bool nativePurchase = false)
         {
             status = GoodsTransactionStatus.InvalidRequest;
             if (player < 1 || player > 8) { reason = "A player 1-8 is required."; return false; }
-            if (!StockpileExchangeContext(good, out object world, out reason)) return false;
-            if (state.ProbeStockpileReceipt(good.Key, sequence, default, player, quantityDelta, goldDelta, out GoodsTransactionStatus receipt, out reason))
+            if (nativePurchase && (goldDelta != 0 || Multiplayer.MultiplayerResyncEvents.IsInProgress))
+            { reason = "Physical purchase outside the allowed payment context."; return false; }
+            if (!StockpileExchangeContext(good, out object world, out reason, nativePurchase)) return false;
+            if (!nativePurchase && state.ProbeStockpileReceipt(good.Key, sequence, default, player, quantityDelta, goldDelta, out GoodsTransactionStatus receipt, out reason))
             { status = receipt; return status == GoodsTransactionStatus.AlreadyApplied; }
             if (!Reconcile(out reason)) return false;
+            if (nativePurchase && !state.NextPurchaseSequence(good.OwnerGuid, out sequence, out reason)) return false;
             var sectors = new List<StockpileProbe>();
             if (!StockpileAccess.TryReadPlayer(player, sectors)) { reason = "Native goods-yard records are unavailable."; return false; }
             status = state.PrepareStockpilePlayerExchange(good.Key, sequence, player, quantityDelta, goldDelta, sectors,
                 out NativeStorageState.PreparedStockpileChange prepared, out reason);
-            return FinishStockpileExchange(world, player, goldDelta, prepared, ref status, ref reason);
+            return FinishStockpileExchange(world, player, goldDelta, prepared, ref status, ref reason, nativePurchase);
         }
 
-        private bool StockpileExchangeContext(NativeStockpileGood good, out object world, out string reason)
+        private bool StockpileExchangeContext(NativeStockpileGood good, out object world, out string reason, bool nativePurchase = false)
         {
             world = null;
             if (!OwnsStockpile(good)) { reason = "The exact registered stockpile good is unavailable."; return false; }
-            if (!StockpileSingleWorld(out reason)) return false;
+            if (!StockpileWorld(out reason)) return false;
             if (productionSave != null) { reason = "A production save checkpoint is frozen."; return false; }
             if (NativeStorageNativeRuntime.B6100Depth != 0)
             { reason = "Stockpile exchanges cannot run inside a native add-goods Pre/Original/Post chain."; return false; }
             if (!StockpileReady(out reason)) return false;
-            return Context(true, out world, out reason) && EnsureWorld(out world, out reason);
+            return Context(!nativePurchase, out world, out reason) && EnsureWorld(out world, out reason);
         }
 
         private bool FinishStockpileExchange(object world, int player, int goldDelta, NativeStorageState.PreparedStockpileChange prepared,
-            ref GoodsTransactionStatus status, ref string reason)
+            ref GoodsTransactionStatus status, ref string reason, bool nativePurchase = false)
         {
             if (status == GoodsTransactionStatus.AlreadyApplied) { prepared?.Dispose(); return ReferenceEquals(world, MissionLifecycleService.NativeWorld); }
             if (status != GoodsTransactionStatus.Applied || prepared == null)
@@ -277,7 +277,8 @@ namespace APIShared.Economy
                 return false;
             }
             StockpileMarkerWrite[] writes = prepared.Writes;
-            if (!exchanges.TryPublishStockpile(prepared, world, player, goldDelta, StockpileAccess, out status, out reason)) return false;
+            var exchange = nativePurchase ? exchanges.ForPurchase(world) : exchanges;
+            if (!exchange.TryPublishStockpile(prepared, world, player, goldDelta, StockpileAccess, out status, out reason)) return false;
             // Outside the commit aperture, still under the engine monitor.
             if (writes.Length != 0) StockpileAccess.Refresh(writes);
             PublishCapacityDemand(state.HasRows);
@@ -295,7 +296,7 @@ namespace APIShared.Economy
             if (!current.ReconcileStockpile(ReadStockpileProbe, out NativeStorageState candidate, out StockpileMarkerWrite[] writes, out reason))
                 return false;
             if (ReferenceEquals(candidate, current) && writes.Length == 0) return true;
-            if (!allowWrites || StockpileMultiplayer) return true;
+            if (!allowWrites) return true;
             if (writes.Length != 0)
             {
                 // A sector that changed since its probe is left for the next pass; affected
@@ -311,20 +312,18 @@ namespace APIShared.Economy
             StockpileAccess.TryRead(slot, out StockpileProbe probe) ? probe : default;
 
         // World activation (EnsureWorld) for a world that stores or registers stockpile data.
-        // Single player and editor only: a multiplayer world never plans or writes markers.
         private bool TryActivateStockpile(bool absent, NativeStorageState candidate, out NativeStorageState activated,
             out StockpileMarkerWrite[] writes, out string reason)
         {
             activated = candidate; writes = Array.Empty<StockpileMarkerWrite>(); reason = string.Empty;
             if (!StockpileRegistered && !candidate.HasStockpileData) return true;
-            // Multiplayer plans and writes no marker (orphans stay as they are). Saved claims
-            // cannot follow a resync, so such a world keeps its record passive (blocked).
-            if (StockpileMultiplayer)
-                return !candidate.HasStockpileClaims ||
-                    Block(reason = "A multiplayer world cannot activate stockpile-sector claims (single-player and editor only).");
+            if (StockpileMultiplayer && (!StockpileWorld(out reason) || !StockpileReady(out reason)))
+                return !candidate.HasStockpileClaims || Block(reason);
             StockpileLoadKind kind = absent ? StockpileLoadKind.Absent : StockpileLoadKind.Restored;
             if (!NativeStorageState.TryPlanStockpileActivation(kind, candidate, ReadStockpileProbe, out StockpileActivation plan, out reason))
                 return false;
+            if (StockpileMultiplayer && plan.Lost != 0)
+            { reason = "The multiplayer checkpoint does not match the live stockpile sectors."; return false; }
             if (plan.Blocked) { reason = "The stockpile record is blocked."; return false; }
             if (plan.Writes.Length != 0 && !StockpileAccess.TryValidate(plan.Writes, out reason)) return false;
             if (plan.Lost != 0 || plan.Released != 0 || plan.Reapplied != 0)

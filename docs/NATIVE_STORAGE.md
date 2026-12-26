@@ -754,15 +754,18 @@ finders respected AGG, but start-goods delivery filled both marked sectors with
 wood within the first minute. If such a session is saved, the next load with
 APIShared releases any remaining orphan markers and the custom quantities are lost.
 
-**Single player and editor only.** Multiplayer repair covers ordinary Granary and
-Armory allocations but cannot restore stockpile claims. Registration
-succeeds, but in a multiplayer world every sector path (observation, finders, free
-space, quantities, stock and both exchanges) refuses with a reason, maintenance and
-activation write no marker, and a multiplayer world that loads saved claims stays
-blocked (its record bytes are kept).
+**Multiplayer.** Ordinary stockpile goods share the storage repair provider.
+Register identical goods, stack sizes and looks on all peers. Use an authenticated
+Chore or synchronized simulation tick for writes and read the shared owner sequence
+before each new operation. The host transfers its ledger, receipts and sector
+claims together. After native playback both peers verify the active catalog,
+sector slots, generation, owner and native counters. Empty matching sectors can
+regain their markers and orphan markers are released at publication. A conflicting
+host claim rejects repair before writing. Joint workshop saves and resync retain
+worker custody alongside stockpile claims.
 
-**Not supported:** multiplayer, cargo, typed import, retirement, HUD,
-AI, ally transfers and custom art. These paths refuse the stockpile kind.
+**Not supported for stockpile goods:** direct production cargo, typed import,
+retirement, HUD, autonomous AI trading, ally transfers and custom art.
 
 ## Public limits
 
@@ -770,7 +773,7 @@ Ordinary Granary and Armory allocations participate in the common multiplayer
 repair. The host captures the allocation index and private ledger together,
 including transaction receipts. Each peer checks the prepared allocations against
 the repaired building identities before the common release. Protected storage,
-production cargo and Stockpile sectors keep their existing mode restrictions.
+and standalone production cargo keep their existing mode restrictions.
 
 This is a storage/payment backend. It adds no rack art, food consumption, workshop
 recipes, hauling policy, native unit recruitment, sound or market statistics.

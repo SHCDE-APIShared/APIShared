@@ -19,7 +19,7 @@ namespace APIShared.Buildings
         }
         private static void ValidatePlacement(BuildingPlacementValidationEventArgs args)
         {
-            if (!ready || args.Phase != EventHookPhase.Pre || !HumanConstructionCosts.HasDemand) return;
+            if (!ready || args.Phase != EventHookPhase.Pre || !HasPriceDemand) return;
             try
             {
                 var target = ConstructionCostTarget.FromMapper(args.Mappers);
@@ -33,7 +33,9 @@ namespace APIShared.Buildings
                 var reservation = args.Unknown2 == 0 && frame != null && frame.Player == args.PlayerId &&
                     frame.Mapper == args.Mappers && frame.TileX == args.TileX && frame.TileY == args.TileY &&
                     frame.Scale == args.Unknown1 ? frame.Transaction : null;
-                if (!Begin(target, args.PlayerId, false, out _, reservation))
+                if (!Begin(target, args.PlayerId, false, out _, reservation) ||
+                    (frame == null && PricedSession && !IsFreeConstruction(target, args.PlayerId) &&
+                     CurrentPrice(args.PlayerId, target)?.Maximum() == 0))
                 {
                     args.CustomValidationRules = true;
                     args.ForceBlockPlacementState = true;

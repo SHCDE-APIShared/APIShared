@@ -23,7 +23,7 @@ namespace APIShared.Goods
         // without depending on optional PrepareMethod behavior. Never call from PrepareNative.
         internal static PreparedGoodsCommit CreateWarmCommit()
         {
-            var scratch = new CustomGoodsInventory(1, 1);
+            var scratch = PrivateLedger();
             var owner = scratch.ForOwner("APIShared.Internal.Warmup");
             if (!owner.TryRegister("scratch", 1, out var good, out _)) throw new InvalidOperationException("Could not prepare publication warmup.");
             var status = owner.PrepareNative(1, new[] { new GoodsChange(good, 1, 1) }, new byte[] { 255 }, out var prepared);

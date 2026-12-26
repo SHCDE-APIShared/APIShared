@@ -107,8 +107,8 @@ namespace APIShared.Economy
     /// holds one stockpile good of one owner and never native goods at the same time. The
     /// quantities live in the shared private ledger and storage record; the native sector keeps
     /// all counters at zero and carries a marker that every native intake path treats as full.</summary>
-    /// <remarks>Single player and the map editor only: in a multiplayer world every method except
-    /// <see cref="TryGetLastSequence"/> refuses with a reason, and no sector marker is written.
+    /// <remarks>Ordinary multiplayer worlds require the storage resync provider.
+    /// Write only from synchronized simulation ticks or authenticated Chores.
     /// All methods require the caller to hold the real engine monitor and a confirmed known
     /// world. Mutations additionally need new positive owner sequences (the owner sequence stream
     /// is shared with pooled goods). Retained identical retries return AlreadyApplied; changed
@@ -180,8 +180,7 @@ namespace APIShared.Economy
         /// Duplicate IDs (pooled or stockpile) and invalid options are refused.</summary>
         /// <remarks>Stockpile goods always consume whole sectors; there is no capacity opt-out. A
         /// good that should not use stockpile space belongs in the plain goods ledger instead.
-        /// Registration also succeeds for a later multiplayer session, but every sector path then
-        /// refuses (single player and editor only). The stockpile data is an optional section of
+        /// Multiplayer peers must register identical identities, stack sizes and looks. The stockpile data is an optional section of
         /// the shared stores schema. A stockpile catalog requires record/minimum reader 4/4
         /// in ordinary mode or 5/5 in protected mode. Each mode preserves stockpile records
         /// from the other mode without activating them.</remarks>
@@ -189,8 +188,7 @@ namespace APIShared.Economy
             out NativeStockpileGood good, out string reason) =>
             NativeStorageRuntime.Instance.TryRegisterStockpile(owner, goodId, options, out good, out reason);
         /// <summary>Observes one exact live goods-yard sector while the caller holds the real engine
-        /// monitor in a confirmed known single-player or editor world. Claims nothing and grants no
-        /// mutation authority. Refused in a multiplayer world.</summary>
+        /// monitor in a known world. Claims nothing and grants no mutation authority.</summary>
         public bool TryObserveStockpileSector(int buildingId, out NativeStockpileSector sector, out string reason) =>
             NativeStorageRuntime.Instance.TryObserveStockpileSector(buildingId, out sector, out reason);
     }

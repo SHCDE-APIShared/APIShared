@@ -98,7 +98,7 @@ See [atomic multi-store exchanges](NATIVE_STORAGE.md#atomic-multi-store-exchange
 
 `NativeStorageClient.TryRegisterStockpileGood` and `TryObserveStockpileSector`
 store custom goods in whole goods-yard sectors (`NativeStockpileGood`), sharing
-the ledger, owner sequences and save record (single player and editor only). See
+the ledger, owner sequences, save record and ordinary multiplayer repair. See
 [stockpile sectors](NATIVE_STORAGE.md#stockpile-sectors).
 
 ## External production cargo
@@ -1006,6 +1006,10 @@ runs on normal original return and on veto (result zero), but not on an original
 exception. Its final payload and owner-private State support reservation accounting.
 Zero is not a negative recruitment acknowledgement; native creation occurs later.
 
+[RecruitmentGold](../src/Units/Recruitment/RecruitmentGold.cs) combines permanent payer and
+type rules with temporary effects for the recruitment HUD and native payment.
+See [pricing and variant migration](EFFECTS.md#recruitment-prices).
+
 [RecruitmentRequestPolicy](../src/Units/Recruitment/RecruitmentRequestPolicy.cs)
 provides pure ceiling/reservation arithmetic. For MakeTroop, the first payload is
 the amount and the second is the Vanilla unit type. An untouched Ctrl ceiling of
@@ -1594,3 +1598,7 @@ mission editability, compatibility and installation semantics.
 Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
 mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
 for grouping and the optional ITrailRuleMigration converter.
+
+## Player purchase prices
+
+[PurchaseCosts](PURCHASE_COSTS.md) registers permanent player and variant prices for construction and recruitment materials. Registered virtual and native storage goods are available automatically. GameplayEffects provides temporary material and good multipliers.

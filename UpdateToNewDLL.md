@@ -3676,6 +3676,22 @@ recheck these paths alongside [runtime effects](docs/EFFECTS.md#live-values).
 * Recheck 0x190CA0 table 0x311CF0, 0x1819D0 SE replacement at 0x181B6E, player gold
   +0x50C, positive paid return, dry-run flag and batch loop 0xD5250. Preserve the single
   UnitVariantRecruitNative owner. Confirm the currency check and debit see the same value.
+  Recheck local MakeTroop gates 0xD6A09/14, 0xD6B00/21 and 0xD6B97/21. Verify the
+  player stride 0x583C in R9/RCX/RDX, type indices RDX+22/R8/RCX:4+70, price
+  ECX/EDX/EAX and rejection at 0xD6A7B or return zero. Preserve goods and worker checks.
+  FBCB9319 only, no scan fallback because the mode fields, register lifetimes and SE
+  detour boundary are image-specific. Revalidate 0x181B7D/14 immediately after SE
+  at 0x181B6E. R15 is payer byte offset, EDI type, EBX price. Repeat the signed
+  comparison at [RCX+R15+0x379B2DC], replay failure [R11+0x650] and jump 0x181C06,
+  or load R9D and resume at 0x181B8B. Debit uses EBX at 0x181DDB.
+  At 0x190D25/19 use R15, R9D and R14D. Replay through CMP at 0x190D30, keep
+  flags into 0x190D38, check R14D debit 0x190F96. Confirm the shared European
+  free-mode predicate [0x8574B90] != 0 and [0x87ECABC] == 0 at 0x190CD9/0x190D0D
+  and 0xD69B9/0xD69C2. Validate every span against reference and live bytes,
+  incoming edges, saved registers, dry runs, failed payment and actual transitions.
+  Reject changed spans as a group. Check the managed IL consumers independently
+  (31 GameData reads including 30 batch comparisons in NoesisGUIUpdateChecksInGame,
+  one in setCreateTroopText and four in ButtonEnterCreateTroop).
 * WorkerOutputEffects replaces the sole delegate Invoke in the SE yield wrapper after
   Pre. Recheck original actor, building link +0x334/+0x364, AI lineup 0x8574C44,
   worker selection at 0x18D940 and the extended quantizer. The scoped 32-byte entry
@@ -3715,6 +3731,18 @@ Int16 sale field, formatting call and play-state fields on the installed
 Assembly-CSharp. Recheck that the local player corresponds to the report
 owner. Refuse the market adapter on an incompatible IL shape. The ordinary
 trade window already consumes the lot totals from 19D960.
+
+## Per-player construction prices (FBCB9319)
+
+Recheck the live row loads at CC48D and C8B3D with their preserved flags,
+registers and post-hook stores. B9752 and B978F load first-building wood
+thresholds. 2B4AB and 2B4CE supply separate AI wood checks. 29D7B compares
+tower weapon gold against payer funds plus an allowance. C46F6 is the last
+integer scaling block before stationary weapon refund material writes.
+Check the entire displaced spans and all incoming edges against the canonical
+image. Reconfirm SE material getter names, the five managed getStructureCosts
+stores and the Ctrl local before lastTroopsAmountToMakeMax. See the purchase
+guide for the receipt and variant contracts.
 
 ## Siege ammunition
 

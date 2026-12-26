@@ -68,6 +68,35 @@ namespace APIShared.Buildings
                 throw new InvalidOperationException("Script Extender refund stack-read contract changed.");
             code[0].OpCode = OpCodes.Ldsfld; code[0].Operand = context;
             for (int index = 1; index <= 6; index++) { code[index].OpCode = OpCodes.Nop; code[index].Operand = null; }
+            // SE reads today's global row. Replace each operand with its historical
+            // payment while retaining the installed SE percentage and rounding.
+            var reads = new System.Collections.Generic.Dictionary<string, SHCDESE.Interop.eGoods>
+            {
+                ["GetWoodCost"] = SHCDESE.Interop.eGoods.STORED_WOOD_PLANKS,
+                ["GetStoneCost"] = SHCDESE.Interop.eGoods.STORED_STONE_BLOCKS,
+                ["GetIronIngotCost"] = SHCDESE.Interop.eGoods.STORED_IRON_INGOTS,
+                ["GetRawPitchCost"] = SHCDESE.Interop.eGoods.STORED_PITCH_RAW,
+                ["GetGoldCost"] = SHCDESE.Interop.eGoods.STORED_GOLD
+            };
+            var get = il.Import(typeof(HumanConstructionRuntime).GetMethod(nameof(RefundBasis),
+                BindingFlags.NonPublic | BindingFlags.Static));
+            var processor = il.Body.GetILProcessor();
+            foreach (var instruction in code.ToArray())
+            {
+                if (!(instruction.Operand is MethodReference method) || !reads.TryGetValue(method.Name, out var good)) continue;
+                if (method.ReturnType.MetadataType != MetadataType.Int32) throw new InvalidOperationException(method.Name);
+                var token = Instruction.Create(OpCodes.Ldc_I4, (int)good);
+                processor.InsertAfter(instruction, token);
+                processor.InsertAfter(token, Instruction.Create(OpCodes.Call, get));
+                reads.Remove(method.Name);
+            }
+            if (reads.Count != 0) throw new InvalidOperationException("Construction refund reads changed.");
+        }
+
+        private static int RefundBasis(int fallback, SHCDESE.Interop.eGoods good)
+        {
+            var frame = refund;
+            return frame == null ? fallback : Costs.PurchaseHistory.Paid(frame.Identity, frame.Player, good, fallback);
         }
 
         // Generic policies run after SE's Pre event and may change the final percentage.

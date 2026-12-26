@@ -862,6 +862,30 @@ APIShared.CoopAiStartRequest | public bool IsPreview { get; }
 APIShared.CoopAiStartRequest | public int CoopMission { get; }
 APIShared.CoopAiStartRequest | public int CoopTrail { get; }
 APIShared.CoopAiStartRequest | public long AttemptId { get; }
+APIShared.Costs.PurchaseCosts | public static class APIShared.Costs.PurchaseCosts
+APIShared.Costs.PurchaseCosts | public static APIShared.Costs.PurchaseGood Find(string key)
+APIShared.Costs.PurchaseCosts | public static APIShared.Costs.PurchasePrice Construction(int player, APIShared.Buildings.ConstructionCostTarget target, APIShared.VariantOrder variant = null)
+APIShared.Costs.PurchaseCosts | public static APIShared.Costs.PurchasePrice RecruitmentGoods(int player, SHCDESE.Interop.eChimps carrier, APIShared.VariantOrder variant = null)
+APIShared.Costs.PurchaseCosts | public static System.Collections.Generic.IReadOnlyList<APIShared.Costs.PurchaseGood> Goods { get; }
+APIShared.Costs.PurchaseCosts | public static bool IsFreeConstruction(int player, APIShared.Buildings.ConstructionCostTarget target)
+APIShared.Costs.PurchaseCosts | public static bool TryOffer(APIShared.Goods.CustomGoodsClient client, APIShared.Goods.CustomGoodId id, string displayName, out APIShared.Costs.PurchaseGood good)
+APIShared.Costs.PurchaseCosts | public static bool TryRegister(string owner, bool construction, System.Action<APIShared.Costs.PurchasePrice> rule, out string reason)
+APIShared.Costs.PurchaseCosts | public static string KeyOf(APIShared.Goods.CustomGoodId id)
+APIShared.Costs.PurchaseGood | public sealed class APIShared.Costs.PurchaseGood
+APIShared.Costs.PurchaseGood | public APIShared.Modifiers.EffectKey Effect { get; }
+APIShared.Costs.PurchaseGood | public int Available(int player)
+APIShared.Costs.PurchaseGood | public string DisplayName { get; }
+APIShared.Costs.PurchaseGood | public string Key { get; }
+APIShared.Costs.PurchasePrice | public sealed class APIShared.Costs.PurchasePrice
+APIShared.Costs.PurchasePrice | public APIShared.Buildings.ConstructionCostTarget Building { get; }
+APIShared.Costs.PurchasePrice | public APIShared.VariantOrder Variant { get; }
+APIShared.Costs.PurchasePrice | public SHCDESE.Interop.eChimps Unit { get; }
+APIShared.Costs.PurchasePrice | public System.Collections.Generic.IReadOnlyDictionary<string, int> Amounts { get; }
+APIShared.Costs.PurchasePrice | public bool IsAI { get; }
+APIShared.Costs.PurchasePrice | public int Get(string key)
+APIShared.Costs.PurchasePrice | public int Maximum()
+APIShared.Costs.PurchasePrice | public int Player { get; }
+APIShared.Costs.PurchasePrice | public void Set(string key, int amount)
 APIShared.Economy.AiMarketBegin | public delegate long APIShared.Economy.AiMarketBegin(APIShared.Economy.AiMarketContext context)
 APIShared.Economy.AiMarketContext | public struct APIShared.Economy.AiMarketContext
 APIShared.Economy.AiMarketContext | public APIShared.Economy.AiMarketOperation Operation { get; }
@@ -2877,6 +2901,7 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterEffect(APIShared.Modi
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterReader(APIShared.Modifiers.EffectKey value, System.Func<APIShared.Modifiers.EffectSubject, APIShared.Modifiers.EffectContext, APIShared.Modifiers.EffectBasis?> read)
 APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modifiers.EffectKey value, int version, int minimum, int maximum)
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey ConstructionCost
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingGiven
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingReceived
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
@@ -2892,6 +2917,7 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackFrameInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedReloadFrameInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGold
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGoods
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoAmount
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoCost
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey TaxIncome
@@ -4749,6 +4775,10 @@ APIShared.Recruitment.RecruitmentConstraintDecision | public struct APIShared.Re
 APIShared.Recruitment.RecruitmentConstraintDecision | public APIShared.Recruitment.RecruitmentConstraintAction Action { get; }
 APIShared.Recruitment.RecruitmentConstraintDecision | public int AmountToForward { get; }
 APIShared.Recruitment.RecruitmentConstraintDecision | public int EffectiveRequestedAmount { get; }
+APIShared.Recruitment.RecruitmentGold | public static class APIShared.Recruitment.RecruitmentGold
+APIShared.Recruitment.RecruitmentGold | public static bool TryRegister(string ownerGuid, APIShared.Recruitment.RecruitmentGold.Rule rule, out string reason)
+APIShared.Recruitment.RecruitmentGold | public static int Quote(int player, SHCDESE.Interop.eChimps carrier, APIShared.VariantOrder variant = null)
+APIShared.Recruitment.RecruitmentGold.Rule | public delegate int APIShared.Recruitment.RecruitmentGold.Rule(int player, SHCDESE.Interop.eChimps carrier, APIShared.VariantOrder variant, int current)
 APIShared.Recruitment.RecruitmentMaterialUi | public static class APIShared.Recruitment.RecruitmentMaterialUi
 APIShared.Recruitment.RecruitmentMaterialUi | public static bool TryRegister(string ownerGuid, string registrationId, System.Func<SHCDESE.Interop.eChimps, bool> bypassFixedWeaponStocks, out string reason)
 APIShared.Recruitment.RecruitmentMaterialUi | public static long CallbackFailures { get; }
@@ -5735,10 +5765,13 @@ APIShared.VariantOrder | public string VariantId { get; }
 APIShared.VariantOrders | public static class APIShared.VariantOrders
 APIShared.VariantOrders | public static APIShared.VariantOrder Current(int playerId)
 APIShared.VariantOrders | public static bool TryPurchase(APIShared.VariantOrder order, int playerId, System.Func<APIShared.VariantQuote, bool> purchase)
+APIShared.VariantOrders | public static bool TryPurchaseRecruitment(APIShared.VariantOrder order, int playerId, System.Func<APIShared.VariantQuote, bool> purchase)
 APIShared.VariantOrders | public static bool TryQuote(APIShared.VariantOrder order, int playerId, out APIShared.VariantQuote quote)
+APIShared.VariantOrders | public static bool TryQuoteRecruitment(APIShared.VariantOrder order, int playerId, out APIShared.VariantQuote quote)
 APIShared.VariantOrders | public static bool TryRegister(string ownerGuid, System.Action<APIShared.VariantOrder, int, APIShared.VariantQuote> rule)
 APIShared.VariantQuote | public sealed class APIShared.VariantQuote
 APIShared.VariantQuote | public System.Collections.Generic.IReadOnlyDictionary<SHCDESE.Interop.eGoods, int> ExtraCosts { get; }
+APIShared.VariantQuote | public bool UsesRecruitmentGold { get; }
 APIShared.VariantQuote | public int Remaining { get; }
 APIShared.VariantQuote | public void AddCost(SHCDESE.Interop.eGoods good, int amount)
 APIShared.VariantQuote | public void LimitTo(int remaining)

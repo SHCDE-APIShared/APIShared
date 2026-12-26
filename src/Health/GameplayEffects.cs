@@ -34,7 +34,7 @@ namespace APIShared.Modifiers
             }
             else if (value.Equals(EffectCatalog.RecruitmentGold))
             {
-                if (!UnitVariantValuesRuntime.EnsureInstalled(UnitVariantRecruitNative.Install, out reason)) return false;
+                if (!Recruitment.RecruitmentGold.Enable(out reason)) return false;
             }
             else if (EffectCatalog.IsDamageKey(value))
             {
@@ -48,6 +48,10 @@ namespace APIShared.Modifiers
                     try { e.Income = Settlement(e.PlayerId, e.Income); }
                     catch (Exception error) { HealthRuntime.Report("tax settlement", error); }
                 });
+            }
+            else if (value.Equals(EffectCatalog.ConstructionCost) || value.Equals(EffectCatalog.RecruitmentGoods))
+            {
+                if (!Costs.PurchaseCosts.Enable(value.Equals(EffectCatalog.ConstructionCost), out reason)) return false;
             }
             else if (value.Equals(EffectCatalog.MeleeAttackRate))
             {

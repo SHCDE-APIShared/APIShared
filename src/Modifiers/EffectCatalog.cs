@@ -222,6 +222,11 @@ namespace APIShared.Modifiers
         /// Filter with Good and Trade. Ally valuation is excluded.</summary>
         public static readonly EffectKey MarketPrice = new EffectKey("APIShared", "market-price");
 
+        /// <summary>Multiplier for a building cost, optionally filtered by Material.</summary>
+        public static readonly EffectKey ConstructionCost = new EffectKey("APIShared", "construction-cost");
+        /// <summary>Multiplier for configured non-gold recruitment costs, optionally filtered by Good.</summary>
+        public static readonly EffectKey RecruitmentGoods = new EffectKey("APIShared", "recruitment-goods");
+
         /// <summary>Stone per reload package for a live catapult or trebuchet.</summary>
         public static readonly EffectKey SiegeAmmoCost = new EffectKey("APIShared", "siege-ammo-cost");
         /// <summary>Shots per package, also the target level for Vanilla group reload.</summary>
@@ -264,6 +269,8 @@ namespace APIShared.Modifiers
         {
             if (conditions == null) return true;
             if (IsUnitOnly(value)) return false;
+            if (value.Equals(ConstructionCost)) return conditions.Only(EffectAxis.Material);
+            if (value.Equals(RecruitmentGoods)) return conditions.Only(EffectAxis.Good);
             if (value.Equals(MarketPrice)) return conditions.IsMarketFilter();
             if (IsIncoming(value)) return conditions.Only(EffectAxis.Opponent);
             if (value.Equals(Production)) return conditions.Only(EffectAxis.Output);

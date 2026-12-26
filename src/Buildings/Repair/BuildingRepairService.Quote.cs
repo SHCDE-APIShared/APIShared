@@ -70,6 +70,7 @@ namespace APIShared
             int stone = Marshal.ReadInt32(manager, StoneCostOffset);
             if (!Buildings.ConstructionCosts.TryGetCurrent(Buildings.ConstructionCostTarget.FromStructure(type), out var constructionCost, out string costReason))
                 throw new InvalidOperationException("Building repair cost safety unavailable: " + costReason);
+            constructionCost = Buildings.HumanConstructionRuntime.CurrentPrice(playerId, Buildings.ConstructionCostTarget.FromStructure(type))?.Row ?? constructionCost;
             int baseIron = constructionCost.Iron;
             int basePitch = constructionCost.Pitch;
             int baseGold = constructionCost.Gold;
@@ -107,7 +108,7 @@ namespace APIShared
                 : players.GetGoodAmount(playerId, good);
         }
 
-        private static int RepairCost(int baseCost, int health, int maxHealth)
+        internal static int RepairCost(int baseCost, int health, int maxHealth)
         {
             if (baseCost < 0 || health < 0 || maxHealth <= 0 || health >= maxHealth) return 0;
             if (baseCost == 0) return 0;

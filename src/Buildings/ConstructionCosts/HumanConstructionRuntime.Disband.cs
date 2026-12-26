@@ -104,7 +104,7 @@ namespace APIShared.Buildings
         private static bool TryCaptureDisband(out RefundFrame frame)
         {
             frame = null;
-            if (!ready || !HumanConstructionCosts.HasReceipts || !NativeChoreContext.TryCaptureRaw(75, out var chore) || !Human(chore.Sender)) return false;
+            if (!ready || (!HumanConstructionCosts.HasReceipts && !Costs.PurchaseHistory.Any) || !NativeChoreContext.TryCaptureRaw(75, out var chore) || !Human(chore.Sender)) return false;
             long entry = chore.Manager + 0xB0BF8 + chore.Slot * 0x500L;
             int cursor = Marshal.ReadInt32(new IntPtr(chore.Manager + 0x370BF8));
             if (!TryDecodeDisbandPending(new ReadOnlySpan<byte>((void*)entry, 0x500), cursor, out short mode, out short slot) ||
@@ -210,6 +210,7 @@ namespace APIShared.Buildings
             frame.Identity.Kind == ConstructionObjectKind.Unit ? HumanConstructionRefundMath.StationaryUnit(paid, frame.Percentage) : QuoteMaterialRefund(good, paid, frame.Percentage);
         private static void PayDisbandRefund(RefundFrame frame)
         {
+            Costs.PurchaseHistory.Refund(frame.Identity, frame.Player, frame.Player, frame.Percentage);
             if (!HumanConstructionCosts.TryConsumeRefund(frame.Identity, frame.Player, frame.Player, Human(frame.Player),
                 (good, paid) => QuoteFrameRefund(frame, good, paid), out var amounts)) return;
             foreach (var amount in amounts) if (amount.Value > 0) GamePlayerManagerAPI.Instance.TryAddGood(frame.Player, amount.Key, amount.Value);

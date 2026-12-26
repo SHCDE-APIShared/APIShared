@@ -5,7 +5,6 @@ using APIShared.Buildings;
 using APIShared.Buildings.Variants;
 using APIShared.Economy;
 using APIShared.Internal;
-using APIShared.Modifiers;
 using BepInEx.Logging;
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -42,10 +41,6 @@ namespace APIShared.Units
             foreach (UnitVariantGoodsCost cost in variant) net[(int)cost.Good] += cost.Amount;
             return net;
         }
-
-        // Gold after a recruit whose native price was suspended: the variant's price replaces the game's.
-        internal static long GoldAfter(int goldBefore, int nativeCharged, int? variantGold) =>
-            variantGold.HasValue ? (long)goldBefore - variantGold.Value : (long)goldBefore - nativeCharged;
 
         // A recruit that was already paid at the carrier's prices: the difference to the variant's prices, or false when the
         // player cannot pay it (nothing is changed then).
@@ -86,8 +81,6 @@ namespace APIShared.Units
     {
         // Native European goods rows (0x190CA0 reads them): 16 bytes per type 22..28, three goods then the horse flag (-1).
         internal const int EuropeanGoodsRva = 0x3219F0, FirstEuropean = 22, LastEuropean = 28;
-        // Gold shown to the native price check while the variant's own price is applied (the game's check is gold >= price).
-        internal const int SuspendedGold = 1000000000;
         // Raw offsets in the unit manager passed to the recruit functions: refusal reason and the missing good.
         internal const int FailureReason = 0x650, FailureGood = 0x654;
 
@@ -110,7 +103,6 @@ namespace APIShared.Units
             internal UnitVariantValues Values;
             internal int Refusal; internal eGoods Missing;
             internal bool ChargeRefused, WithoutNativeBuilding;
-            internal int* Gold;
             internal int? Price;
             internal string Source;
         }
@@ -152,78 +144,38 @@ namespace APIShared.Units
                     Interlocked.Increment(ref UnitVariantBuildingAdmission.RecruitsWithoutNativeBuilding);
                 }
             }
-            plan.Price = values?.RecruitGold;
-            var effects = GameEffects.Current;
-            if (effects != null && effects.Has(EffectCatalog.RecruitmentGold))
+            if (!UnitCatalog.TryFind(v.Item1, v.Item2, out var entry)) return plan;
+            plan.Price = Recruitment.RecruitmentGold.Quote(player, (eChimps)carrier, entry.Order);
+            if (!GoodsWalletNative.Instance.TryGetGoldCell(player, out int* gold) || gold == null)
             {
-                int baseline = plan.Price ?? NativeGold(carrier >= FirstEuropean && carrier <= LastEuropean, carrier);
-                if (baseline >= 0)
-                {
-                    int price = effects.RecruitmentPrice(player, GameEffects.UnitVariant(v.Item1, v.Item2), baseline);
-                    if (price != baseline) plan.Price = price;
-                }
+                ReportOnce("gold", "AI variant recruitment costs unavailable (player gold not readable); recruits stay carriers.");
+                return plan;
             }
-            if (plan.Price.HasValue || values?.RecruitGoods != null)
-            {
-                if (!GoodsWalletNative.Instance.TryGetGoldCell(player, out int* gold) || gold == null)
-                {
-                    ReportOnce("gold", "AI variant recruitment costs unavailable (player gold not readable); recruits stay carriers.");
-                    return plan;
-                }
-                plan.Gold = gold;
-                plan.Refusal = UnitVariantRecruitCosts.CheckAffordable(*gold, g => Stock(player, g), plan.Price, values?.RecruitGoods, out plan.Missing);
-            }
+            plan.Refusal = UnitVariantRecruitCosts.CheckAffordable(*gold, g => Stock(player, g), plan.Price,
+                values?.RecruitGoods, out plan.Missing);
             plan.Variant = v; plan.Values = values;
             return plan;
         }
 
         // The EU executor reads its live table. The other executor gets its price from SE at 0x181B6E.
-        private static int NativeGold(bool european, int type)
+        internal static int NativeGold(int type)
         {
-            if (!european) return GameUnitManagerAPI.Instance.GetUnitGoldCost((eChimps)type);
-            if (type < FirstEuropean || type > LastEuropean || module == 0) return -1;
+            if (type < FirstEuropean || type > LastEuropean)
+                return GameUnitManagerAPI.Instance.GetUnitGoldCost((eChimps)type);
+            if (module == 0) throw new InvalidOperationException("Recruitment unavailable.");
+            // The identical MP mode branch precedes both European comparisons.
+            if (*(int*)(module + 0x8574B90) != 0 && *(int*)(module + 0x87ECABC) == 0) return 0;
             return *((int*)(module + 0x311CF0) + (type - FirstEuropean));
         }
 
-        // Give the original exactly the headroom it would have after paying the effective price.
-        // A paid success consumes the difference. Dry runs, refusal and exceptions undo it.
-        internal static int Carrier(bool european, UnitVariantRecruitNative.RecruitCall original,
-            IntPtr units, int type, int building, int player, int checkOnly)
+        // Consume once at the price operand, before any nested unit-transition callbacks.
+        [ThreadStatic] private static Plan pending;
+        internal static int? TakePrice(int player, int type)
         {
-            int* gold = null;
-            int adjustment = 0;
-            try
-            {
-                var session = GameEffects.Current;
-                if (session != null && session.Has(EffectCatalog.RecruitmentGold) &&
-                    player > 0 && player <= GamePlayerManagerAPI.MAX_PLAYERS && type > 0 && type < UnitVariantValuesRuntime.Rows)
-                {
-                    int baseline = NativeGold(european, type);
-                    if (baseline >= 0 && GoodsWalletNative.Instance.TryGetGoldCell(player, out gold))
-                    {
-                        int price = session.RecruitmentPrice(player, GameEffects.Unit((eChimps)type), baseline);
-                        long shifted = (long)*gold + baseline - price;
-                        if (shifted >= int.MinValue && shifted <= int.MaxValue) adjustment = baseline - price;
-                    }
-                }
-            }
-            catch (Exception error) { Health.HealthRuntime.Report("recruitment effect", error); }
-            if (adjustment == 0) return original(units, type, building, player, checkOnly);
-            return WithPriceAdjustment(original, units, type, building, player, checkOnly, gold, adjustment);
-        }
-
-        internal static int WithPriceAdjustment(UnitVariantRecruitNative.RecruitCall original, IntPtr units, int type,
-            int building, int player, int checkOnly, int* gold, int adjustment)
-        {
-            *gold += adjustment;
-            bool paid = false;
-            try
-            {
-                int result = original(units, type, building, player, checkOnly);
-                paid = checkOnly == 0 && result > 0;
-                return result;
-            }
-            finally { if (!paid) *gold -= adjustment; }
+            var plan = pending;
+            if (plan == null || plan.Player != player || plan.Carrier != type) return null;
+            pending = null;
+            return plan.Price;
         }
 
         // ---- around the native recruit ----
@@ -250,7 +202,6 @@ namespace APIShared.Units
                 return 0;
             }
             UnitVariantValues values = plan.Values;
-            bool suspend = plan.Price.HasValue && plan.Gold != null;
             bool exchangeGoods = values != null && values.RecruitGoods != null;
             int target = building;
             if (plan.BuildingId > 0)
@@ -281,20 +232,21 @@ namespace APIShared.Units
             int first = nativeGoods == null ? 0 : nativeGoods[0];
             int second = nativeGoods == null ? 0 : nativeGoods[1];
             int third = nativeGoods == null ? 0 : nativeGoods[2];
-            int goldBefore = plan.Gold != null ? *plan.Gold : 0, charged = 0, id = 0;
+            int id = 0;
             uint globalId = 0;
             bool marked = false;
             try
             {
-                if (suspend) *plan.Gold = SuspendedGold;
+                var previous = pending;
                 // The verified European executor reads these three material slots before
                 // its checks. Keep its separate horse flag and every other native check.
                 if (nativeGoods != null) { nativeGoods[0] = 0; nativeGoods[1] = 0; nativeGoods[2] = 0; }
+                pending = plan;
                 try { id = original(units, type, target, player, 0); }
                 finally
                 {
                     if (nativeGoods != null) { nativeGoods[0] = first; nativeGoods[1] = second; nativeGoods[2] = third; }
-                    if (suspend) { charged = SuspendedGold - *plan.Gold; *plan.Gold = goldBefore - charged; }
+                    pending = previous;
                 }
 
                 if (id <= 0) return id;
@@ -307,7 +259,6 @@ namespace APIShared.Units
                     NativeApiLog.Info(log, $"AI recruit {id} of player {player} ({plan.Source}): {v.Item1}:{v.Item2} mark rejected: {reason}");
                     return Record(plan, id, unit);
                 }
-                if (suspend) *plan.Gold = (int)Math.Max(0, UnitVariantRecruitCosts.GoldAfter(goldBefore, charged, plan.Price));
                 if (exchangeGoods) ApplyGoods(player, UnitVariantRecruitCosts.NetGoods(values.RecruitGoods, null));
                 marked = true;
             }
@@ -316,14 +267,14 @@ namespace APIShared.Units
                 if (reservation != null) Settle(reservation, marked, id, globalId, v.Item1, v.Item2);
             }
             bool ownerCharged = reserved;
-            if (suspend || exchangeGoods || ownerCharged) Interlocked.Increment(ref CostsCharged);
+            if (values?.RecruitGold != null || exchangeGoods || ownerCharged) Interlocked.Increment(ref CostsCharged);
             Interlocked.Increment(ref MarkedAtRecruit);
             Interlocked.Increment(ref UnitVariantLordFiles.Marked);
             NativeApiLog.Info(log, $"AI recruit {id} of player {player} ({plan.Source}): marked as {v.Item1}:{v.Item2}" +
                 (target != building ? $", walks to building {target}" : "") +
                 (plan.WithoutNativeBuilding ? ", without the carrier's native building" : "") +
                 (ownerCharged ? ", charged " + values.RecruitCharge : "") +
-                (european && plan.BuildingId > 0 && UnitVariantRecruitSpawnNative.IsReady ? $", parades at building {plan.BuildingId}" : "") + (suspend ? $", paid {plan.Price} gold instead of {charged}" : "") + ".");
+                (european && plan.BuildingId > 0 && UnitVariantRecruitSpawnNative.IsReady ? $", parades at building {plan.BuildingId}" : "") + $", paid {plan.Price} gold" + ".");
             return Record(plan, id, null);
         }
 

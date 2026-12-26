@@ -218,7 +218,9 @@ The game paths have the following limits.
 | MarketPrice | One five-good lot for the actual buyer or seller, after the permanent projection. [Quantity, rounding, stock, limits and exclusions](MARKET_PRICE_MODIFIERS.md#temporary-market-lots). |
 | TaxIncome | Positive monthly booking in SE OnPlayerTaxIncome, after weekly accumulation, fairness and division. Earlier subscribers supply the baseline. Later subscribers can change the result. Positive increases saturate at the remaining Int32 balance capacity. No change to donations, popularity, previous weekly samples, HUD estimates or previously stored figures. |
 | MovementSpeed | At tile entry, after the permanent variant adjustment, divide the base period (delay + 1) by the rate, round to nearest and convert to delay 0..30. A neutral product keeps the input. Zero selects delay 30. Terrain, marching limits, running, task-specific writes and the current step remain native. No immobilization guarantee. |
-| RecruitmentGold | Unit group selectors only. Use session.RecruitmentPrice(player, logicalType, permanentGold) for a consumer quote. Applies at the European and gold-only executors, including carrier dry runs. Known AI variants use their own key and permanent price. A later mark cannot identify a prospective human variant at payment. Weapons, horses, owner charges, outer admission, queue reservations and UI prices remain separate. A blocked button can still prevent a discounted order. Synchronous observers inside the original can see adjusted gold. |
+| ConstructionCost | Multiply individual building lines after permanent rules. Filter with Material, including a provider's custom key. See [purchase costs](PURCHASE_COSTS.md). |
+| RecruitmentGoods | Multiply ordinary and variant goods after permanent rules. Filter with Good. Native weapons and real horses retain their independent requirements. |
+| RecruitmentGold | Multiplicative unit group effects on the permanent price for the payer. See [Recruitment prices](#recruitment-prices) for the combined quote, HUD, payment and variant rules. |
 | Production | Select the building, including variant or category. The physical worker must link to the same living building by ID, global ID and owner. Missing or ambiguous links leave the permanent amount intact. Applies to eligible yield calls, including the Baker output gate. An Ox needs a verified home link. The Miller produces flour outside this wrapper and retains permanent rules only. |
 | DamageFor(kind, outgoing) | Adds the selected HitKind to ordinary damage factors before rounding. Outgoing uses the identified source at capture, incoming the target at contact. Environmental hits without a known source support only incoming effects. The adapter supplies the family, independently of visual projectile labels. |
 
@@ -276,6 +278,30 @@ Registering the provider again allows one confirmed resume after notification. A
 test checks automatic repair of an opaque state mismatch while HP stays buffed.
 Separate checks cover normal building fire, traps and both Extreme area attacks.
 Terrain paths and third-party combinations require further testing.
+
+## Recruitment prices
+
+Use `APIShared.Recruitment.RecruitmentGold.TryRegister` during LibraryLoaded on Unity for a permanent rule. Install the same rules on every peer. A rule runs for previews, checks and execution. It can replace the current amount or return it unchanged. It must be deterministic and read-only, including on the UI thread. Register once and publish immutable inputs when settings change. Derive those inputs from synchronized settings or a saved simulation participant. No delegate, wallet adjustment or temporary preview is saved. Effects follow the ordinary session save and repair contract.
+
+```csharp
+if (!RecruitmentGold.TryRegister(pluginGuid, (payer, carrier, variant, current) =>
+    payer == 2 && variant == null && carrier == eChimps.CHIMP_TYPE_ARCHER
+        ? 16 : current, out string reason))
+    throw new InvalidOperationException(reason);
+```
+
+1. The European executor supplies its live table price after the multiplayer mode check. Other troops use the Script Extender price. A selected variant with RecruitGold replaces the carrier baseline, including when its value is zero.
+2. Permanent rules run in ordinal owner GUID order, once per quote. A negative result or thrown exception retains the previous amount. UnitCosts keeps global settings in the Script Extender for humans and AI. Its signed human adjustment applies only to the matching original or variant row and stops at zero. Siege tents still use construction costs.
+3. The current session multiplies applicable factors on that result using the logical unit key. A carrier-specific effect does not match a variant. A group can include both. The native adapters have no common logical recruitment site, so site-specific filters require a producer with that context. Use `RecruitmentGold.Quote(player, carrier, order)` for a final single-item quote. The existing `EffectSession.RecruitmentPrice` accepts an already composed permanent amount and applies only effects. Calling it on a final quote duplicates the multiplier.
+4. The HUD uses the local player for hover text, Ctrl quantity and button affordability. The native precheck uses its view player. The executor checks the command payer again and subtracts that same price on success. A discount never credits a temporary balance. An order waiting across a price change pays the current price for each accepted unit. Earlier successes survive a later refusal. Equipment, horses, extra materials, AI budgeting and other button vetoes remain independent.
+
+### Migrating human variants
+
+A Vanilla MakeTroop command carries an amount and carrier. Its asynchronous execution cannot inherit a thread-local variant choice. A later mark cannot reprice it. The variant producer must transmit a stable identity in its own synchronized action, validate authority and select the order on every peer before acquisition. AI lord-file decisions already supply the identity at execution.
+
+For a native purchase use `VariantOrders.TryQuoteRecruitment` and the final quote above for the custom menu. Inside the authorized action call `VariantOrders.TryPurchaseRecruitment` for exactly one synchronous executor call. The scope matches payer and carrier. The producer owns capacity, charges remaining in VariantQuote, rollback of its own charges and identity marking, including pending units. APIShared books PurchaseCosts.RecruitmentGoods at the native executor. Include these lines in the menu without charging them again. Reserve identity capacity with MarkAfter when possible. A successful native debit survives a subsequent marking failure. Do not retry an uncertain purchase. A variant's AI building, AI goods and owner charge do not automatically apply to human purchases.
+
+Existing `TryQuote` and `TryPurchase` retain the producer-paid contract, including UnitCosts variant extra gold. Providers that also supply a permanent rule omit that contribution from extras when `quote.UsesRecruitmentGold` is true. Other producers can continue to use their existing payment logic. APIShared never charges the same extra separately at unit transition.
 
 ## Siege ammunition
 

@@ -46,6 +46,7 @@ namespace APIShared
                     eStructs type = building->r_BuildingType;
                     if (!Buildings.ConstructionCosts.TryGetCurrent(Buildings.ConstructionCostTarget.FromStructure(type), out var constructionCost, out string costReason))
                         throw new InvalidOperationException("Building repair cost safety unavailable: " + costReason);
+                    constructionCost = Buildings.HumanConstructionRuntime.CurrentPrice(args.PlayerId, Buildings.ConstructionCostTarget.FromStructure(type))?.Row ?? constructionCost;
                     int baseIron = constructionCost.Iron;
                     int basePitch = constructionCost.Pitch;
                     int baseGold = constructionCost.Gold;

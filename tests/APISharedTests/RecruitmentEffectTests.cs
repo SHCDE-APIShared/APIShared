@@ -1,5 +1,7 @@
 using System;
-using APIShared.Units;
+using APIShared;
+using APIShared.Recruitment;
+using SHCDESE.Interop;
 using APIShared.Modifiers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -25,39 +27,33 @@ namespace APISharedTests
         }
 
         [TestMethod]
-        public void AdjustedAdmissionRestoresGoldEvenOnRefusalOrException()
+        public void HudDoesNotWrapAnExpensiveNeighbourIntoAnAffordablePrice()
         {
-            int* wallet = stackalloc int[1];
-            IntPtr address = (IntPtr)wallet;
-            int Execute(IntPtr manager, int type, int building, int player, int check)
-            {
-                int* balance = (int*)address;
-                if (*balance < 20) return 0;
-                if (check == 0) *balance -= 20;
-                return 1;
-            }
-            int Call(int check, int shift) => UnitVariantRecruitment.WithPriceAdjustment(
-                Execute, IntPtr.Zero, 0, 0, 2, check, (int*)address, shift);
-            *wallet = 10;
-            Assert.AreEqual(1, Call(1, 10));
-            Assert.AreEqual(10, *wallet);
-            Assert.AreEqual(1, Call(0, 10));
-            Assert.AreEqual(0, *wallet);
-            *wallet = 29;
-            Assert.AreEqual(0, Call(0, -10));
-            Assert.AreEqual(29, *wallet);
-            *wallet = 30;
-            Assert.AreEqual(1, Call(0, -10));
-            Assert.AreEqual(0, *wallet);
-            *wallet = 29;
+            Assert.IsFalse(RecruitmentGoldUi.Affordable(int.MaxValue, 2, int.MaxValue));
+            Assert.IsTrue(RecruitmentGoldUi.Affordable(6, 3, 18));
+            Assert.IsFalse(RecruitmentGoldUi.Affordable(6, 3, 17));
+        }
+
+        [TestMethod]
+        public void NativeVariantScopeMatchesPayerCarrierAndClearsAfterThrow()
+        {
+            var order = new VariantOrder("test", "archer", false, (int)eChimps.CHIMP_TYPE_ARCHER);
+            Assert.IsTrue(VariantOrders.TryPurchase(order, 2, q => !q.UsesRecruitmentGold &&
+                VariantOrders.RecruitmentFor(2, order.NativeType) == null));
             try
             {
-                UnitVariantRecruitment.WithPriceAdjustment((m,t,b,p,c) => throw new InvalidOperationException(),
-                    IntPtr.Zero, 0, 0, 2, 0, wallet, 10);
+                VariantOrders.TryPurchaseRecruitment(order, 2, q =>
+                {
+                    Assert.IsTrue(q.UsesRecruitmentGold);
+                    Assert.AreSame(order, VariantOrders.RecruitmentFor(2, order.NativeType));
+                    Assert.IsNull(VariantOrders.RecruitmentFor(1, order.NativeType));
+                    Assert.IsNull(VariantOrders.RecruitmentFor(2, (int)eChimps.CHIMP_TYPE_KNIGHT));
+                    throw new InvalidOperationException();
+                });
                 Assert.Fail();
             }
             catch (InvalidOperationException) { }
-            Assert.AreEqual(29, *wallet);
+            Assert.IsNull(VariantOrders.RecruitmentFor(2, order.NativeType));
         }
     }
 }

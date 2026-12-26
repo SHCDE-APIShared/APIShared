@@ -14,6 +14,7 @@ using SHCDESE.API.LowLevel;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using APIShared.Networking;
+using APIShared.Costs;
 
 namespace APIShared.Buildings
 {
@@ -40,6 +41,7 @@ namespace APIShared.Buildings
             internal eMappers Mapper;
             internal ConstructionCostTarget Target;
             internal HumanConstructionTransaction Transaction;
+            internal PurchasePayment Payment;
             internal ConstructionObjectIdentity Identity;
         }
         private sealed class RefundFrame
@@ -219,8 +221,8 @@ namespace APIShared.Buildings
             if (!ready) return false;
             if (operation == Operation.AddResource) return refund != null;
             if (operation == Operation.SpawnBuilding) return building != null;
-            if (operation == Operation.Refund || operation == Operation.MarkBuildingForRemoval || operation == Operation.ReleaseBuildingSlot || operation == Operation.RetireUnit) return HumanConstructionCosts.HasReceipts;
-            return HumanConstructionCosts.HasDemand;
+            if (operation == Operation.Refund || operation == Operation.MarkBuildingForRemoval || operation == Operation.ReleaseBuildingSlot || operation == Operation.RetireUnit) return HumanConstructionCosts.HasReceipts || PurchaseHistory.Any;
+            return HasPriceDemand;
         }
         private static object Invoke(Delegate original, object[] args)
         {
@@ -229,6 +231,38 @@ namespace APIShared.Buildings
             { ExceptionDispatchInfo.Capture(ex.InnerException).Throw(); throw; }
         }
         private static object Zero(Delegate original) => original.Method.ReturnType == typeof(void) ? null : (object)0L;
+        internal static bool PricedSession => ready && PaidSession;
+        internal static bool Available => ready;
+        internal static bool AdjustStationary(long* saved)
+        {
+            var frame = refund;
+            if (frame == null || frame.Identity.Kind != ConstructionObjectKind.Unit || frame.Player != (int)saved[11]) return false;
+            void Adjust(int index, eGoods good)
+            {
+                int n = PurchaseHistory.Paid(frame.Identity, frame.Player, good, -1);
+                if (n >= 0) saved[index] = (uint)HumanConstructionRefundMath.StationaryUnit(n, frame.Percentage);
+            }
+            Adjust(6, eGoods.STORED_WOOD_PLANKS);
+            Adjust(10, eGoods.STORED_STONE_BLOCKS);
+            Adjust(1, eGoods.STORED_IRON_INGOTS);
+            Adjust(0, eGoods.STORED_PITCH_RAW);
+            Adjust(3, eGoods.STORED_GOLD);
+            return true;
+        }
+
+        private static bool HasPriceDemand => HumanConstructionCosts.HasDemand || PurchaseCosts.BuildingDemand || PurchaseHistory.Any;
+        internal static PurchasePrice CurrentPrice(int player, ConstructionCostTarget target)
+        {
+            if (building != null && building.Player == player && building.Target.Equals(target))
+                return building.Payment?.Price;
+            if (!PurchaseCosts.BuildingDemand || !target.IsValid || !PricedSession || target.Row == 0x44) return null;
+            var order = VariantOrders.Current(player);
+            if (order != null && (!order.IsBuilding ||
+                !ConstructionCostTarget.FromStructure((eStructs)order.NativeType).Equals(target))) order = null;
+            var price = PurchaseCosts.Construction(player, target, order);
+            return price.Customized ? price : null;
+        }
+
         private static bool Human(int player) => player > 0 && player <= GamePlayerManagerAPI.MAX_PLAYERS && !GamePlayerManagerAPI.Instance.IsAIPlayer(player);
         private static bool PaidSession => MissionLifecycleService.ActiveContext != null &&
             (!MissionLifecycleService.ActiveContext.Mode.IsMapEditor ||
@@ -240,12 +274,13 @@ namespace APIShared.Buildings
             scope = demolition?.Player == player ? demolition.Serial : 0;
             execution = default; return scope != 0 || Chore(29, player, out execution);
         }
-        private static Dictionary<eGoods,int> Base(ConstructionCostTarget target)
+        private static Dictionary<eGoods,int> Base(ConstructionCostTarget target, int player)
         {
             var values = new Dictionary<eGoods,int>();
             if (target.SupportsVanillaCosts)
             {
                 if (!ConstructionCosts.TryGetCurrent(target, out var cost, out string reason)) throw new InvalidOperationException(reason);
+                cost = CurrentPrice(player, target)?.Row ?? cost;
                 foreach (var good in HumanConstructionGoods.All) { int amount=cost.GetAmount(good); if(amount!=0) values.Add(good,amount); }
             }
             return values;
@@ -255,12 +290,12 @@ namespace APIShared.Buildings
         {
             transaction = null;
             if (!PaidSession || !Human(player) || free || IsFreeConstruction(target, player)) return true;
-            return HumanConstructionCosts.TryBegin(target, player, true, false, Base(target),
+            return HumanConstructionCosts.TryBegin(target, player, true, false, Base(target, player),
                 good => GamePlayerManagerAPI.Instance.GetGoodAmount(player,good), out transaction, out _, existingReservation);
         }
         // Runs under the native simulation lock. Preflight all positive debits before the first write;
         // SE's subtract operation is void, and its native storage operations must remain in this order.
-        private static bool Book(int player, IReadOnlyDictionary<eGoods,int> amounts)
+        internal static bool Book(int player, IReadOnlyDictionary<eGoods,int> amounts)
         {
             var api = GamePlayerManagerAPI.Instance;
             var before = new Dictionary<eGoods,int>();
@@ -343,6 +378,7 @@ namespace APIShared.Buildings
         }
         private static void Cancel(HumanConstructionTransaction transaction)
         {
+            if (transaction == null) return;
             try { HumanConstructionCosts.Abort(transaction); }
             catch (Exception error) { ReportFailure("construction reservation refund", error); }
         }
@@ -350,6 +386,7 @@ namespace APIShared.Buildings
         {
             try
             {
+                if (transaction == null) return;
                 if (!HumanConstructionCosts.Commit(transaction, identity, values => Book(transaction.PlayerId, values)))
                     ReportFailure("construction payment record", new InvalidOperationException("The confirmed construction payment could not be recorded."));
             }
@@ -360,23 +397,46 @@ namespace APIShared.Buildings
             // Diagnostics must never replace an already completed native operation's return value.
             try { NativeApiLog.Error(log, "HUMAN_CONSTRUCTION " + operation + ": " + error); } catch { }
         }
+        internal static bool PreparePrice(ConstructionCostTarget target, int player, out PurchasePayment payment)
+        {
+            payment = null;
+            if (!PurchaseCosts.BuildingDemand) return true;
+            try
+            {
+                var price = CurrentPrice(player, target);
+                if (price == null) return true;
+                if (!PurchaseHistory.CanRecord(price)) return false;
+                payment = new PurchasePayment(price);
+                return payment.Reserve();
+            }
+            catch (Exception error) { ReportFailure("purchase preparation", error); return false; }
+        }
+        private static void FinishPrice(PurchasePayment payment, ConstructionObjectIdentity identity)
+        {
+            if (payment == null) return;
+            payment.Finish(identity.IsValid);
+            if (identity.IsValid) PurchaseHistory.Record(identity, payment.Price);
+        }
         private static object Build(Delegate original, object[] args)
         {
             int player=(int)args[1]; var target=ConstructionCostTarget.FromMapper((eMappers)args[4]);
-            if (!target.SupportsHumanExtraCosts || !PaidSession || !Human(player)) return Invoke(original,args);
-            if (!Prepare(target,player,Convert.ToByte(args[7])!=0,out var transaction)) return Zero(original);
-            if(transaction==null) return Invoke(original,args);
+            if (!target.IsValid || !PaidSession || player <= 0 || player > GamePlayerManagerAPI.MAX_PLAYERS ||
+                Convert.ToByte(args[7]) != 0 || IsFreeConstruction(target, player)) return Invoke(original,args);
+            if (!Prepare(target, player, false, out var transaction)) return Zero(original);
+            if (!PreparePrice(target, player, out var payment)) { Cancel(transaction); return Zero(original); }
+            if (transaction == null && payment == null) return Invoke(original,args);
             var previous = building;
             var frame = new BuildFrame
             {
                 Player = player, Mapper = (eMappers)args[4], TileX = (int)args[2], TileY = (int)args[3], Scale = (int)args[5],
-                Target = target, Transaction = transaction, ExpectedSpawnDepth = buildingSpawnDepth + 1
+                Target = target, Transaction = transaction, Payment = payment, ExpectedSpawnDepth = buildingSpawnDepth + 1
             };
             building = frame;
             object result;
             try { result=Invoke(original,args); }
-            catch { Cancel(transaction); throw; }
+            catch { payment?.Finish(false); Cancel(transaction); throw; }
             finally { building=previous; }
+            FinishPrice(payment, frame.Identity);
             if(frame.Identity.IsValid) Complete(transaction,frame.Identity);
             else Cancel(transaction);
             return result;
@@ -397,16 +457,30 @@ namespace APIShared.Buildings
             catch (Exception error) { ReportFailure("building identity capture", error); }
             return result;
         }
+        internal static void FinishWeaponPayment(PurchasePayment payment, int id)
+        {
+            // A successful spawn has already transferred control to the player.
+            // If identity lookup fails, never release a successful purchase.
+            payment.Finish(true);
+            if (UnitAccess.TryGetById(id, out GameUnit* unit, out _) &&
+                unit->r_ControllableForPlayerId == payment.Price.Player &&
+                unit->r_GlobalId != 0 && (unit->r_AliveState == AliveState.NeedsInit || unit->r_AliveState == AliveState.IsAlive) &&
+                unit->r_UnitChimp == (payment.Price.Building.Structure == eStructs.STRUCT_MANGONEL
+                    ? eChimps.CHIMP_TYPE_MANGONEL : eChimps.CHIMP_TYPE_BALLISTA))
+                PurchaseHistory.Record(new ConstructionObjectIdentity(ConstructionObjectKind.Unit, id, unit->r_GlobalId), payment.Price);
+        }
+
         private static object SpawnUnit(Delegate original,object[] args)
         {
             int player=(int)args[1];
             if(unitSpawnDepth!=1 || !PaidSession || !Chore(42,player,out _)) return Invoke(original,args);
             var type=(eChimps)args[6]; var target=ConstructionCostTarget.FromStructure(type==eChimps.CHIMP_TYPE_MANGONEL?eStructs.STRUCT_MANGONEL:eStructs.STRUCT_BALLISTA);
             if(!Prepare(target,player,false,out var transaction)) return Zero(original);
+            if (!PreparePrice(target, player, out var payment)) { Cancel(transaction); return Zero(original); }
             object result;
             try { result=Invoke(original,args); }
-            catch { Cancel(transaction); throw; }
-            if(transaction==null) return result;
+            catch { payment?.Finish(false); Cancel(transaction); throw; }
+            if(transaction==null && payment==null) return result;
             ConstructionObjectIdentity identity=default;
             try
             {
@@ -417,6 +491,7 @@ namespace APIShared.Buildings
                     identity=new ConstructionObjectIdentity(ConstructionObjectKind.Unit,(int)rawId,u->r_GlobalId);
             }
             catch (Exception error) { ReportFailure("unit identity capture", error); }
+            FinishPrice(payment, identity);
             if(identity.IsValid) Complete(transaction,identity); else Cancel(transaction);
             return result;
         }
@@ -426,10 +501,11 @@ namespace APIShared.Buildings
             if(decorationSpawnDepth!=1 || !PaidSession || !Chore(69,player,out _)) return Invoke(original,args);
             var target=ConstructionCostTarget.FromStructure(eStructs.STRUCT_BRAZIER);
             if(!Prepare(target,player,false,out var transaction)) return Zero(original);
+            if (!PreparePrice(target, player, out var payment)) { Cancel(transaction); return Zero(original); }
             object result;
             try { result=Invoke(original,args); }
-            catch { Cancel(transaction); throw; }
-            if(transaction==null) return result;
+            catch { payment?.Finish(false); Cancel(transaction); throw; }
+            if(transaction==null && payment==null) return result;
             ConstructionObjectIdentity identity=default;
             try
             {
@@ -444,10 +520,11 @@ namespace APIShared.Buildings
                 }
             }
             catch (Exception error) { ReportFailure("decoration identity capture", error); }
+            FinishPrice(payment, identity);
             if(identity.IsValid) Complete(transaction,identity); else Cancel(transaction);
             return result;
         }
-        private static int QuoteMaterialRefund(eGoods good,int paid,int percentage)
+        internal static int QuoteMaterialRefund(eGoods good,int paid,int percentage)
         {
             var api=GameBuildingManagerAPI.Instance; float multiplier;
             switch(good)
@@ -530,12 +607,13 @@ namespace APIShared.Buildings
             }
             catch(Exception error){ReportFailure("terminal identity capture",error);}
             object result=Invoke(original,args);
-            try {if(identity.IsValid && !CurrentOwner(identity).HasValue) { HumanConstructionCosts.Retire(identity); pending.Remove(identity); }}
+            try {if(identity.IsValid && !CurrentOwner(identity).HasValue) { HumanConstructionCosts.Retire(identity); PurchaseHistory.Retire(identity); pending.Remove(identity); }}
             catch(Exception error){ReportFailure("terminal payment retirement",error);}
             return result;
         }
         private static void PayRefund(ConstructionObjectIdentity identity,int actor,int owner,int percentage)
         {
+            PurchaseHistory.Refund(identity, actor, owner, percentage);
             if(!HumanConstructionCosts.TryConsumeRefund(identity,actor,owner,Human(actor),(g,paid)=>QuoteMaterialRefund(g,paid,percentage),out var amounts)) return;
             foreach(var entry in amounts) if(entry.Value>0) GamePlayerManagerAPI.Instance.TryAddGood(actor,entry.Key,entry.Value);
         }
