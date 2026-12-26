@@ -367,6 +367,20 @@ health-bar writes and target changes. A later subscriber may modify Heal.
 No effect is applied if either live identity is unavailable. Direct health
 writes, apothecary scripts, resurrection and shields are outside this event.
 
+Two healers can treat different patients in the same tick. The game clears
+the contact flag before dispatch, skips reserved patients during selection
+and checks it again for a retained target. A zero-strength pulse still
+occupies that patient for the tick. A reservation can also precede a pulse.
+Use the actual healer and patient of each event. Do not combine all nearby
+healers into a single multiplier. For example, with a base of 8, healer
+factors of 0.5 and 1.5 give 4 and 12 on their respective contacts. A
+recipient factor of 2 doubles only the amount reaching that patient.
+
+EffectAcceptance.healing checks these contacts and independent direct HP
+writes after loading. MP-effects-host checks simultaneous HP changes after
+repair and removal. Additional sources need their own verified application
+point and source identity before they can opt into a healing rule.
+
 ## Demolisher shields
 
 Enable GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out reason)

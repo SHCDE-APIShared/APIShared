@@ -105,8 +105,10 @@ uses a separate saved fraction and scales the native shield indicator.
   before extending coverage. Preserve already launched flights.
 - [Melee strike rate](EFFECTS.md#melee-attack-rate) covers normal unit contact.
   Keep building attacks, area attacks and visual animation timing separate.
-- Check simultaneous healers and distinguish other healing sources before
-  broadening coverage.
+- [Concurrent healer contacts](EFFECTS.md#bedouin-healing) verified in
+  EffectAcceptance.healing and MP-effects-host. Direct HP writes, including
+  the Tweaker apothecary, remain separate. Only add providers that expose
+  an attributable heal before the HP write.
 - Assess detection, accuracy, run bonuses, trap specialization, fire spread,
   firefighting and disease duration only with stable ownership and timing.
   Require attribution evidence before adding splash or environmental source filters.
