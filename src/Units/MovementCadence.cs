@@ -6,7 +6,7 @@ using APIShared.NativeSites;
 using BepInEx.Logging;
 using Iced.Intel;
 using RedBird.Abstractions.Hooks.Transaction;
-using RedBird.X64.Assembly;
+using PreparationCode = APIShared.Economy.ProductionGoodsReceivedNativeCode;
 using RedBird.X64.Hooks;
 using SHCDESE.API;
 using SHCDESE.API.LowLevel;
@@ -26,7 +26,7 @@ namespace APIShared.Units
         private static readonly NativeInlineStubGroup Group = new NativeInlineStubGroup(SiteGroup, Publication);
         private static readonly HookHandle<X64InlineHook> Handle = new HookHandle<X64InlineHook>();
         private static IntPtr* slots;
-        private static ExecutableFunction preparation;
+        private static PreparationCode preparation;
         private static string writer;
         private static bool registering;
 
@@ -37,7 +37,8 @@ namespace APIShared.Units
         /// are scratch. No calls, returns, external branches, stack or SIMD changes. APIShared appends RET and
         /// reads the resulting task bonus and delays. Keep embedded data valid for the process and disable via
         /// data only. Execution is synchronous on the simulation thread, without managed exception handling.
-        /// All peers must apply the same policy. Registration never replaces an existing writer.</remarks>
+        /// All peers must apply the same policy. Registration never replaces an existing writer.
+        /// The assembled preparation including the appended RET must fit in 4096 bytes.</remarks>
         public static bool TryRegisterPreparation(string ownerGuid, string registrationId, Action<Assembler> emit, out string reason)
         {
             if (string.IsNullOrWhiteSpace(ownerGuid) || string.IsNullOrWhiteSpace(registrationId) || emit == null)
@@ -50,15 +51,16 @@ namespace APIShared.Units
             writer = ownerGuid + "/" + registrationId;
             try
             {
-                var candidate = ExecutableFunction.Create(a => { emit(a); a.ret(); });
+                var candidate = BuildPreparation(emit);
                 if (!NativeInlinePatchWindow.IsOpen)
                 {
-                    candidate.Dispose();
+                    candidate.RollbackUnpublished();
                     reason = NativeInlinePatchWindow.ClosedReason;
                     return false;
                 }
+                candidate.Publish();
                 preparation = candidate;
-                Interlocked.Exchange(ref slots[0], candidate.EntryPoint);
+                Interlocked.Exchange(ref slots[0], candidate.Address);
                 reason = string.Empty;
                 return true;
             }
@@ -73,6 +75,11 @@ namespace APIShared.Units
                 if (preparation == null) writer = null;
             }
         }
+
+        // A real movement generator exceeds RedBird's 2048-byte inline data boundary.
+        // Reuse the receipt adapter's private one-page RW-to-RX allocation, with no data slot.
+        internal static PreparationCode BuildPreparation(Action<Assembler> emit) =>
+            new PreparationCode(a => { emit(a); a.ret(); });
 
         internal static bool EnsureReady(out string reason) =>
             UnitVariantValuesRuntime.EnsureInstalled(Install, out reason);
