@@ -53,6 +53,10 @@ namespace APIShared.Modifiers
             {
                 if (!Costs.PurchaseCosts.Enable(value.Equals(EffectCatalog.ConstructionCost), out reason)) return false;
             }
+            else if (EffectCatalog.IsAim(value))
+            {
+                if (!UnitVariantValuesRuntime.EnsureInstalled(AimNative.Install, out reason)) return false;
+            }
             else if (value.Equals(EffectCatalog.DetectionRange))
             {
                 if (!UnitVariantValuesRuntime.EnsureInstalled(DetectionRangeNative.Install, out reason)) return false;
@@ -89,8 +93,12 @@ namespace APIShared.Modifiers
             else { reason = "Unknown gameplay value."; return false; }
             bool positive = EffectCatalog.IsPositiveUnitValue(value);
             bool melee = value.Equals(EffectCatalog.MeleeAttackRate);
-            int maximum = melee ? MeleeTimingNative.Maximum : positive ? ushort.MaxValue : int.MaxValue;
+            int maximum = melee ? MeleeTimingNative.Maximum :
+                value.Equals(EffectCatalog.GroundAimScatter) ? AimNative.Basis :
+                positive || value.Equals(EffectCatalog.RangedAccuracy) ? ushort.MaxValue : int.MaxValue;
             if (!GameEffects.Catalog.TryRegisterValue(value, 1, positive ? 1 : 0, maximum) ||
+                (EffectCatalog.IsAim(value) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
+                    subject.Domain == EffectDomain.Unit ? new EffectBasis(AimNative.Basis) : (EffectBasis?)null)) ||
                 (value.Equals(EffectCatalog.DetectionRange) && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>
                     subject.Domain == EffectDomain.Unit ? new EffectBasis(DetectionRangeNative.Basis) : (EffectBasis?)null)) ||
                 (melee && !GameEffects.Catalog.TryRegisterReader(value, (subject, context) =>

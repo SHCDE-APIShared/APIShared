@@ -529,3 +529,24 @@ This service does not restore a lost bridge or persist settings in effect saves.
 Use BugfixesAndQoL 1.0.279 or newer alongside damage consumers. Older builds
 own an overlapping patch. Unknown native images and conflicting patches are
 unsupported and must not be forced past the live byte checks.
+
+## Ranged aim
+
+Enable each key through GameplayEffects before play. Both use the shooter as the unit
+subject (owner, carrier, variant, category or instance). Inspect against a base of
+1000. The final product of rules and active factors is rounded to per mille.
+
+- `RangedAccuracy` multiplies the number of nominal non-deviating outcomes when
+  vanilla rolls for elevation or weapon deviation. With native penalty P, keep
+  min(300, round((300 - P) * scale / 1000)) outcomes. A factor of 1.25 at P=100
+  changes 200 to 250. Zero always deviates on eligible rolls, 15 covers even P=280.
+  Shots that bypass the roll still bypass it. Severity on failure stays native.
+- `GroundAimScatter` multiplies remaining offsets before facing rotation. Use
+  0.5 for half scatter or 0 for no scatter at this stage. Round signed offsets
+  halfway away from zero relative to the original coordinates and clipped input
+  height. The combined scale caps at 1000 to stay within native displacement.
+  Ground shots can subsequently face the separate elevation roll.
+
+Both retain vanilla random consumption at these sites. Neither guarantees a hit.
+Target leading, projectile-specific spread, collisions and shots in flight stay native.
+Removing effects changes subsequent aim calculations only.

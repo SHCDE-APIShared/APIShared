@@ -248,6 +248,13 @@ namespace APIShared.Modifiers
         /// <summary>Observer range for detecting hidden enemies, in per mille of the native thresholds.</summary>
         public static readonly EffectKey DetectionRange = new EffectKey("APIShared", "detection-range");
 
+        /// <summary>Multiplier in per mille for the native non-deviation window on eligible shots.</summary>
+        public static readonly EffectKey RangedAccuracy = new EffectKey("APIShared", "ranged-accuracy");
+
+        /// <summary>Remaining ground aim deviation in per mille. Zero removes this stage, maximum 1000.</summary>
+        public static readonly EffectKey GroundAimScatter = new EffectKey("APIShared", "ground-aim-scatter");
+
+        internal static bool IsAim(EffectKey value) => value.Equals(RangedAccuracy) || value.Equals(GroundAimScatter);
         internal static bool IsRangedPhase(EffectKey value) => value.Equals(RangedAttackFrameInterval) ||
             value.Equals(RangedReloadFrameInterval) || value.Equals(RangedAimFrameInterval);
         internal static bool IsRangedTiming(EffectKey value) => value.Equals(RangedAttackCycleInterval) || IsRangedPhase(value);
@@ -256,7 +263,7 @@ namespace APIShared.Modifiers
 
         internal static bool IsPositiveUnitValue(EffectKey value) =>
             value.Equals(MaximumShieldHealth) || IsRangedTiming(value) || value.Equals(MeleeAttackRate) || value.Equals(DetectionRange);
-        internal static bool IsUnitOnly(EffectKey value) => IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
+        internal static bool IsUnitOnly(EffectKey value) => IsAim(value) || IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
 
         /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>
         public static readonly EffectKey MaximumShieldHealth = new EffectKey("APIShared", "max-shield-health");

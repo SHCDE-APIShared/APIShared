@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ranged aim in 0.119.0
+
+- Add RangedAccuracy and GroundAimScatter for the native elevation roll and ground aim offsets. Both keep the original random draws.
+
 ### Direct AI supplies in 0.118.1
 
 - Use existing stock first and charge missing materials at the current market price within the purchase. Release the charge on failure. No new pending orders or storage slots are needed.

@@ -2911,6 +2911,7 @@ APIShared.Modifiers.EffectCatalog | public bool TryRegisterValue(APIShared.Modif
 APIShared.Modifiers.EffectCatalog | public static APIShared.Modifiers.EffectKey DamageFor(APIShared.Modifiers.HitKind kind, bool outgoing)
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey ConstructionCost
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey DetectionRange
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey GroundAimScatter
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingGiven
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey HealingReceived
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Incoming
@@ -2921,6 +2922,7 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAccuracy
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAimFrameInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackCycleInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackFrameInterval

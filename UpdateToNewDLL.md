@@ -3828,3 +3828,13 @@ Recheck CEB10 division before multiplication, the buy table displacement and the
 player stride. Verify the active construction frame supplies only stock to CC420 and
 C8B3D. Neither the 3EC90 pending queue nor 29650 should be entered for direct supplies.
 Test full storage, rollback, unchanged pending cells and dry runs.
+
+### Ranged aim (FBCB9319)
+
+Re-audit 180590 and 1971A0 including direct callers, random advance 7530,
+unit manager 67E8400, stride 490 and identity fields 6E6/6EE/6F0. At 1808CC
+verify RBX shooter, EDI penalty, signed remainder and branch to 1809C1.
+At 19754F verify RBP shooter, signed R8D/R9D, R11D height, original height
+at RSP+50, scratch registers and unsigned facing branch. Recheck all
+interior edges and deferred publication before enabling Units.RangedAim.
+Run AimTests, EffectAcceptance.aim and MP-effects-host.
