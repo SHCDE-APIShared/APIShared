@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Bug fixes in 0.102.7
+
+- Respect scaled health when siege towers deploy and campfires or parade grounds burn.
+- Refresh marked units across native reloads.
+- Correct walking frames and fall handling for existing PathfindingAs variants on ladders.
+
 ### Multiplayer compatibility in 0.102.6
 
 - Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider.

@@ -20,7 +20,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.102.6";
+        public const string PluginVersion = "0.102.7";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -127,6 +127,7 @@ namespace APIShared
                 new NativeInitializationStep("shared route build entries", () => Pathfinding.NativeRouteBuilds.Initialize(context, hash)),
                 new NativeInitializationStep("gate topology entries", () => Pathfinding.NativeGateTopology.Initialize(context, hash)),
                 new NativeInitializationStep("ladder lifecycle entries", () => Pathfinding.NativeLadderLifecycle.Initialize(context, hash)),
+                new NativeInitializationStep("variant climb recovery", Pathfinding.VariantClimbRecovery.Initialize),
                 new NativeInitializationStep("rally placement context", () => Units.RallyPointPlacement.Initialize(context, hash)),
                 new NativeInitializationStep("tile-refresh observations", () => Pathfinding.TileRefreshNative.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("region-search capacity protection", () => StartupFixSettings.Current.InstallRegionSearchProtection(
@@ -226,6 +227,7 @@ namespace APIShared
                 new NativeInitializationStep("native stockpile context", () => Economy.NativeStockpileNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native custom-goods wallet", () => Economy.GoodsWalletNative.Initialize(hash, RuntimeLogger)),
                 new NativeInitializationStep("shared health initialization", () => Health.HealthRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("building fire health", () => Health.BuildingFireNative.Bind(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("production goods receipts", () => Economy.ProductionGoodsReceived.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("weapon workshops", () => Economy.WeaponProductionRuntime.Initialize(context, hash, RuntimeLogger)),
                 // Closes on the first mission; inline stubs installed on a consumer's first registration need it.

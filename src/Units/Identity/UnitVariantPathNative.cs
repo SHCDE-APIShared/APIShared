@@ -249,6 +249,7 @@ namespace APIShared.Units
                 unavailable = "Variant pathfinding needs simulation ticks: " + reason;
                 throw new InvalidOperationException(unavailable);
             }
+            Pathfinding.VariantClimbRecovery.Enable();
             unavailable = null;
         }
 

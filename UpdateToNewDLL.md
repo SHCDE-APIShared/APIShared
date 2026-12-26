@@ -413,8 +413,9 @@ Required interop layouts are hash-bound and checked before publication:
 GameUnit stride `0x490`, current/max `0x3C4/0x3C8`, percentage `0x2D0`, blocks
 `0x34`; GameBuilding stride `0x32C`, signed current/unsigned max `0x10C/0x10E`.
 Siege tower unit type58 and proxy building69 use reciprocal ID/global pairs at
-unit `0x334/0x364` and building `0x110/0x114`. Proxy deployment at `0x15ECE0`
-may happen much later. Both native damage directions (`0x7EB00`, `0x15ECE0`)
+unit `0x334` and building `0x110/0x114`. Deployment at `0x15ECE0` may happen much later.
+`0x15FB21` writes the building slot, then `0x15FB40/0x15FB49` write the unit slot and global ID.
+Unit `0x364` can stay zero. Validate it when supplied. Both native damage directions (`0x7EB00`, `0x15ECE0`)
 multiply unit maximum and building health in signed Int32; retain their arithmetic
 and jointly bound the pair, including future proxy creation. Unit HP-percentage
 readers use signed `current * 100`; building repair at `0xD5030` multiplies current
@@ -3628,3 +3629,15 @@ the reader still owns its slot. Samples and bytes are valid for one map epoch
 and only confirmed after an actual upload. Validate zoom, rotation and a
 same-size map replacement, alongside the game-independent cadence and
 generation tests.
+
+## Special fire and variant climbs (0.102.7)
+
+CrusaderDE.dll FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2 only.
+BuildingFireNative owns C65D8 (14 bytes, DEC HP then signed CMP against 490 from C628B)
+and C65EF (20 bytes, slot times 32C, literal 500, HP store). Check C65CB dispatch,
+JGE at C65E6 to C662C and cleanup. RDX and RBX+RCX address the building record,
++168 signed current and +16A unsigned maximum. Preserve both operands and compare
+flags, use the live maximum only with active health tracking. Verify both whole spans
+and incoming edges before updating. Unknown layouts disable this pair without scanning.
+VariantClimbRecovery reuses ClimbTick at 19AB10. Recheck the carrier handlers for
+70 vs 72 and the ascent/descent counters at +9B4/+9B6 before changing the supported image.

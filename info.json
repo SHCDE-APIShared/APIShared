@@ -3,13 +3,20 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.102.6",
+  "Version": "0.102.7",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.102.7",
+      "Changes": [
+        "Fix siege tower deployment and special building fire with modified health.",
+        "Refresh marked units across world changes and correct variant ladder animations and falls."
+      ]
+    },
     {
       "Version": "0.102.6",
       "Changes": [

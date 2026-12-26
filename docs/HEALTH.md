@@ -81,8 +81,10 @@ bases are frozen for that unit generation, including a save before its first HP
 tick. An integer binary search selects the largest permitted unit target no
 greater than the request; the proxy is rounded proportionally. Both individual
 bounds and `unit maximum * proxy maximum <= Int32.MaxValue` must hold. A late
-proxy receives the frozen target only after both reciprocal game/global links
-match; it does not rewrite the existing unit. A proxy completing while all policies
+proxy receives the frozen target after the unit points to its slot and the
+building points back to the same unit slot and global ID. Vanilla deployment
+leaves the forward building global ID unset. A nonzero value must match the building.
+Deployment does not rewrite the existing unit. A proxy completing while all policies
 are disabled stays unchanged, including after later enablement. Its unit's already
 applied target remains available in the archive for subsequent loading. A unit
 completed with `None` or disabled policies retains both original bases but clears
