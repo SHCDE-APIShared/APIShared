@@ -43,6 +43,7 @@ namespace APISharedTests
                 (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARCHER, 0x13F540),
                 (SHCDESE.Interop.eChimps.CHIMP_TYPE_XBOWMAN, 0x141DA0),
                 (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_BOW, 0x167D40),
+                (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_SLINGER, 0x16B220),
                 (SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_GRENADIER, 0x170570),
                 (SHCDESE.Interop.eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER, 0x1768A0)
             };

@@ -2886,7 +2886,10 @@ APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.E
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey MovementSpeed
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Outgoing
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey Production
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAimFrameInterval
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackCycleInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedAttackFrameInterval
+APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RangedReloadFrameInterval
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey RecruitmentGold
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoAmount
 APIShared.Modifiers.EffectCatalog | public static readonly APIShared.Modifiers.EffectKey SiegeAmmoCost

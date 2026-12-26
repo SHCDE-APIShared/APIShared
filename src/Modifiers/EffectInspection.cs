@@ -112,7 +112,7 @@ namespace APIShared.Modifiers
         {
             if (!subject.Type.Valid) throw new ArgumentException("Expected a subject.");
             context?.ValidateActual();
-            var matches = Instances.Where(e => e.Value.Equals(value) && e.Matches(Catalog, subject, context)).ToArray();
+            var matches = Instances.Where(e => EffectCatalog.ContributesTo(e.Value, value) && e.Matches(Catalog, subject, context)).ToArray();
             return new EffectBreakdown(subject, value, context, basis, Bounds(value, context, matches.Length != 0), matches);
         }
 

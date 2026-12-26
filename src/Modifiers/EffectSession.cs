@@ -304,7 +304,7 @@ namespace APIShared.Modifiers
         internal bool Applies(EffectSubject subject, EffectKey value, EffectContext context = null)
         {
             foreach (var e in Instances)
-                if (e.Value.Equals(value) && e.Matches(Catalog, subject, context)) return true;
+                if (EffectCatalog.ContributesTo(e.Value, value) && e.Matches(Catalog, subject, context)) return true;
             return false;
         }
 
@@ -355,7 +355,7 @@ namespace APIShared.Modifiers
         internal IEnumerable<ValueModifierContribution> Factors(EffectSubject subject, EffectKey value, EffectContext context = null)
         {
             foreach (var e in Instances)
-                if (e.Value.Equals(value) && e.Matches(Catalog, subject, context)) yield return ValueModifierContribution.Factor(e.Factor);
+                if (EffectCatalog.ContributesTo(e.Value, value) && e.Matches(Catalog, subject, context)) yield return ValueModifierContribution.Factor(e.Factor);
         }
         /// <summary>Compose once from the provider's permanent baseline.</summary>
         public int Evaluate(EffectSubject subject, EffectKey value, int baseline)

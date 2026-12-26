@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ranged attack cycles in 0.114.0
+
+- Combine a [cycle multiplier](docs/EFFECTS.md#ranged-attack-frame-interval) with individual reload, aim and firing factors before rounding. Includes Arabian slingers.
+
 ### Ranged firing steps in 0.113.0
 
 - Apply [ranged firing intervals](docs/EFFECTS.md#ranged-attack-frame-interval) per unit, owner, variant or category. Projectiles already in flight keep their trajectory.

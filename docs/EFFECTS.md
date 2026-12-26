@@ -394,24 +394,31 @@ handle.TryApply("fatigue", EffectCatalog.RangedAttackFrameInterval,
         type: GameEffects.Unit(eChimps.CHIMP_TYPE_ARCHER)), 2m);
 ```
 
-Archer, crossbowman, Arabian bow, Arabian grenadier and Bedouin ambusher
-share a three-tick step in their firing action. Their logical variants
-use the same carrier timing with their own effect identity. A group can
-include both. Use GameEffects.Refresh(previous) after a synchronized
-owner or variant change. TryInspect returns the permanent input and
-calculated step for supported carriers. No transaction axes apply.
+Enable RangedAttackCycleInterval alone for the whole timed attack sequence.
+Enable each additional key you need on every peer. The following table gives
+the vanilla ticks per animation step for each key.
 
-All active factors combine before rounding to 1..65535 ticks. A factor
-of 0.5 gives two ticks and a factor of 2 gives six. Lower is faster.
-On the next reconciliation the new threshold is compared against elapsed
-native ticks, without rewinding, skipping or duplicating a frame. The
-first transition from a different action keeps the previous delay.
-A changed native base delay passes through unmodified. On save or repair
-the unit retains its native animation clock and the effect session
-rebuilds the derived interval table. No additional archive is needed.
+| Carrier | RangedReloadFrameInterval | RangedAimFrameInterval | RangedAttackFrameInterval |
+| --- | ---: | ---: | ---: |
+| Archer, crossbowman, Arabian bow | 3 | 3 | 3 |
+| Arabian slinger | 3 | 1 | 2 |
+| Arabian grenadier, Bedouin ambusher | 7 | 2 | 3 |
 
-This value controls the firing animation only. Acquisition, the time
-spent aiming outside that state, target changes, ammunition, independent
-forced shots and projectile flight can all affect time between hits.
-Do not predict total damage per second from the factor alone. Slingers,
-mounted units, siege weapons and melee have different release conditions.
+Variants use carrier timing with their own identity. Groups can include both.
+Call GameEffects.Refresh(previous) after a synchronized owner or variant change.
+For a registered phase, Evaluate, Explain and TryInspect include cycle factors.
+TryInspect on the cycle itself uses the current phase in states 4..6 and
+shows only cycle factors. No transaction axes apply.
+
+Cycle and phase factors multiply before rounding to 1..65535 ticks. A cycle
+factor of 0.5 and reload factor of 2 restore normal reload speed while aim
+and firing run faster where the tick resolution permits. Lower is faster.
+On reconciliation the new threshold is compared against elapsed native time.
+No frames are skipped or replayed. Transitions retain the preceding delay.
+Unexpected native delays pass through. Save and repair preserve the native
+clock and rebuild derived intervals from the existing effect archive.
+
+The firing phase includes recovery. Acquisition, interruptions, turning,
+ammunition, forced shots and flight can affect time between hits. The
+multiplier does not guarantee a precise damage rate. Mounted salvos,
+siege weapons and melee use separate state machines.

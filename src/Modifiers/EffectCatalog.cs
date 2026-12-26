@@ -230,8 +230,21 @@ namespace APIShared.Modifiers
         /// <summary>Ticks per animation step during supported ranged firing actions. Lower intervals are faster.</summary>
         public static readonly EffectKey RangedAttackFrameInterval = new EffectKey("APIShared", "ranged-attack-frame-interval");
 
+        /// <summary>Multiplier for step intervals across all timed phases of a supported ranged attack.</summary>
+        public static readonly EffectKey RangedAttackCycleInterval = new EffectKey("APIShared", "ranged-attack-cycle-interval");
+        /// <summary>Multiplier for preparation and reload steps of a supported ranged attack.</summary>
+        public static readonly EffectKey RangedReloadFrameInterval = new EffectKey("APIShared", "ranged-reload-frame-interval");
+        /// <summary>Multiplier for aiming steps of a supported ranged attack.</summary>
+        public static readonly EffectKey RangedAimFrameInterval = new EffectKey("APIShared", "ranged-aim-frame-interval");
+
+        internal static bool IsRangedPhase(EffectKey value) => value.Equals(RangedAttackFrameInterval) ||
+            value.Equals(RangedReloadFrameInterval) || value.Equals(RangedAimFrameInterval);
+        internal static bool IsRangedTiming(EffectKey value) => value.Equals(RangedAttackCycleInterval) || IsRangedPhase(value);
+        internal static bool ContributesTo(EffectKey contribution, EffectKey value) =>
+            contribution.Equals(value) || (contribution.Equals(RangedAttackCycleInterval) && IsRangedPhase(value));
+
         internal static bool IsPositiveUnitValue(EffectKey value) =>
-            value.Equals(MaximumShieldHealth) || value.Equals(RangedAttackFrameInterval);
+            value.Equals(MaximumShieldHealth) || IsRangedTiming(value);
         internal static bool IsUnitOnly(EffectKey value) => IsAmmo(value) || IsHealing(value) || IsPositiveUnitValue(value);
 
         /// <summary>Maximum shield HP of a Bedouin demolisher. Independent of body HP.</summary>

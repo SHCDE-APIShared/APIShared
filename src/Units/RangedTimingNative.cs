@@ -25,31 +25,47 @@ namespace APIShared.Units
         private static readonly NativeInlineStubGroup Group = new NativeInlineStubGroup(SiteGroup, Publication);
         private static HookHandle<X64InlineHook> handle;
         private const int Capacity = 10000;
-        private const int Firing = 6;
-        internal const int FrameTicks = 3;
+        internal const int Reload = 4, Aim = 5, Firing = 6;
 
         // Only the simulation thread publishes and reads this derived table.
         // The native unit clock, including partial elapsed ticks, remains authoritative.
-        [StructLayout(LayoutKind.Explicit, Size = 16)]
+        [StructLayout(LayoutKind.Explicit, Size = 32)]
         private struct Row
         {
             [FieldOffset(0)] internal uint Global;
             [FieldOffset(4)] internal eChimps Type;
             [FieldOffset(6)] internal ushort Owner;
-            [FieldOffset(8)] internal int Delay;
+            // Each pair contains the replacement delay below the expected native delay.
+            [FieldOffset(8)] internal int ReloadPair;
+            [FieldOffset(12)] internal int AimPair;
+            [FieldOffset(16)] internal int FirePair;
         }
         private static Row* rows;
 
         internal static bool Supports(eChimps type) =>
             type == eChimps.CHIMP_TYPE_ARCHER || type == eChimps.CHIMP_TYPE_XBOWMAN ||
             type == eChimps.CHIMP_TYPE_ARAB_BOW || type == eChimps.CHIMP_TYPE_ARAB_GRENADIER ||
-            type == eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER;
+            type == eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER || type == eChimps.CHIMP_TYPE_ARAB_SLINGER;
 
-        internal static EffectBasis? Read(EffectSubject subject, EffectContext context)
+        internal static int NativeTicks(eChimps type, int phase)
+        {
+            if (!Supports(type) || phase < Reload || phase > Firing) return 0;
+            if (type == eChimps.CHIMP_TYPE_ARAB_SLINGER) return phase == Reload ? 3 : phase == Aim ? 1 : 2;
+            if (type == eChimps.CHIMP_TYPE_ARAB_GRENADIER || type == eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER)
+                return phase == Reload ? 7 : phase == Aim ? 2 : 3;
+            return 3;
+        }
+
+        internal static EffectBasis? Read(EffectSubject subject, EffectKey key)
         {
             if (subject.Domain != EffectDomain.Unit || !UnitAccess.TryGetById(subject.Id, out GameUnit* unit, out _) ||
                 unit->r_GlobalId != subject.GlobalId || !Supports(unit->r_UnitChimp)) return null;
-            return new EffectBasis(FrameTicks, FrameTicks);
+            int phase = key.Equals(EffectCatalog.RangedReloadFrameInterval) ? Reload :
+                key.Equals(EffectCatalog.RangedAimFrameInterval) ? Aim :
+                key.Equals(EffectCatalog.RangedAttackFrameInterval) ? Firing : unit->r_AIState;
+            int ticks = NativeTicks(unit->r_UnitChimp, phase);
+            if (ticks == 0) return null;
+            return new EffectBasis(ticks, ticks);
         }
 
         internal static void Clear()
@@ -61,11 +77,21 @@ namespace APIShared.Units
         {
             if (rows == null || subject.Id <= 0 || subject.Id >= Capacity) return;
             rows[subject.Id] = default;
-            if (!Supports(type) || !session.Has(EffectCatalog.RangedAttackFrameInterval)) return;
-            int ticks = session.Evaluate(subject, EffectCatalog.RangedAttackFrameInterval, FrameTicks);
-            if (ticks != FrameTicks)
-                rows[subject.Id] = new Row { Global = subject.GlobalId, Type = type,
-                    Owner = (ushort)subject.Owner, Delay = ticks - 1 };
+            if (!Supports(type) || (!session.Has(EffectCatalog.RangedAttackCycleInterval) &&
+                !session.Has(EffectCatalog.RangedReloadFrameInterval) && !session.Has(EffectCatalog.RangedAimFrameInterval) &&
+                !session.Has(EffectCatalog.RangedAttackFrameInterval))) return;
+
+            int Pair(int phase, EffectKey key)
+            {
+                int basis = NativeTicks(type, phase);
+                // A cycle-only consumer need not register separate phase keys.
+                int ticks = (int)ValueModifierCalculator.Calculate(basis, session.Factors(subject, key), 1, ushort.MaxValue);
+                return ((basis - 1) << 16) | (ticks - 1);
+            }
+            rows[subject.Id] = new Row { Global = subject.GlobalId, Type = type, Owner = (ushort)subject.Owner,
+                ReloadPair = Pair(Reload, EffectCatalog.RangedReloadFrameInterval),
+                AimPair = Pair(Aim, EffectCatalog.RangedAimFrameInterval),
+                FirePair = Pair(Firing, EffectCatalog.RangedAttackFrameInterval) };
         }
 
         internal static NativeSiteSpan[] Spans() =>
@@ -118,17 +144,14 @@ namespace APIShared.Units
             var original = a.CreateLabel();
             var restore = a.CreateLabel();
             var add = a.CreateLabel();
+            a.cmp(__word_ptr[r8 + 0x918], Reload);
+            a.jb(original);
             a.cmp(__word_ptr[r8 + 0x918], Firing);
-            a.jne(original);
-            // The first update still consumes the preceding action's delay.
-            a.cmp(__word_ptr[r8 + 0x91C], Firing);
-            a.jne(original);
-            a.cmp(__dword_ptr[r8 + 0x69C], FrameTicks - 1);
-            a.jne(original);
+            a.ja(original);
             a.cmp(rax, Capacity);
             a.jae(original);
             a.push(rdx);
-            a.shl(rax, 4);
+            a.shl(rax, 5);
             a.mov(rdx, table);
             a.add(rax, rdx);
             a.mov(edx, __dword_ptr[rax]);
@@ -142,7 +165,17 @@ namespace APIShared.Units
             a.mov(dx, __word_ptr[rax + 6]);
             a.cmp(dx, __word_ptr[r8 + 0x6EE]);
             a.jne(restore);
-            a.mov(eax, __dword_ptr[rax + 8]);
+            // The first update still consumes the preceding action's delay.
+            a.movzx(edx, __word_ptr[r8 + 0x918]);
+            a.cmp(dx, __word_ptr[r8 + 0x91C]);
+            a.jne(restore);
+            a.sub(edx, Reload);
+            a.mov(eax, __dword_ptr[rax + rdx * 4 + 8]);
+            a.mov(edx, eax);
+            a.shr(edx, 16);
+            a.cmp(edx, __dword_ptr[r8 + 0x69C]);
+            a.jne(restore);
+            a.movzx(eax, ax);
             a.pop(rdx);
             a.jmp(add);
             a.Label(ref restore);

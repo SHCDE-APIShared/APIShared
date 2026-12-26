@@ -3764,7 +3764,8 @@ delay +69C and add the last step +694, followed by signed CMP/JLE on
 +698. RAX holds the slot, R8 the manager plus slot * 490h. Check +6F0
 global ID, +6E6 type, +6EE controller, +918 current state and +91C
 previous dispatched state (1840DA..1840E2). Cross-check dispatch at
-18410C with table 321CB0. In 13F540, 141DA0, 167D40, 170570 and
-1768A0 confirm state 6 writes delay two, index +908 advances once and
+18410C with table 321CB0. In 13F540, 141DA0, 167D40, 16B220, 170570 and
+1768A0 verify delays for states 4/5/6 against the tick table in docs/EFFECTS.md
+(ticks minus one). Check the ambusher emergence exception, confirm index +908 advances once and
 +6A8 gates release. Check forced +A66 separately. Recheck 1883B0 to
 9B2B0 and test RangedTimingTests, EffectAcceptance.interval and MP-effects-host.

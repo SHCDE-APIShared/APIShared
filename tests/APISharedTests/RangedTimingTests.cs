@@ -21,7 +21,7 @@ namespace APISharedTests
         {
             byte* data = stackalloc byte[0xA00];
             var unit = (IntPtr)data;
-            byte* rows = stackalloc byte[32];
+            byte* rows = stackalloc byte[64];
             ulong table = (ulong)rows;
             var code = NativeInlineStub.Decode(RangedTimingNative.Bytes, RangedTimingNative.Rva, "Animation deadline");
             using (var probe = ExecutableFunction.Create(a =>
@@ -40,12 +40,12 @@ namespace APISharedTests
                 *(int*)(data + 0x694) = 127;
                 *(int*)(data + 0x69C) = 2;
                 *(ushort*)(data + 0x918) = *(ushort*)(data + 0x91C) = 6;
-                *(int*)(data + 0x6F0) = *(int*)(rows + 16) = 999;
-                *(ushort*)(data + 0x6E6) = *(ushort*)(rows + 20) = (ushort)eChimps.CHIMP_TYPE_ARCHER;
-                *(ushort*)(data + 0x6EE) = *(ushort*)(rows + 22) = 1;
-                *(int*)(rows + 24) = 5;
+                *(int*)(data + 0x6F0) = *(int*)(rows + 32) = 999;
+                *(ushort*)(data + 0x6E6) = *(ushort*)(rows + 36) = (ushort)eChimps.CHIMP_TYPE_ARCHER;
+                *(ushort*)(data + 0x6EE) = *(ushort*)(rows + 38) = 1;
+                *(int*)(rows + 48) = (2 << 16) | 5;
                 Assert.AreEqual(132, get(1, 71, unit));
-                *(int*)(rows + 24) = 0;
+                *(int*)(rows + 48) = 2 << 16;
                 Assert.AreEqual(127, get(1, 71, unit));
                 Assert.AreEqual(129, get(10000, 71, unit));
                 foreach (int offset in new[] { 0x918, 0x91C, 0x6F0, 0x6E6, 0x6EE })
@@ -56,7 +56,49 @@ namespace APISharedTests
                 }
                 *(int*)(data + 0x69C) = 4;
                 Assert.AreEqual(131, get(1, 71, unit));
+                *(ushort*)(data + 0x918) = *(ushort*)(data + 0x91C) = 4;
+                *(int*)(data + 0x69C) = 6;
+                *(int*)(rows + 40) = (6 << 16) | 13;
+                Assert.AreEqual(140, get(1, 71, unit));
+                *(ushort*)(data + 0x918) = 5;
+                Assert.AreEqual(133, get(1, 71, unit)); // preceding phase
+                *(ushort*)(data + 0x91C) = 5;
+                *(int*)(data + 0x69C) = 0;
+                *(int*)(rows + 44) = 3;
+                Assert.AreEqual(130, get(1, 71, unit));
             }
+        }
+
+        [TestMethod]
+        public void CycleAndPhaseComposeOnceAndRemainIndependentlyRemovable()
+        {
+            var catalog = new EffectCatalog();
+            var provider = new EffectKey("test", "cycle");
+            var cycle = EffectCatalog.RangedAttackCycleInterval;
+            var reload = EffectCatalog.RangedReloadFrameInterval;
+            var aim = EffectCatalog.RangedAimFrameInterval;
+            var fire = EffectCatalog.RangedAttackFrameInterval;
+            var subject = new EffectSubject(EffectDomain.Unit, 1, 7, 2, new EffectKey("test", "variant"), 3);
+            Assert.IsTrue(catalog.TryRegisterEffect(provider));
+            foreach (var key in new[] { cycle, reload, aim, fire })
+                Assert.IsTrue(catalog.TryRegisterValue(key, 1, 1, ushort.MaxValue));
+            var session = catalog.Start();
+            var h = session.For(provider);
+            var target = new EffectTarget(subject);
+            Assert.IsTrue(h.TryApply("cycle", cycle, target, .5m));
+            Assert.IsTrue(h.TryApply("reload", reload, target, 2m));
+            Assert.IsTrue(h.TryApply("aim", aim, target, 3m));
+            Assert.AreEqual(3, session.Evaluate(subject, reload, 3));
+            Assert.AreEqual(5, session.Evaluate(subject, aim, 3));
+            Assert.AreEqual(2, session.Evaluate(subject, fire, 3));
+            var result = session.Explain(subject, reload, new EffectBasis(3));
+            Assert.AreEqual(2, result.Contributions.Count);
+            Assert.AreEqual(3, result.Calculated);
+            Assert.IsTrue(h.TryRemove("cycle"));
+            Assert.AreEqual(6, session.Evaluate(subject, reload, 3));
+            Assert.AreEqual(9, session.Evaluate(subject, aim, 3));
+            Assert.AreEqual(3, session.Evaluate(subject, fire, 3));
+            Assert.IsFalse(h.TryApply("freeze", cycle, target, 0m));
         }
 
         [TestMethod]
@@ -85,7 +127,9 @@ namespace APISharedTests
             Assert.IsTrue(handle.TryRemove("unit"));
             Assert.AreEqual(3, session.Evaluate(archer, key, 3));
             Assert.IsFalse(RangedTimingNative.Supports(eChimps.CHIMP_TYPE_SWORDSMAN));
-            Assert.IsFalse(RangedTimingNative.Supports(eChimps.CHIMP_TYPE_ARAB_SLINGER));
+            Assert.AreEqual(1, RangedTimingNative.NativeTicks(eChimps.CHIMP_TYPE_ARAB_SLINGER, RangedTimingNative.Aim));
+            Assert.AreEqual(2, RangedTimingNative.NativeTicks(eChimps.CHIMP_TYPE_ARAB_SLINGER, RangedTimingNative.Firing));
+            Assert.AreEqual(7, RangedTimingNative.NativeTicks(eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER, RangedTimingNative.Reload));
         }
     }
 }
