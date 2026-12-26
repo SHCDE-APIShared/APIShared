@@ -234,14 +234,12 @@ occurs after the wrapper returns, or from its exceptional exit after an already
 proven mutation; no original call is retried. Dynamic weapon recipes and both
 ImprovedHunters Tanner routes report the final effective goods selection.
 
-For the existing external Tanner owner, `TryGetNativeDeliveryAdapter` returns a
-permanent native entry with the exact SE stockpile primitive ABI, documented on
-the method. It is only for audited final-delivery sites, never arbitrary goods
-creation. With no enabled observer it forwards entirely natively. ImprovedHunters
-uses it in both permanent routes and calls `ConfirmExternalTannerAdapter` only
-after successful stub publication. APIShared decides at the first mission
-initialization, once every plugin has loaded: without that confirmation it installs
-the ordinary Tanner source itself; the two owners never patch the same span.
+APIShared publishes the Tanner deposit once. ImprovedHunters supplies its permanent
+meat and Vanilla routes through `ProductionGoodsReceived.TryInstallTannerDelivery`.
+Both use the supplied seven-argument relay. Without demand it forwards natively.
+The adapter and confirmation methods remain available for older external owners.
+At first mission initialization the ordinary source is eligible only when no
+custom source or legacy owner has claimed the site.
 
 The event is additive and does not change existing modifier registrations,
 Extender events, production arithmetic or saved production formats. Native source,

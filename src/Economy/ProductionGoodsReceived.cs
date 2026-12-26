@@ -183,6 +183,21 @@ namespace APIShared.Economy
             diagnostic=address==0?"The native production delivery adapter has not initialized.":string.Empty;
             return address!=0;
         }
+        /// <summary>Generates the synchronous native Tanner delivery body under APIShared ownership.</summary>
+        /// <remarks>Trusted x64 only. Preserve the audited state-7 register and stack contract. Route both
+        /// normal and alternate deliveries through the supplied relay. Fall through for the original
+        /// continuation or branch to the audited end after completing the alternate statistics path.</remarks>
+        public delegate void TannerDeliveryEmitter(Iced.Intel.Assembler assembler,
+            ReadOnlySpan<Iced.Intel.Instruction> original, ulong relay);
+
+        /// <summary>Claims the one optional Tanner delivery policy during LibraryLoaded on Unity.</summary>
+        /// <remarks>The deterministic generator runs during preparation and verification. Keep embedded
+        /// data alive for the process even on partial publication. No hot managed callbacks or replay.
+        /// Rejection leaves the caller responsible for keeping its other gates disabled. All peers must agree.</remarks>
+        public static bool TryInstallTannerDelivery(string ownerGuid, string registrationId,
+            TannerDeliveryEmitter emit, out string reason) =>
+            ProductionGoodsReceivedNativeRuntime.TryInstallTannerDelivery(ownerGuid, registrationId, emit, out reason);
+
         /// <summary>Confirms ImprovedHunters' permanently published Tanner delivery source uses the shared adapter in both routes.</summary>
         /// <remarks>Integration handshake, not a general availability override. Call only after all owned Tanner stubs were verified.</remarks>
         public static void ConfirmExternalTannerAdapter() => ProductionGoodsReceivedNativeRuntime.ConfirmExternalTannerAdapter();

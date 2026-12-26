@@ -2683,7 +2683,7 @@ Reference native SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77
 `ProductionGoodsReceivedNativeDefinition` owns only final storage calls: Wood12CA01/16,
 Hunter130AF4/16, Pitch1338D5/16, Hops135998/16, Apple1368E4/22, Cattle137396/22,
 Iron14E011/16, Wheat134A35/16, Miller138272/16, Baker1393BC/16, Ox132E3A/22,
-QuarryGrunt1324F1/22, Brewer13A514/16, and standalone Tanner13EF38/16.
+QuarryGrunt1324F1/22, Brewer13A514/16, and shared Tanner13EF38/16.
 Every block ends in the direct call to `B6100`; the preceding argument loads and
 normal continuation remain unchanged. Full owning-handler instruction packets and
 all native xrefs have no interior target. Source bytes and continuation instructions
@@ -2694,10 +2694,10 @@ Demand zero jumps directly to the existing live Extender entry, without a receip
 managed callback. Demand one enters the shared receipt callback, whose managed
 Original adapter measures the effective tuple and actual original mutation.
 Weapon-workshop sources reuse the existing recipe Deposit owners after their
-filters even when recipe demand is disabled. Tanner's standalone span is skipped
-when ImprovedHunters is discovered; its permanently installed meat and Vanilla
-branches both call the shared relay and confirm publication. Failed external
-publication keeps receipt availability false rather than installing a competing hook.
+filters even when recipe demand is disabled. APIShared validates and owns Tanner 13EF38/16.
+Recheck both branches of ImprovedHunters' registered emitter against the shared
+relay and continuation. A custom emitter does not attest an unmodified weapon
+storage route. Preserve the legacy external-owner handshake for older plugins.
 No source hooks are removed or rewritten after publication; logical demand controls
 observation. Native fixture tests execute both relay branches with all seven inputs
 and the full64-bit result, validate actual backend displacement and generated source

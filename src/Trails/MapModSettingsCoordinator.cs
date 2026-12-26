@@ -47,9 +47,6 @@ namespace ExtendedData
             bool doLeaveOnSteam,
             bool refreshLobbyList);
 
-        private delegate void StartSkirmishGameDelegate(
-            FRONT_Multiplayer self,
-            HUD_IngameMenu.RestartSkirmishMapInfo restartInfo);
 
 
         private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
@@ -61,10 +58,8 @@ namespace ExtendedData
             new Dictionary<ListView, FRONT_Multiplayer>();
         private Hook saveHook;
         private Hook leaveLobbyHook;
-        private Hook startSkirmishGameHook;
         private SaveSaveGameOrMapDelegate saveOriginal;
         private LeaveLobbyDelegate leaveLobbyOriginal;
-        private StartSkirmishGameDelegate startSkirmishGameOriginal;
         private byte[] pendingMapSavePayload;
         private string pendingMapSavePath;
         private bool pendingMapSaveDecision;
@@ -131,10 +126,6 @@ namespace ExtendedData
                 typeof(FRONT_Multiplayer),
                 "LeaveLobby",
                 typeof(bool), typeof(bool));
-            MethodInfo startSkirmishGameMethod = RequireInstanceMethod(
-                typeof(FRONT_Multiplayer),
-                "StartSkirmishGame",
-                typeof(HUD_IngameMenu.RestartSkirmishMapInfo));
 
             bool registered = ModSaveDataAPI.Instance.RegisterModDataHandler(
                 SaveDataIdentifier,
@@ -150,10 +141,7 @@ namespace ExtendedData
             leaveLobbyHook = new Hook(leaveLobbyMethod, (LeaveLobbyDelegate)LeaveLobbyHook);
             leaveLobbyOriginal = leaveLobbyHook.GenerateTrampoline<LeaveLobbyDelegate>();
 
-            startSkirmishGameHook = new Hook(
-                startSkirmishGameMethod,
-                (StartSkirmishGameDelegate)StartSkirmishGameHook);
-            startSkirmishGameOriginal = startSkirmishGameHook.GenerateTrampoline<StartSkirmishGameDelegate>();
+            APIShared.Events.LobbyHooks.RegisterSkirmish("APIShared_Serp", "map-draft", StartSkirmishGameHook, 400);
 
             APIShared.Savegames.SaveLoadDialogEvents.ConfirmMapSettings = ConfirmMapSettings;
             APIShared.Savegames.SaveLoadDialogEvents.Register(TrailIntegration.Owner, "MapAndLordData", new APIShared.Savegames.SaveLoadDialogCallbacks
@@ -360,6 +348,7 @@ namespace ExtendedData
         }
 
         private void StartSkirmishGameHook(
+            Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> startSkirmishGameOriginal,
             FRONT_Multiplayer self,
             HUD_IngameMenu.RestartSkirmishMapInfo restartInfo)
         {

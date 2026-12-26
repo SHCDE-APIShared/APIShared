@@ -97,8 +97,7 @@ namespace APIShared.Buildings.Variants
 
         // ================================================================ player placement
 
-        private delegate void PlaceMapperItem(int item, int x, int y, int size, int player, bool inGameNotEditor, bool constructingOnly, int mouseState);
-        private static readonly ManagedInterceptionHook<PlaceMapperItem> placeHook = new ManagedInterceptionHook<PlaceMapperItem>();
+        private static bool placementRegistered;
         private static readonly BuildingVariantClicks pendingClicks = new BuildingVariantClicks();
         private static int pendingClickCount, clickDepth;
         private static BuildingVariant localPlacement;
@@ -124,10 +123,11 @@ namespace APIShared.Buildings.Variants
             if (!Networking.NativeChoreContext.IsReady) { reason = "The native build orders cannot be read."; return false; }
             try
             {
-                if (!placeHook.IsInstalled)
-                    placeHook.Install(typeof(EngineInterface), nameof(EngineInterface.PlaceMapperItem), typeof(void),
-                        new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool), typeof(int) },
-                        OnPlaceMapperItem, "BuildingVariants.PlaceMapperItem");
+                if (!placementRegistered)
+                {
+                    GameHooks.RegisterPlacement("APIShared_Serp", "building-variant", OnPlaceMapperItem, 300);
+                    placementRegistered = true;
+                }
             }
             catch (Exception error) { reason = "The placement click could not be observed: " + error.Message; return false; }
             Volatile.Write(ref localPlacement, variant);
@@ -145,12 +145,12 @@ namespace APIShared.Buildings.Variants
 
         // Runs the click handler inside the engine monitor, which it takes itself as well, so the build orders it queues
         // can be told apart from all others.
-        private static void OnPlaceMapperItem(int item, int x, int y, int size, int player, bool inGameNotEditor, bool constructingOnly, int mouseState)
+        private static void OnPlaceMapperItem(GameHooks.Placement next, int item, int x, int y, int size, int player, bool inGameNotEditor, bool constructingOnly, int mouseState)
         {
             BuildingVariant variant = Volatile.Read(ref localPlacement);
             if (variant == null || constructingOnly || engineMonitor == null || !Networking.NativeChoreContext.TryGetManager(out long manager))
             {
-                placeHook.Original(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState);
+                next(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState);
                 return;
             }
             lock (engineMonitor)
@@ -160,7 +160,7 @@ namespace APIShared.Buildings.Variants
                 BuildingVariantClicks.Click? outer = clicking;
                 clicking = click;
                 Interlocked.Increment(ref clickDepth);
-                try { placeHook.Original(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState); }
+                try { next(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState); }
                 finally { clicking = outer; Interlocked.Decrement(ref clickDepth); }
                 int after = BuildingVariantChoreQueue.ReadCounter(manager, Marshal.ReadInt32);
                 int command = BuildingVariantChoreQueue.FindQueuedBuild(manager, player, before, after, Marshal.ReadInt32, Marshal.ReadByte, out int slot);

@@ -1613,3 +1613,25 @@ for grouping and the optional ITrailRuleMigration converter.
 [AI procurement](PURCHASE_COSTS.md#ai-procurement) provides optional demand from real payment attempts and custom buy offers.
 
 [PurchaseCosts](PURCHASE_COSTS.md) registers permanent player and variant prices for construction and recruitment materials. Registered virtual and native storage goods are available automatically. GameplayEffects provides temporary material and good multipliers.
+
+## Shared game hooks (0.127.0)
+
+Register on Unity after APIShared startup. Use `APIShared.Events.GameHooks` for
+placement, mapper start, primary input, editor player, camera, building HUD and
+panel, and engine run. Prefer presentation and paint events for observation.
+Lower order wraps higher order, then owner GUID and registration ID break ties.
+Call the supplied continuation synchronously once unless vetoing admission.
+Never retry after an exception. Release scopes in finally and disable through
+state. Registrations last for the process. Keep simulation rules identical on peers.
+
+Use `APIShared.Patching.GameEdits.AfterMapper` for prepared coordinates. Only
+use `GameEdits.Install` for edits of supported original method bodies requiring
+Harmony. Preserve priority and support repeated transpilation. Never install a
+second private detour on a shared target. For Tanner delivery see
+[worker production](WORKER_PRODUCTION_BONUS.md).
+
+Use `APIShared.Events.LobbyHooks` for lobby Update, lobby and AI settings buttons,
+and skirmish start. Forward through the supplied continuation synchronously. An
+outer policy can consume a command before map and trail preparation. Launch
+guards and mission lifecycle run inside those wrappers. Dispose a subscription
+to disable it permanently without detaching the shared hook.

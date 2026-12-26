@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Shared game operations in 0.127.0
+
+- Share lobby update, button, AI settings and skirmish launch hooks across mods and built-in services.
+- Provide ordered placement, editor, camera, HUD and engine wrappers and shared managed edits.
+- Own Tanner delivery for registered alternative production routes. Retain the previous external handshake for older plugins.
+
 ### Movement timing in 0.126.0
 
 - Own the movement deadline once. Pathfinding registers its native preparation through MovementCadence.TryRegisterPreparation. Run speed effects apply after preparation.

@@ -74,9 +74,6 @@ namespace ExtendedData
                 bool trailMaker,
                 int customiseTrailType,
                 int customiseTrailId);
-            private delegate void StartSkirmishGameDelegate(
-                FRONT_Multiplayer self,
-                HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo);
             private delegate void FrontendOpenCustomTrailDelegate(FrontendMenus self, string trailName, int level);
             private delegate void FrontendButtonDelegate(FrontendMenus self, string command);
             private delegate void TrailSelectionDelegate(FrontendMenus self, int missionId, bool fromRealClick);
@@ -128,7 +125,6 @@ namespace ExtendedData
             private LaunchCustomTrailDelegate launchCustomTrailOriginal;
             internal LordDataSyncCoordinator LordDataCoordinator { get; set; }
             private MultiplayerOpenDelegate multiplayerOpenOriginal;
-            private StartSkirmishGameDelegate startSkirmishGameOriginal;
             private FrontendOpenCustomTrailDelegate frontendOpenCustomTrailOriginal;
             private FrontendButtonDelegate frontendButtonOriginal;
             private TrailSelectionDelegate trailSelectionOriginal;
@@ -482,14 +478,7 @@ namespace ExtendedData
                         },
                         null),
                     (MultiplayerOpenDelegate)MultiplayerOpenHook);
-                startSkirmishGameOriginal = InstallHook(
-                    typeof(FRONT_Multiplayer).GetMethod(
-                        "StartSkirmishGame",
-                        BindingFlags.Instance | BindingFlags.NonPublic,
-                        null,
-                        new[] { typeof(HUD_IngameMenu.RestartSkirmishMapInfo) },
-                        null),
-                    (StartSkirmishGameDelegate)StartSkirmishGameHook);
+                APIShared.Events.LobbyHooks.RegisterSkirmish("APIShared_Serp", "trail-settings", StartSkirmishGameHook, 500);
                 frontendOpenCustomTrailOriginal = InstallHook(
                     typeof(FrontendMenus).GetMethod(nameof(FrontendMenus.OpenCustomTrail), new[] { typeof(string), typeof(int) }),
                     (FrontendOpenCustomTrailDelegate)FrontendOpenCustomTrailHook);
@@ -2768,6 +2757,7 @@ namespace ExtendedData
             }
 
             private void StartSkirmishGameHook(
+                Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> startSkirmishGameOriginal,
                 FRONT_Multiplayer self,
                 HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo)
             {

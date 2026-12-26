@@ -277,6 +277,18 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void CustomDeliveryUsesTheSharedRelayButCannotAttestVanillaStoredOutput()
+        {
+            using (var fixture = new TannerReceiptOwnerFixture(custom: true))
+            {
+                fixture.Publish();
+                Assert.IsTrue(fixture.ReceiptOwnerReady);
+                Assert.IsFalse(fixture.PublishedSource);
+                Assert.IsFalse(fixture.Compatible);
+            }
+        }
+
+        [TestMethod]
         public void TannerReceiptCompositionRejectsChangedOrUnavailableOwnedBoundaries()
         {
             using (var fixture = new TannerReceiptOwnerFixture())
@@ -360,7 +372,7 @@ namespace APISharedTests
             internal bool Compatible => WeaponProductionNativeRuntime.HasCompatibleStoredDeliveryRoute(Module, eStructs.STRUCT_TANNERS_WORKSHOP);
             internal unsafe bool Pristine => WeaponProductionNativeDefinition.HasVanillaStoredDeliveryRoute(new ReadOnlySpan<byte>((void*)Module, ImageBytes), eStructs.STRUCT_TANNERS_WORKSHOP);
 
-            internal TannerReceiptOwnerFixture(bool opaqueContinuation = false)
+            internal TannerReceiptOwnerFixture(bool opaqueContinuation = false, bool custom = false)
             {
                 RequireWindowsX64();
                 this.opaqueContinuation = opaqueContinuation;
@@ -410,8 +422,19 @@ namespace APISharedTests
                         new HookTransactionOptions { InstallOnCommit = false, FailureMode = TransactionFailureMode.RollbackAndThrow, OwnsHooks = true,
                             Backend = new NativeDetourBackend(new NativeDetourOptions { SuspendThreadsDuringPatch = false }) },
                         "Private Tanner receipt composition");
+                    if (custom)
+                    {
+                        ProductionGoodsReceived.TannerDeliveryEmitter emit = (a, original, adapter) =>
+                        {
+                            Assert.AreEqual(Address(relay.Address), adapter);
+                            Assert.AreEqual(3, original.Length);
+                            a.nop();
+                            ProductionGoodsReceivedNativeAssembly.Source(a, original, original[2].NextIP, Address(Module), adapter);
+                        };
+                        Field("delivery").SetValue(owner, emit);
+                    }
                     pending.AddInline(handle, HookTarget.FromAddress(Address(Entry)),
-                        (a, original, back) => ProductionGoodsReceivedNativeAssembly.Source(a, original, back, Address(Module), Address(relay.Address)),
+                        (a, original, back) => owner.EmitSource(a, original, back),
                         hookSize: site.Bytes.Length, name: "Actual Tanner receipt source");
                     committed = pending.Commit();
                     Assert.IsTrue(committed.IsCompleteSuccess);

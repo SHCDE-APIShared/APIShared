@@ -1299,9 +1299,11 @@ APIShared.Economy.ProductionGoodsReceipt | public uint TransportUnitGlobalId { g
 APIShared.Economy.ProductionGoodsReceived | public static class APIShared.Economy.ProductionGoodsReceived
 APIShared.Economy.ProductionGoodsReceived | public static bool IsAvailable { get; }
 APIShared.Economy.ProductionGoodsReceived | public static bool TryGetNativeDeliveryAdapter(out ulong address, out string diagnostic)
+APIShared.Economy.ProductionGoodsReceived | public static bool TryInstallTannerDelivery(string ownerGuid, string registrationId, APIShared.Economy.ProductionGoodsReceived.TannerDeliveryEmitter emit, out string reason)
 APIShared.Economy.ProductionGoodsReceived | public static bool TryRegister(string ownerGuid, string registrationId, System.Action<APIShared.Economy.ProductionGoodsReceipt> observer, out APIShared.Economy.ProductionGoodsReceivedRegistration registration, out string diagnostic, int order = 0, System.Action<long, APIShared.GameModes.GameModeSnapshot> onMissionAdmitted = null, System.Action<long> onMissionEnded = null)
 APIShared.Economy.ProductionGoodsReceived | public static string Diagnostic { get; }
 APIShared.Economy.ProductionGoodsReceived | public static void ConfirmExternalTannerAdapter()
+APIShared.Economy.ProductionGoodsReceived.TannerDeliveryEmitter | public delegate void APIShared.Economy.ProductionGoodsReceived.TannerDeliveryEmitter(Iced.Intel.Assembler assembler, System.ReadOnlySpan<Iced.Intel.Instruction> original, ulong relay)
 APIShared.Economy.ProductionGoodsReceivedRegistration | public sealed class APIShared.Economy.ProductionGoodsReceivedRegistration
 APIShared.Economy.ProductionGoodsReceivedRegistration | public void SetEnabled(bool enabled)
 APIShared.Economy.ProductionGoodsReceivedRegistration | public void SetRequiredForMission(bool required, APIShared.GameModes.GameplayModActivationProfile? activation = null)
@@ -1514,9 +1516,32 @@ APIShared.EnemyGateSearchKind | Builder = 0
 APIShared.EnemyGateSearchKind | BuildingApproach = 2
 APIShared.EnemyGateSearchKind | BuildingConsumer = 3
 APIShared.EnemyGateSearchKind | CursorCommand = 4
+APIShared.Events.GameHooks | public static class APIShared.Events.GameHooks
+APIShared.Events.GameHooks | public static void RegisterBuildingHud(string ownerGuid, string registrationId, APIShared.Events.GameHooks.BuildingHudHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterBuildingPanel(string ownerGuid, string registrationId, APIShared.Events.GameHooks.BuildingPanelHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterCamera(string ownerGuid, string registrationId, APIShared.Events.GameHooks.CameraHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterEditorPlayer(string ownerGuid, string registrationId, APIShared.Events.GameHooks.EditorPlayerHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterEngineRun(string ownerGuid, string registrationId, APIShared.Events.GameHooks.EngineRunHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterMapperStart(string ownerGuid, string registrationId, APIShared.Events.GameHooks.MapperStartHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterPlacement(string ownerGuid, string registrationId, APIShared.Events.GameHooks.PlacementHandler handler, int order = 0)
+APIShared.Events.GameHooks | public static void RegisterPrimaryInput(string ownerGuid, string registrationId, APIShared.Events.GameHooks.PrimaryInputHandler handler, int order = 0)
+APIShared.Events.GameHooks.BuildingHudHandler | public delegate void APIShared.Events.GameHooks.BuildingHudHandler(System.Action<CrusaderDE.MainViewModel> next, CrusaderDE.MainViewModel view)
+APIShared.Events.GameHooks.BuildingPanelHandler | public delegate void APIShared.Events.GameHooks.BuildingPanelHandler(System.Action<CrusaderDE.MainViewModel, int, int> next, CrusaderDE.MainViewModel view, int panel, int type)
+APIShared.Events.GameHooks.CameraHandler | public delegate void APIShared.Events.GameHooks.CameraHandler(System.Action<CameraControls2D> next, CameraControls2D camera)
+APIShared.Events.GameHooks.EditorPlayerHandler | public delegate void APIShared.Events.GameHooks.EditorPlayerHandler(System.Action<EditorDirector, int> next, EditorDirector editor, int player)
+APIShared.Events.GameHooks.EngineRunHandler | public delegate int APIShared.Events.GameHooks.EngineRunHandler(System.Func<bool, int> next, bool skip)
+APIShared.Events.GameHooks.MapperStartHandler | public delegate int APIShared.Events.GameHooks.MapperStartHandler(System.Func<int, int> next, int item)
+APIShared.Events.GameHooks.Placement | public delegate void APIShared.Events.GameHooks.Placement(int item, int x, int y, int size, int player, bool inGame, bool preview, int mouse)
+APIShared.Events.GameHooks.PlacementHandler | public delegate void APIShared.Events.GameHooks.PlacementHandler(APIShared.Events.GameHooks.Placement next, int item, int x, int y, int size, int player, bool inGame, bool preview, int mouse)
+APIShared.Events.GameHooks.PrimaryInputHandler | public delegate void APIShared.Events.GameHooks.PrimaryInputHandler(System.Action<EditorDirector, int> next, EditorDirector editor, int state)
 APIShared.Events.InterceptionPreEventArgs | public abstract class APIShared.Events.InterceptionPreEventArgs
 APIShared.Events.InterceptionPreEventArgs | public bool SkipOriginalFunction { get; set; }
 APIShared.Events.InterceptionPreEventArgs | public object State { get; set; }
+APIShared.Events.LobbyHooks | public static class APIShared.Events.LobbyHooks
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterAiButton(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer_AISettings, string>, CrusaderDE.FRONT_Multiplayer_AISettings, string> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterButton(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer, string>, CrusaderDE.FRONT_Multiplayer, string> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterSkirmish(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer, CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo>, CrusaderDE.FRONT_Multiplayer, CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterUpdate(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer>, CrusaderDE.FRONT_Multiplayer> handler, int order = 0)
 APIShared.GameModes.CustomizedLaunchOrigin | public struct APIShared.GameModes.CustomizedLaunchOrigin
 APIShared.GameModes.CustomizedLaunchOrigin | public .ctor(APIShared.GameModes.CustomizedLaunchOriginKind kind, int trailType, int trailId, int missionId, bool restoredFromSave, bool launchPending, bool supportsBuiltInOrigins = true)
 APIShared.GameModes.CustomizedLaunchOrigin | public APIShared.GameModes.CustomizedLaunchOriginKind Kind { get; }
@@ -3702,6 +3727,10 @@ APIShared.ObserverCommandRequest | public int ObserverPlayerId { get; }
 APIShared.ObserverCommandRequest | public int StructureId { get; }
 APIShared.ObserverCommandRequest | public int Value2 { get; }
 APIShared.ObserverCommandRequest | public int ViewedPlayerId { get; }
+APIShared.Patching.GameEdits | public static class APIShared.Patching.GameEdits
+APIShared.Patching.GameEdits | public static void AfterMapper(string ownerGuid, string registrationId, APIShared.Patching.GameEdits.MapperPrepared handler, int order = 0)
+APIShared.Patching.GameEdits | public static void Install(string ownerGuid, string registrationId, System.Reflection.MethodBase target, HarmonyLib.HarmonyMethod prefix = null, HarmonyLib.HarmonyMethod postfix = null, HarmonyLib.HarmonyMethod transpiler = null, HarmonyLib.HarmonyMethod finalizer = null)
+APIShared.Patching.GameEdits.MapperPrepared | public delegate void APIShared.Patching.GameEdits.MapperPrepared(ref int x, ref int y)
 APIShared.Patching.SafeIlHook | public sealed class APIShared.Patching.SafeIlHook
 APIShared.Patching.SafeIlHook | public MonoMod.Cil.ILContext.Manipulator Manipulator { get; }
 APIShared.Patching.SafeIlHook | public System.Reflection.MethodBase Target { get; }

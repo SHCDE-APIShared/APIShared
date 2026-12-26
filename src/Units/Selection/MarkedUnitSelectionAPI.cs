@@ -191,7 +191,9 @@ namespace APIShared
             foreach (int id in ids) if (id > 0) candidates.Add(id);
         }
 
-        private static int OnRun(bool mpFrameSkip)
+        private static int OnRun(bool mpFrameSkip) => Events.GameHooks.InvokeEngineRun(mpFrameSkip);
+
+        internal static int RunWithAdmission(bool mpFrameSkip)
         {
             Economy.WorkerProductionRunGate boundary = Economy.WorkerProductionWorldSafety.RunBoundary;
             return boundary == null ? Economy.WorkerProductionWorldSafety.RunWithoutBoundary(mpFrameSkip) : boundary.Run(mpFrameSkip);
