@@ -254,7 +254,8 @@ namespace APIShared.Buildings
         internal static PurchasePrice CurrentPrice(int player, ConstructionCostTarget target)
         {
             if (building != null && building.Player == player && building.Target.Equals(target))
-                return building.Payment?.Price;
+                // Only the active call sees the stock portion. Keep the receipt at full cost.
+                return building.Payment?.Due;
             if (!PurchaseCosts.BuildingDemand || !target.IsValid || !PricedSession || target.Row == 0x44) return null;
             var order = VariantOrders.Current(player);
             if (order != null && (!order.IsBuilding ||

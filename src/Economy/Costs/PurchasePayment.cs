@@ -15,20 +15,22 @@ namespace APIShared.Costs
         private readonly Dictionary<eGoods,int> undo = new Dictionary<eGoods,int>();
         private bool booked, finished;
 
-        internal PurchasePayment(PurchasePrice price) { Price = price; }
+        internal PurchasePrice Due { get; private set; }
+        internal PurchasePayment(PurchasePrice price) { Price = Due = price; }
 
         internal bool Reserve()
         {
-            if (Price.Maximum() == 0)
-            {
-                if (!Price.IsAI || !AiProcurement.Enabled) return false;
-                AiProcurement.Supply(Price);
-                if (Price.Maximum() == 0) return false;
-            }
             var materials = new Dictionary<eGoods,int>();
             try
             {
-                foreach (var line in Price.Lines)
+                if (Price.Maximum() == 0)
+                {
+                    if (!Price.IsAI || !AiProcurement.Enabled ||
+                        !AiProcurement.TryReserve(Price, out var due, out var release)) return false;
+                    holds.Add(release);
+                    Due = due;
+                }
+                foreach (var line in Due.Lines)
                 {
                     if (PurchaseCosts.Native.TryGetValue(line.Key, out var g))
                     {

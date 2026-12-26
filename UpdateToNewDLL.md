@@ -3824,6 +3824,7 @@ EffectAcceptance.detection and MP-effects-host.
 
 On FBCB9319 verify actual Reserve callers and the live tradepost field at player offset
 01AC. Recheck signed gold at 050C and pending cells at 2A70 against GamePlayerResources.
-Recheck the 3EC90 priority table against all supported HumanConstructionGoods except gold,
-29650 stock-before-payment behavior and the 583C player stride. Preserve nonzero pending
-orders, reject other images through the owning purchase hooks and never order on dry runs.
+Recheck CEB10 division before multiplication, the buy table displacement and the 583C
+player stride. Verify the active construction frame supplies only stock to CC420 and
+C8B3D. Neither the 3EC90 pending queue nor 29650 should be entered for direct supplies.
+Test full storage, rollback, unchanged pending cells and dry runs.

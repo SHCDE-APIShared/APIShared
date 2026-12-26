@@ -10,16 +10,40 @@ namespace APISharedTests
     public sealed class PurchaseTests
     {
         [TestMethod]
-        public void ProcurementOnlyFillsMissingTradableQuantities()
+        public void ProcurementUsesStockFirstAndLeavesTheFullReceipt()
         {
+            var price = new PurchasePrice(2, true, default, default, null) { Customized = true };
             foreach (var g in APIShared.Buildings.HumanConstructionGoods.All)
+                price.Lines.Add(g.ToString(), 5);
+            int Count(string key) => key == nameof(eGoods.STORED_GOLD) ? 5 : 2;
+            long Cost(string key, int n) => n * 4L;
+            int expected = (price.Lines.Count - 1) * 12;
+            Assert.IsFalse(AiProcurement.Plan(price, expected - 1, Count, Cost, out var none, out int debit));
+            Assert.IsNull(none);
+            Assert.AreEqual(0, debit);
+            Assert.IsTrue(AiProcurement.Plan(price, expected, Count, Cost, out var due, out debit));
+            Assert.AreEqual(expected, debit);
+            Assert.AreEqual(price.Lines.Count, due.Lines.Count);
+            foreach (var key in price.Lines.Keys)
             {
-                Assert.AreEqual(g == eGoods.STORED_GOLD ? 0 : 3, AiProcurement.Request(g, 5, 2, 0));
-                Assert.AreEqual(0, AiProcurement.Request(g, 5, 2, 1));
-                Assert.AreEqual(0, AiProcurement.Request(g, 5, 5, 0));
-                Assert.AreEqual(0, AiProcurement.Request(g, 5, -1, 0));
+                Assert.AreEqual(Count(key), due.Get(key));
+                Assert.AreEqual(5, price.Get(key));
             }
-            Assert.AreEqual(0, AiProcurement.Request(eGoods.STORED_NULL, 3, 0, 0));
+            Assert.IsFalse(AiProcurement.Plan(price, int.MaxValue, _ => 0, Cost, out _, out _));
+            Assert.IsFalse(AiProcurement.Plan(price, int.MaxValue, Count, (_, n) => long.MaxValue, out _, out _));
+        }
+
+        [TestMethod]
+        public void ProcurementSkipsStorageAndRejectsClosedOffers()
+        {
+            var price = new PurchasePrice(2, true, default, default, null) { Customized = true };
+            price.Lines.Add("mod/test/cloth", 4);
+            Assert.IsFalse(AiProcurement.Plan(price, 100, _ => 0, (_, n) => -1, out _, out _));
+            Assert.IsTrue(AiProcurement.Plan(price, 20, _ => 0, (_, n) => n * 5, out var due, out int debit));
+            Assert.AreEqual(20, debit);
+            Assert.AreEqual(0, due.Lines.Count);
+            price.Customized = false;
+            Assert.IsFalse(AiProcurement.Plan(price, 100, _ => 0, (_, n) => n, out _, out _));
             Assert.IsFalse(AiProcurement.TryOffer(default, _ => 1));
             var id = new CustomGoodId("test.ai.supply", "silk");
             Assert.IsFalse(AiProcurement.TryOffer(id, null));

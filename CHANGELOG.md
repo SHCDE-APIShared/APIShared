@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Direct AI supplies in 0.118.1
+
+- Use existing stock first and charge missing materials at the current market price within the purchase. Release the charge on failure. No new pending orders or storage slots are needed.
+
 ### Direct gate damage in 0.118.0
 
 - DrawbridgeProtection and DamageModifiers now share the direct building hit. Protection alone requires no managed damage callbacks.

@@ -36,88 +36,96 @@ namespace APIShared.Costs
             }
         }
 
-        // Every supported native material except gold occurs in 3EC90's priority list.
-        // Leave existing orders and their BugfixesAndQoL provenance entirely alone.
-        internal static int Request(eGoods good, int required, int stock, uint pending) =>
-            pending == 0 && stock >= 0 && required > stock && required <= 10000 &&
-            good != eGoods.STORED_GOLD && Buildings.HumanConstructionGoods.IsSupported(good)
-                ? required - stock : 0;
-
-        internal static unsafe void Supply(PurchasePrice price)
+        // Only inventory already owned by the player goes through the normal material
+        // debits. Missing goods go directly to the order, never through an AI stockpile.
+        // Keep the full receipt immutable for demolition and other quote consumers.
+        internal static bool Plan(PurchasePrice price, long budget, Func<string, int> balance,
+            Func<string, int, long> quote, out PurchasePrice due, out int charge)
         {
+            due = null;
+            charge = 0;
+            if (budget < 0 || !price.IsAI || !price.Customized) return false;
+            var stock = new PurchasePrice(price.Player, true, price.Building, price.Unit, price.Variant) { Customized = true };
+            long total = 0;
+            foreach (var line in price.Lines)
+            {
+                int available = balance(line.Key);
+                if (available < 0) return false;
+                int take = Math.Min(available, line.Value);
+                if (take > 0) stock.Lines.Add(line.Key, take);
+                if (take == line.Value) continue;
+                if (line.Value > 10000 || line.Key == nameof(eGoods.STORED_GOLD)) return false;
+                long cost = quote(line.Key, line.Value - take);
+                if (cost < 0 || cost > budget - total || cost > int.MaxValue - total) return false;
+                total += cost;
+            }
+            due = stock;
+            charge = (int)total;
+            return true;
+        }
+
+        private static long Quote(int player, string key, int count)
+        {
+            if (PurchaseCosts.Native.TryGetValue(key, out var native))
+            {
+                // Same events, player price and temporary modifiers as CEB10. Use
+                // division before multiplication and reject overflow before booking.
+                var manager = GamePlayerManagerAPI.Instance.GetPlayerManager();
+                if (manager == IntPtr.Zero) return -1;
+                return Economy.MarketPriceEvents.Dispatch(Economy.MarketPriceDirection.Buy,
+                    manager, player, (int)native, count, (m, p, g, n) =>
+                        checked((Economy.MarketEffects.Read(m, g, true) / 5) * n));
+            }
+            var good = PurchaseCosts.Find(key);
+            if (good == null) return -1;
+            Func<int, int> offer;
+            lock (offers) if (!offers.TryGetValue(key, out offer)) return -1;
+            int unit = offer(player);
+            if (unit <= 0) return -1;
+            var session = GameEffects.Current;
+            if (session != null && session.Has(EffectCatalog.MarketPrice))
+                unit = session.Evaluate(EffectSubject.Player(player), EffectCatalog.MarketPrice, unit,
+                    new EffectContext(EffectAxis.Good, good.Effect).And(EffectAxis.Trade, EffectContext.Buy));
+            return (long)count * unit;
+        }
+
+        internal static unsafe bool TryReserve(PurchasePrice price, out PurchasePrice due, out Func<bool, bool> finish)
+        {
+            due = null;
+            finish = null;
+            var bank = Economy.GoodsWalletNative.Instance;
+            var world = bank.World;
             if (!enabled || !price.IsAI || !price.Customized || buying ||
-                Multiplayer.MultiplayerResyncEvents.IsInProgress || Economy.GoodsWalletNative.Instance.World == null ||
-                !(Economy.GoodsWalletNative.Instance.EngineMonitor is object monitor) || !Monitor.IsEntered(monitor)) return;
+                Multiplayer.MultiplayerResyncEvents.IsInProgress || world == null ||
+                !(bank.EngineMonitor is object monitor) || !Monitor.IsEntered(monitor)) return false;
             int player = price.Player;
-            if (!Economy.GoodsWalletNative.Instance.TryGetGoldCell(player, out var wallet) ||
+            if (!bank.TryGetGoldCell(player, out var wallet) ||
                 !GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out var r) || r == null ||
                 wallet != &r->r_TotalGoodsGold ||
                 !BuildingAccess.TryGetById((int)r->r_TradePostId, out var market, out _) ||
                 market->r_AliveState != AliveState.IsAlive || market->r_BuildingType != eStructs.STRUCT_TRADEPOST ||
-                market->r_PlayerIdOwner != player) return;
+                market->r_PlayerIdOwner != player) return false;
             buying = true;
             try
             {
                 int reserve = price.Building.IsValid ? price.Amount(eGoods.STORED_GOLD) :
                     Recruitment.RecruitmentGold.Quote(player, price.Unit, price.Variant);
-                if (r->r_TotalGoodsGold < reserve) return;
-                // Check the whole basket before spending. Never order equipment or a horse
-                // inferred from a carrier. The original recruitment routine owns those.
-                eGoods missing = eGoods.STORED_NULL;
-                int required = 0, available = 0;
-                long budget = r->r_TotalGoodsGold - (long)reserve;
-                List<(PurchaseGood good, int count, int gold)> purchases = null;
-                foreach (var line in price.Lines)
+                if (!Plan(price, (long)*wallet - reserve, key => PurchaseCosts.Balance(player, key),
+                    (key, n) => Quote(player, key, n), out due, out int charge)) return false;
+                if (!ReferenceEquals(world, bank.World) || !bank.TryGetGoldCell(player, out var current) ||
+                    current != wallet || (long)*current - reserve < charge) return false;
+                finish = success =>
                 {
-                    int stock = PurchaseCosts.Balance(player, line.Key);
-                    if (stock >= line.Value) continue;
-                    if (stock < 0 || line.Value > 10000) return;
-                    if (PurchaseCosts.Native.TryGetValue(line.Key, out var native))
-                    {
-                        if (missing == eGoods.STORED_NULL)
-                        {
-                            missing = native;
-                            required = line.Value;
-                            available = stock;
-                        }
-                        continue;
-                    }
-                    var good = PurchaseCosts.Find(line.Key);
-                    if (good == null) return;
-                    Func<int, int> offer;
-                    lock (offers) if (!offers.TryGetValue(line.Key, out offer)) return;
-                    int unit = offer(player);
-                    if (unit <= 0) return;
-                    var session = GameEffects.Current;
-                    if (session != null && session.Has(EffectCatalog.MarketPrice))
-                        unit = session.Evaluate(EffectSubject.Player(player), EffectCatalog.MarketPrice, unit,
-                            new EffectContext(EffectAxis.Good, good.Effect).And(EffectAxis.Trade, EffectContext.Buy));
-                    int count = line.Value - stock;
-                    long total = (long)count * unit;
-                    if (total < 0 || total > budget) return;
-                    budget -= total;
-                    if (purchases == null) purchases = new List<(PurchaseGood, int, int)>();
-                    purchases.Add((good, count, (int)total));
-                }
-                if (missing != eGoods.STORED_NULL)
-                {
-                    // FBCB9319, offset 2A70, the game owns persistence, priority, lot pricing and payment.
-                    uint* pending = &r->r_AIPendingMarketPurchaseAmountNull + (int)missing;
-                    int quantity = Request(missing, required, available, *pending);
-                    if (quantity > 0) *pending = (uint)quantity;
-                    return;
-                }
-                if (purchases == null) return;
-                foreach (var buy in purchases)
-                {
-                    // Return is the existing positive, capacity-checked inventory operation.
-                    // A completed trade remains in stock even when the subsequent order fails.
-                    if (r->r_TotalGoodsGold - (long)reserve < buy.gold ||
-                        !buy.good.Return(player, buy.count)) return;
-                    *wallet -= buy.gold;
-                }
+                    if (success || charge == 0) return true;
+                    if (!ReferenceEquals(world, bank.World) || !bank.TryGetGoldCell(player, out var cell) ||
+                        *cell > int.MaxValue - charge) return false;
+                    *cell += charge;
+                    return true;
+                };
+                *current -= charge;
+                return true;
             }
-            catch (Exception ex) { Health.HealthRuntime.Report("AI procurement", ex); }
+            catch (Exception ex) { Health.HealthRuntime.Report("AI procurement", ex); return false; }
             finally { buying = false; }
         }
     }
