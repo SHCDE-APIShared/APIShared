@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Workshop updates in 0.102.9
+
+- Explain when repeated Script Extender installation failures leave Workshop updates pending and how to resume updates safely.
+
 ### Movement timing in 0.102.8
 
 - Own the movement deadline once. Pathfinding registers its native preparation through MovementCadence.TryRegisterPreparation.

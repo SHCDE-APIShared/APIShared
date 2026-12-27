@@ -15,6 +15,27 @@ namespace APIShared.Workshop
     }
     internal static class WorkshopDiagnostics
     {
+        // SHCDE-SE 2.15.2 rebuilds staging before checking its consecutive attempt counter.
+        // Never reset the counter or deploy a second installer over pending changes.
+        internal static string StagingReason(string seRoot)
+        {
+            const string ordinary = "Script Extender staging directory exists";
+            string staging = WorkshopPaths.Inside(seRoot, ".staging");
+            if (!Directory.Exists(staging)) return null;
+            try {
+                string counter = Path.Combine(seRoot, ".deploy_attempts");
+                if (!File.Exists(counter) || (File.GetAttributes(counter) & FileAttributes.ReparsePoint) != 0 ||
+                    new FileInfo(counter).Length > 64 || !int.TryParse(File.ReadAllText(counter).Trim(), out int attempts) ||
+                    attempts < 3 || !Directory.EnumerateFileSystemEntries(staging).Any()) return ordinary;
+                return "SE_DEPLOYMENT_PENDING: Script Extender has staged changes after " + attempts +
+                    " deployment attempts. APIShared updates are paused. Check LogOutput.log for the Script Extender deployment error. " +
+                    "Close the game, back up your settings and resolve the installation problem before retrying. " +
+                    "If Script Extender reports that it stopped retrying, follow its _SE/.deploy_attempts instructions.";
+            } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+                return ordinary + " (could not inspect deployment state: " + ex.Message + ")";
+            }
+        }
+
         private const string BlockKey = "APIShared.Workshop.Blocked";
         private const string ConflictKey = "APIShared.Workshop.Conflicts";
         internal static void MarkBlocked(Exception exception) => exception.Data[BlockKey] = true;

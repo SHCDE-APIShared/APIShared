@@ -26,6 +26,16 @@ agent to commit or publish without a request from the user.
 
 These notes add no prescribed folder layout or AI-specific workflow.
 
+## External mod compatibility (mandatory)
+
+Support compatible older and future builds by checking the relevant loaded behavior,
+signatures and active hooks. Silently disabling integration on version, module ID,
+hash or contract mismatch is unacceptable. A fixed package restriction requires a
+documented technical necessity and a diagnostic naming the mod, detected version,
+affected feature, reason and effect. Preserve game binary safety checks. Report
+known unnecessary repairs as info, unknown contracts as warnings and installation
+failures, live conflicts or loss of agreed multiplayer safety as errors.
+
 ## Shared services and consumer compatibility
 
 - Check the API catalog, integration guide and architecture before extending a

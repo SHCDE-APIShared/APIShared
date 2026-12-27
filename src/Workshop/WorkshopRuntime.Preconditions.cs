@@ -59,7 +59,8 @@ namespace APIShared.Workshop
             if (IsExternallyManaged) reasons.Add("external management (SCDEModManagerLaunchId)");
             if (startupDownloadPending) reasons.Add("downloads were pending at Steam initialization; another startup is required: " + startupPendingItems);
             if (!allowActiveMission && MissionLifecycleService.HasContext) reasons.Add("active mission");
-            if (Directory.Exists(WorkshopPaths.Inside(Paths.GameRootPath, "_SE/.staging"))) reasons.Add("Script Extender staging directory exists");
+            string staging = WorkshopDiagnostics.StagingReason(WorkshopPaths.Inside(Paths.GameRootPath, "_SE"));
+            if (staging != null) reasons.Add(staging);
             if (reasons.Count != 0) throw WorkshopDiagnostics.Blocked(string.Join("; ", reasons));
             var subscriptions = Subscriptions();
             var pending = subscriptions.Where(s => (s.State & (EItemState.k_EItemStateNeedsUpdate | EItemState.k_EItemStateDownloading | EItemState.k_EItemStateDownloadPending)) != 0).ToArray();
