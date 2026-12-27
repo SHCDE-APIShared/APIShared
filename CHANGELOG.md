@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Workshop updates in 0.102.6.1
+
+- Explain when repeated Script Extender installation failures leave Workshop updates pending and how to resume updates safely.
+
 ### Multiplayer compatibility in 0.102.6
 
 - Allow multiplayer maps to start with the older standalone Extended Data mod by requesting lobby reports only from the active provider.

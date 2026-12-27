@@ -5,6 +5,32 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 public sealed class WorkshopDiagnosticsTests
 {
     [TestMethod]
+    public void DeploymentDiagnosisRequiresStagedChangesAndRepeatedAttempts()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try {
+            string counter = Path.Combine(root, ".deploy_attempts");
+            string staging = Path.Combine(root, ".staging");
+            File.WriteAllText(counter, "3");
+            Assert.IsNull(WorkshopDiagnostics.StagingReason(root));
+            Directory.CreateDirectory(staging);
+            const string ordinary = "Script Extender staging directory exists";
+            Assert.AreEqual(ordinary, WorkshopDiagnostics.StagingReason(root));
+            File.WriteAllText(Path.Combine(staging, "delete_list.txt"), "pending");
+            foreach (string value in new[] { "0", "2", "invalid", "-1" }) {
+                File.WriteAllText(counter, value);
+                Assert.AreEqual(ordinary, WorkshopDiagnostics.StagingReason(root));
+            }
+            File.WriteAllText(counter, "3");
+            string reason = WorkshopDiagnostics.StagingReason(root);
+            StringAssert.Contains(reason, "SE_DEPLOYMENT_PENDING");
+            StringAssert.Contains(reason, "_SE/.deploy_attempts");
+            Assert.AreEqual("3", File.ReadAllText(counter));
+            Assert.AreEqual(WorkshopDiagnosticLevel.Warning, WorkshopDiagnostics.Level(WorkshopDiagnostics.Blocked(reason)));
+        } finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public void ReportsEveryPluginAndAssetConflictAndKeepsExceptionType()
     {
         string game = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "WorkshopDiagnostics"));
