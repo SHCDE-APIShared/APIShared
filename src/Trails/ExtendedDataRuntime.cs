@@ -733,6 +733,8 @@ namespace ExtendedData
         private void CompleteButton(Action<FRONT_Multiplayer, string> original, FRONT_Multiplayer self, string command)
         {
             if (!IsStartCommand(command) || self?.closePanelDisplayed == true) original(self, command);
+            else if (!missionSettingsCoordinator.EnsureCoopPartnerSetup(self))
+                BlockLaunch(command, APIShared.Localization.UiText.Get("ExtendedData.CustomizeRetry"));
             else FinishTrailButton(original, self, command);
         }
 
