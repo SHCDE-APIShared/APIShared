@@ -14,16 +14,17 @@ internal static partial class Program
     {
         internal readonly IntPtr Slot = Marshal.AllocHGlobal(8), Header = Marshal.AllocHGlobal(WorkerProductionHotAssembly.HeaderSize),
             Fault = Marshal.AllocHGlobal(32), Ai = Marshal.AllocHGlobal(36), OriginalUnit = Marshal.AllocHGlobal(4), Effect = Marshal.AllocHGlobal(8);
+        internal readonly IntPtr Miller = Marshal.AllocHGlobal(8);
         internal IntPtr Table, FearTable;
         internal WorkerProductionHotAddresses Addresses => new WorkerProductionHotAddresses(
             (ulong)Slot.ToInt64(), (ulong)WorkerProductionStateStore.RowsAddress.ToInt64(),
-            (ulong)WorkerProductionStateStore.ControlAddress.ToInt64(), (ulong)Fault.ToInt64(), (ulong)Ai.ToInt64(), (ulong)OriginalUnit.ToInt64(), (ulong)Effect.ToInt64());
+            (ulong)WorkerProductionStateStore.ControlAddress.ToInt64(), (ulong)Fault.ToInt64(), (ulong)Ai.ToInt64(), (ulong)OriginalUnit.ToInt64(), (ulong)Effect.ToInt64(), (ulong)Miller.ToInt64());
         internal HotConfiguration()
         {
             Marshal.WriteInt64(Slot, Header.ToInt64());
             Marshal.WriteInt64(Header, WorkerProductionHotAssembly.FearTableOffset, 0);
             Marshal.WriteInt32(Header, WorkerProductionHotAssembly.FearHasNegativeOffset, 0);
-            Marshal.WriteInt32(OriginalUnit, 0); Marshal.WriteInt64(Effect, 0);
+            Marshal.WriteInt32(OriginalUnit, 0); Marshal.WriteInt64(Effect, 0); Marshal.WriteInt64(Miller, 0);
             for (int n = 0; n < 36; n += 4) Marshal.WriteInt32(Ai, n, 0);
             ResetFault();
         }
@@ -61,7 +62,7 @@ internal static partial class Program
         {
             if (Table != IntPtr.Zero) Marshal.FreeHGlobal(Table);
             if (FearTable != IntPtr.Zero) Marshal.FreeHGlobal(FearTable);
-            Marshal.FreeHGlobal(Slot); Marshal.FreeHGlobal(Header); Marshal.FreeHGlobal(Fault); Marshal.FreeHGlobal(Ai); Marshal.FreeHGlobal(OriginalUnit); Marshal.FreeHGlobal(Effect);
+            Marshal.FreeHGlobal(Slot); Marshal.FreeHGlobal(Header); Marshal.FreeHGlobal(Fault); Marshal.FreeHGlobal(Ai); Marshal.FreeHGlobal(OriginalUnit); Marshal.FreeHGlobal(Effect); Marshal.FreeHGlobal(Miller);
         }
     }
 

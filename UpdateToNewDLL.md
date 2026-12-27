@@ -3699,6 +3699,9 @@ recheck these paths alongside [runtime effects](docs/EFFECTS.md#live-values).
   worker selection at 0x18D940 and the extended quantizer. The scoped 32-byte entry
   holds whole, numerator, denominator, input and global ID. It lives only through the
   synchronous call under the engine lock. No pointer is saved. Check Miller separately.
+  At 0x1380A1 resolve the actual mill only for a new flour batch before quantization.
+  Recheck Win64 stack and SIMD preservation, retry flag 4 and the unchanged pickup,
+  delivery and finish sites 0x138162, 0x138290 and 0x1383AF.
   Run Core.Tests, APISharedTests and WorkerProductionBonus.NativeTests before game tests.
 
 ## Temporary market lots

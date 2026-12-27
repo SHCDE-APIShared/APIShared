@@ -29,7 +29,8 @@ namespace APIShared.Economy
             var one = ValueModifierContribution.Factor(1m);
             var roles = new Dictionary<eChimps, WorkerProductionValues>();
             foreach (var role in WorkerProductionModifiers.SupportedWorkers)
-                if (role != eChimps.CHIMP_TYPE_MILLER) roles.Add(role, new WorkerProductionValues(one, one));
+                roles.Add(role, new WorkerProductionValues(one, one));
+            Marshal.WriteIntPtr(WorkerProductionRuntime.MillerSlot, Marshal.GetFunctionPointerForDelegate(Flour));
             handle.SetProfile(new WorkerProductionProfile(roles) { RuntimeEffects = true });
             return true;
         }
@@ -52,11 +53,21 @@ namespace APIShared.Economy
             *slot = 0;
             try
             {
-                try { if (Prepare(input, entry)) *slot = (long)entry; }
+                try { if (Prepare(*(int*)WorkerProductionYieldContext.OriginalUnitAddress, input, entry, false)) *slot = (long)entry; }
                 catch (Exception error) { Health.HealthRuntime.Report("production effect", error); }
                 return original(id, input, bonus);
             }
             finally { *slot = previous; }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int MillerCall(int actor, long* entry);
+        private static readonly MillerCall Flour = PrepareFlour;
+
+        private static int PrepareFlour(int actor, long* entry)
+        {
+            try { return Prepare(actor, 1, entry, true) ? 1 : 0; }
+            catch (Exception error) { Health.HealthRuntime.Report("flour effect", error); return 0; }
         }
 
         // Final goods only. Multi-product workshops and replacement recipes need
@@ -78,21 +89,20 @@ namespace APIShared.Economy
             [eChimps.CHIMP_TYPE_HUNTER] = Output(eGoods.STORED_FOOD_MEAT)
         };
 
-        private static bool Prepare(int input, long* entry)
+        private static bool Prepare(int actor, int input, long* entry, bool flour)
         {
             var session = GameEffects.Current;
             if (session == null || !session.Has(EffectCatalog.Production) ||
                 (uint)input > WorkerProductionCompiler.MaximumInput) return false;
             var rules = WorkerProductionRuntime.ActiveOutput;
             if (rules == null || !rules.HasBaseContributions) return false;
-            int actor = *(int*)WorkerProductionYieldContext.OriginalUnitAddress;
             if (!UnitAccess.TryGetById(actor, out GameUnit* worker, out _) ||
                 worker->r_ControllableForPlayerId < 1 || worker->r_ControllableForPlayerId > GamePlayerManagerAPI.MAX_PLAYERS ||
                 !GameEffects.TryGet(EffectDomain.Building, worker->r_LinkedProductionBuildingId, out var home) ||
                 home.GlobalId != worker->r_LinkedProductionBuildingGlobalId || home.Owner != worker->r_ControllableForPlayerId) return false;
             var role = worker->r_UnitChimp;
             if (role == eChimps.CHIMP_TYPE_QUARRY_OX) role = eChimps.CHIMP_TYPE_QUARRY_GRUNT;
-            if (role == eChimps.CHIMP_TYPE_MILLER || !WorkerProductionCompiler.IsWorker(role)) return false;
+            if ((role == eChimps.CHIMP_TYPE_MILLER) != flour || !WorkerProductionCompiler.IsWorker(role)) return false;
             Outputs.TryGetValue(role, out var output);
             if (!session.Applies(home, EffectCatalog.Production, output)) return false;
             var basis = rules.GetEntry(role, WorkerProductionRuntime.IsAiRole(home.Owner), input);

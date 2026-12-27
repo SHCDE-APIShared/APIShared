@@ -367,6 +367,10 @@ the Extender field type or the event's target. This distinction also prevents a
 redirected target from leaving an empty physical worker without its completion.
 Miller's separate actual-output site uses baseline one after manufacturing;
 its wheat-pickup helper result remains discarded as in Vanilla.
+With [Production effects](EFFECTS.md#live-values) enabled, the linked mill's
+factor scales that permanent flour output before the usual worker credit step.
+The first storage search fixes the batch. Further searches and delivery trips
+keep its amount even when the effect expires. No wheat intake is multiplied.
 
 Field workers keep the outgoing route Vanilla already created. After successful
 arrival, completed empty cargo enters the full existing work-finished branch

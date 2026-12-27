@@ -8,14 +8,15 @@ namespace APIShared.Economy
 {
     internal readonly struct WorkerProductionHotAddresses
     {
-        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0, ulong effectSlot=0)
-        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; EffectSlot=effectSlot; }
+        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0, ulong effectSlot=0, ulong millerSlot=0)
+        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; EffectSlot=effectSlot; MillerSlot=millerSlot; }
         internal ulong ConfigurationSlot { get; }
         internal ulong Rows { get; }
         internal ulong StoreControl { get; }
         internal ulong Fault { get; }
         internal ulong AiLineup { get; }
         internal ulong OriginalUnit { get; }
+        internal ulong MillerSlot { get; }
         internal ulong EffectSlot { get; }
         internal bool IsDefined => ConfigurationSlot != 0;
     }
