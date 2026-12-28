@@ -490,7 +490,9 @@ namespace APIShared
                 {
                     if (!FingerprintMatches(false)) throw new InvalidOperationException("Confirmed client settings changed.");
                 }
-                else if (FingerprintMatches(false) && ModSettings.ModSettingsApplication.PrepareLaunch() && FingerprintMatches(true))
+                else if (!FingerprintMatches(false) || !ModSettings.ModSettingsApplication.PrepareLaunch() || !FingerprintMatches(true))
+                    waitingReason = null;
+                else
                 {
                     if (!AdvanceHostRecord()) return;
                     if (!Economy.WorkerProductionAgreement.TryPrepareSaveAdmission(localSavePath, out bool productionWaiting, out string productionReason))
@@ -524,7 +526,23 @@ namespace APIShared
 
         private static void AnnounceWaiting()
         {
-            if (pending == null || !attemptHost || released || loading || DateTime.UtcNow < waitNoticeAt) return;
+            if (pending == null || released || loading || DateTime.UtcNow < waitNoticeAt) return;
+            if (!attemptHost)
+            {
+                // A host timeout only identifies the missing peer. Record the local
+                // admission step without sending another message or opening a dialog.
+                string local = acknowledged ? "acknowledgement submitted" :
+                    !fingerprintMatched ? "settings fingerprint" :
+                    waitingReason ?? "applying settings";
+                if (announcedWaiting != local)
+                {
+                    announcedWaiting = local;
+                    waitNoticeAt = DateTime.UtcNow.AddSeconds(5);
+                    NativeApiLog.Info(log, "SAVE_SETTINGS_WAITING role=client attempt=" + attempt +
+                        " save=" + pending.SaveName + " reason=" + local);
+                }
+                return;
+            }
             string reason = waitingReason ?? (agreement.Ready ? UiText.Get("LobbyLaunch.MapConfigurationWaiting") :
                 UiText.Get("LobbyLaunch.MapAwaitingPeer", "Peers", string.Join(", ", agreement.Unconfirmed.Select(LobbyReadinessSupport.PlayerName))));
             if (announcedWaiting == reason) return;

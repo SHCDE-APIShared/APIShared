@@ -21,6 +21,7 @@ internal static class PreparedSaveReadinessTests
         // In particular there is no copied peer/error/READY or file-mask policy.
         string fixture = """
 using System; using System.Collections.Generic; using System.Linq; using System.IO;
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Lobby; using APIShared.Savegames;
 namespace APIShared.Lobby {
  public enum LobbyLaunchGuardState { Ready, Waiting, Rejected }

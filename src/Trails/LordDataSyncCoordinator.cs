@@ -775,6 +775,8 @@ namespace ExtendedData
                 !string.Equals(packageManifest.Digest, next.Digest, StringComparison.Ordinal);
             if (!string.Equals(settings.LordPackageManifest, next.WireJson, StringComparison.Ordinal))
                 settings.LordPackageManifest = next.WireJson;
+            else if (source == "multiplayer-save")
+                settings.RepublishSavedLordSetting(nameof(settings.LordPackageManifest));
             if (!string.Equals(settings.LordPackageManifest, next.WireJson, StringComparison.Ordinal))
                 throw new InvalidOperationException("The host Lord package setting rejected the manifest.");
             packageManifest = next;
@@ -1483,6 +1485,8 @@ namespace ExtendedData
             }
             if (!string.Equals(settings.LordDataSnapshot, snapshot.WireJson, StringComparison.Ordinal))
                 settings.LordDataSnapshot = snapshot.WireJson;
+            else if (source == "multiplayer-save" || source == "legacy-save")
+                settings.RepublishSavedLordSetting(nameof(settings.LordDataSnapshot));
             if (!string.Equals(settings.LordDataSnapshot, snapshot.WireJson, StringComparison.Ordinal))
                 throw new InvalidOperationException("The host Lord-data Modsetting rejected the snapshot.");
             error = string.Empty;

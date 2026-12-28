@@ -231,6 +231,13 @@ namespace ExtendedData
 
         public string[] LordDataStatusData { get; } = new string[9];
 
+        // An identical setting may last have been broadcast before the peer joined.
+        // Repeat only the outbound notification, never reset or mutate the saved values.
+        internal void RepublishSavedLordSetting(string property)
+        {
+            if (CanMutateSetting(property)) OnPropertyChanged(property);
+        }
+
         [SyncHostOnly, DoNotPersist]
         public string LordPackageManifest
         {

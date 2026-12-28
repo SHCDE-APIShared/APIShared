@@ -59,6 +59,7 @@ internal static class MissingMissionProviderTests
         // context, logging and UI boundaries are doubled; there is no Unity/Noesis startup.
         string fixture = """
 using System; using System.Collections.Generic; using System.Linq; using System.IO;
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using ExtendedData; using ExtendedData.Core; using APIShared.ModSettings;
 namespace APIShared.Localization { static class UiText { public static string Get(string key)=>"Missing: {Mods}"; } }
 namespace APIShared.Internal {
