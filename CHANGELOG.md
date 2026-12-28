@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Workshop bootstrap in 0.102.11
+
+- Include long-path file access in standalone Workshop bootstraps so their language selection works without APIShared installed.
+
 ### Runtime file paths in 0.102.10
 
 - Save and reload settings and presets in long profile paths. Preserve the original if a backup fails and support long paths for runtime files and Workshop operations.
