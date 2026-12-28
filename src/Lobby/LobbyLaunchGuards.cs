@@ -146,6 +146,17 @@ namespace APIShared.Lobby
             bool agreement = LobbyLaunchGuardRegistry.RequiresPeerAgreement(command,
                 !ReferenceEquals(self, null), FRONT_Multiplayer.skirmishGame,
                 !ReferenceEquals(self, null) && self.singlePlayerCoop);
+            // The lobby still displays a map during save admission. A late Ready or Start
+            // must not replace the prepared save with that map or launch it after a rejection.
+            var save = Savegames.MultiplayerSavePreparation.Current;
+            if (save != null && LobbyLaunchGuardRegistry.ConflictsWithSave(command, agreement,
+                self?.currentLobby?.identifier ?? 0, save))
+            {
+                NativeApiLog.Info(Log, "LOBBY_ACTION_IGNORED command=" + command + " lobby=" + save.LobbyId +
+                    " reason=save-in-progress attempt=" + save.OperationId + " phase=" + save.Phase +
+                    " save=" + save.SaveName + " map=" + self.currentLobby.mapFileName);
+                return;
+            }
             // Production and other guards may open the selected file. Report a path
             // rejection before they can replace it with a generic file-read error.
             if (MapLoadPolicy.HasProvider && !ReferenceEquals(self, null) && command != "COOP_START" &&
@@ -305,6 +316,9 @@ namespace APIShared.Lobby
             operation = LobbyLaunchOperation.Start;
             return command == "Play" || command == "COOP_START";
         }
+        internal static bool ConflictsWithSave(string command, bool networked, ulong lobbyId,
+            Savegames.MultiplayerSavePreparationSnapshot save) =>
+            networked && lobbyId != 0 && save?.LobbyId == lobbyId && TryGetOperation(command, out _);
         internal static bool ShouldCheck(string command, bool ready, bool locked, bool closing) =>
             !closing && !(command == "Ready" && ready) && !(command == "ReadyLock" && locked);
         internal static bool RequiresPeerAgreement(string command, bool hasReceiver, bool skirmish, bool singlePlayerCoop) =>

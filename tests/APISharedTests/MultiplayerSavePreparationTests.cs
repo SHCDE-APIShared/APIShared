@@ -21,6 +21,45 @@ namespace APISharedTests
                 "MySave", 123, 456, @"C:\save.sav", "local-only-hash", MultiplayerSavePreparationPhase.Preparing);
 
         [TestMethod]
+        public void ProductionDiagnosticsIdentifyTheFailedActionAndItsOwnFile()
+        {
+            string map = APIShared.Economy.WorkerProductionAgreement.FailureDetail(
+                "Ready", @"D:\private\Selected.map", "InvalidData", "lookup failed", null);
+            StringAssert.Contains(map, "command=Ready source=map file='Selected.map' attempt=none");
+            StringAssert.Contains(map, "lookup failed");
+            Assert.IsFalse(map.Contains("private"));
+
+            string save = APIShared.Economy.WorkerProductionAgreement.FailureDetail(
+                "HostLoadGame", "Saves/Autosave.msv", "InvalidData", "archive damaged", Snapshot());
+            StringAssert.Contains(save, "source=save file='Autosave.msv' attempt=" + Operation);
+            StringAssert.Contains(save, "phase=Preparing");
+            StringAssert.Contains(save, "archive damaged");
+        }
+
+        [TestMethod]
+        public void LobbyMapCommandsCannotReplaceTheActiveSaveAndResumeAfterRejection()
+        {
+            var state = new MultiplayerSavePreparationState(error => Assert.Fail(error.Message));
+            bool Conflicts(string command, ulong lobby = 10, bool networked = true) =>
+                APIShared.Lobby.LobbyLaunchGuardRegistry.ConflictsWithSave(command, networked, lobby, state.Current);
+
+            Assert.IsFalse(Conflicts("Ready"));
+            Assert.IsTrue(state.Begin(Snapshot()));
+            foreach (string command in new[] { "Ready", "ReadyLock", "Play", "COOP_START" })
+                Assert.IsTrue(Conflicts(command));
+            Assert.IsFalse(Conflicts("HostLoadGame"));
+            Assert.IsFalse(Conflicts("Leave"));
+            Assert.IsFalse(Conflicts("Ready", 11));
+            Assert.IsFalse(Conflicts("Play", networked: false));
+            Assert.IsTrue(state.Advance(Operation, MultiplayerSavePreparationPhase.Acknowledged));
+            Assert.IsTrue(Conflicts("Ready"));
+            state.End(Operation, MultiplayerSavePreparationEndReason.Rejected, "test rejection");
+            Assert.IsFalse(Conflicts("Ready"));
+            Assert.IsTrue(state.Begin(Snapshot("replacement")));
+            Assert.IsTrue(Conflicts("Ready"));
+        }
+
+        [TestMethod]
         public void ImmutableProvenanceTransitionsEndOnceAndRetainLocalFileIdentity()
         {
             var errors = new List<Exception>(); var state = new MultiplayerSavePreparationState(errors.Add);

@@ -351,6 +351,12 @@ not evidence that a mission started: use the mission lifecycle and advancing nat
 ticks for that. `Current` is cleared when an operation ends; queued callbacks can
 already observe a newer operation, so always match operation ID and revision.
 
+During a multiplayer save preparation, the same lobby ignores attempts to turn
+Ready or ReadyLock on or start a new map. These clicks do not run map guards
+or queue a later action. Lobby action observers see `OriginalInvoked=false`.
+Players can still turn Ready off. Once the attempt ends, ordinary lobby checks
+apply again. The prepared `HostLoadGame` admission continues to run its guards.
+
 Use `LobbyLaunchGuards.TryRegisterReadiness` to return a typed `Ready`, `Waiting` or
 `Rejected` result. Waiting preserves the existing bounded save preparation, before
 client acknowledgement and host release. Final native admission remains strict.
