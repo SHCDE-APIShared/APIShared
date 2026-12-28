@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Multiplayer save loading in 0.127.5
+
+- Fix multiplayer loads that could time out while waiting for saved Lord data after returning to the lobby.
+- Prevent Ready or Play from starting the lobby map while a save is being checked. A rejected Coop start now leaves both players in the lobby.
+- Log what the client is waiting for when save preparation stalls. Lobby button handlers now run before validation, launch checks and the Coop transition.
+
 ### Workshop bootstrap in 0.127.4
 
 - Include long-path file access in standalone Workshop bootstraps so their language selection works without APIShared installed.
