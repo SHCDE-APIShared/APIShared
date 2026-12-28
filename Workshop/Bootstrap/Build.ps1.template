@@ -6,18 +6,16 @@ foreach ($file in Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object 
 $references = @((Join-Path $env:SHCDE_GAME_DIR 'BepInEx/core/BepInEx.dll'), (Join-Path $env:SHCDE_GAME_DIR 'BepInEx/plugins/000shcdese/SHCDESE.dll'), (Join-Path $env:SHCDE_GAME_DIR 'Stronghold Crusader Definitive Edition_Data/Managed/UnityEngine.dll'), (Join-Path $env:SHCDE_GAME_DIR 'Stronghold Crusader Definitive Edition_Data/Managed/UnityEngine.CoreModule.dll'), 'System.dll', 'System.Core.dll')
 $output = Join-Path $PSScriptRoot '@@GUID@@.dll'
 if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
-$compiler = New-Object System.CodeDom.Compiler.CompilerParameters
-$compiler.OutputAssembly = $output
-$compiler.GenerateExecutable = $false
-foreach ($reference in $references) { [void]$compiler.ReferencedAssemblies.Add($reference) }
-$compiler.CompilerOptions = (@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Locales') -File -Filter '*.txt' | ForEach-Object {
-    '/resource:"' + $_.FullName + '",APIShared.Locales.' + $_.Name
-}) -join ' ')
+# The shared long-path helper needs modern C# even on the .NET Framework runtime.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$compiler = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\Roslyn\csc.exe' | Select-Object -First 1
+if (-not $compiler) { throw 'Install Visual Studio Build Tools with the Roslyn C# compiler.' }
+$options = @('/nologo','/noconfig','/target:library','/deterministic',('/out:' + $output))
+foreach ($reference in $references) { $options += '/reference:' + $reference }
+foreach ($locale in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Locales') -File -Filter '*.txt') {
+    $options += '/resource:' + $locale.FullName + ',APIShared.Locales.' + $locale.Name
+}
 $sources = @((Join-Path $PSScriptRoot 'Plugin.cs')) + @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Localization') -File -Filter '*.cs' | ForEach-Object {$_.FullName})
-$provider = New-Object Microsoft.CSharp.CSharpCodeProvider
-try {
-    # Compile without loading the game-dependent plugin into the build process.
-    $result = $provider.CompileAssemblyFromFile($compiler, [string[]]$sources)
-    if ($result.Errors.HasErrors) { throw (($result.Errors | ForEach-Object { $_.ToString() }) -join "`r`n") }
-} finally { $provider.Dispose() }
+& $compiler @options @sources
+if ($LASTEXITCODE -ne 0) { throw "Bootstrap compilation failed ($LASTEXITCODE)." }
 if (-not (Test-Path -LiteralPath $output)) { throw 'Bootstrap compilation failed.' }
