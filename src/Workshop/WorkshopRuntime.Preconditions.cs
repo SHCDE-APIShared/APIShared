@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -41,7 +42,7 @@ namespace APIShared.Workshop
             if (package.Bootstrap != null)
             {
                 string info = BootstrapReceiptPath(Paths.GameRootPath, package.Bootstrap);
-                if (!File.Exists(info)) {
+                if (!RuntimeFile.Exists(info)) {
                     // Preserve FileNotFoundException for callers while classifying the missing bootstrap as a startup blocker.
                     var missing = new FileNotFoundException("Let Script Extender install the bootstrap and restart first.", info);
                     missing.Data["APIShared.Workshop.Blocked"] = true;
@@ -86,7 +87,7 @@ namespace APIShared.Workshop
         private static Subscription CheckPlanSubscription(WorkshopInstallPlan plan, Subscription[] subscriptions)
         {
             var item = subscriptions.FirstOrDefault(s => s.Id == plan.WorkshopId);
-            if (plan.Action == WorkshopAction.Remove ? item != null : item == null || !Stable(item) || Path.GetFullPath(item.Root) != plan.Source)
+            if (plan.Action == WorkshopAction.Remove ? item != null : item == null || !Stable(item) || RuntimeFile.FullPath(item.Root) != plan.Source)
                 throw WorkshopDiagnostics.Blocked("Workshop download state changed: " + plan.PackageId);
             return item;
         }

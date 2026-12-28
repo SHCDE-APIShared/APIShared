@@ -11,7 +11,7 @@ namespace APIShared.Internal
             string pluginRoot, IEnumerable<(string Guid, string Name, string DllPath)> plugins,
             IEnumerable<string> registeredGuids)
         {
-            string root = Path.GetFullPath(pluginRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string root = RuntimeFile.FullPath(pluginRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string prefix = root + Path.DirectorySeparatorChar;
             bool windows = Path.DirectorySeparatorChar == '\\';
             var pathComparison = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -27,7 +27,7 @@ namespace APIShared.Internal
                     continue;
 
                 string directory;
-                try { directory = Path.GetDirectoryName(Path.GetFullPath(plugin.DllPath)); }
+                try { directory = RuntimeFile.Parent(RuntimeFile.FullPath(plugin.DllPath)); }
                 catch (ArgumentException) { continue; }
                 catch (NotSupportedException) { continue; }
                 catch (PathTooLongException) { continue; }
@@ -37,7 +37,7 @@ namespace APIShared.Internal
                 {
                     if (!manifests.TryGetValue(directory, out string guid))
                         manifests[directory] = guid = ReadGuid(directory);
-                    string parent = Path.GetDirectoryName(directory);
+                    string parent = RuntimeFile.Parent(directory);
                     if (string.Equals(guid, plugin.Guid, StringComparison.OrdinalIgnoreCase))
                     {
                         // A matching manifest at a direct root accounts for DLLs in its subdirectories.
@@ -57,8 +57,8 @@ namespace APIShared.Internal
             try
             {
                 string path = Path.Combine(directory, "info.json");
-                if (File.Exists(path) &&
-                    DependencyFreeJson.Parse(File.ReadAllText(path)) is Dictionary<string, object> fields &&
+                if (RuntimeFile.Exists(path) &&
+                    DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path)) is Dictionary<string, object> fields &&
                     fields.TryGetValue("GUID", out object guid))
                     return guid as string;
             }

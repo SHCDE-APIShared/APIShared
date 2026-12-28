@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -238,14 +239,14 @@ namespace APIShared.Automation
                 Func<T, string> name, Func<T, string> directory, string extension, string kind) where T : class
             {
                 bool byPath = Path.IsPathRooted(identity);
-                string expected = byPath ? Path.GetFullPath(identity) : identity;
+                string expected = byPath ? RuntimeFile.FullPath(identity) : identity;
                 var matches = (catalog ?? Enumerable.Empty<T>()).Where(item =>
                 {
                     if (!byPath) return string.Equals(name(item), expected, StringComparison.Ordinal);
                     // The game catalog stores a directory and an extensionless name as separate fields.
                     string folder = directory(item);
                     return !string.IsNullOrEmpty(folder) && string.Equals(
-                        Path.GetFullPath(Path.Combine(folder, name(item) + extension)), expected, StringComparison.OrdinalIgnoreCase);
+                        RuntimeFile.FullPath(Path.Combine(folder, name(item) + extension)), expected, StringComparison.OrdinalIgnoreCase);
                 }).ToArray();
                 if (matches.Length != 1)
                     throw new InvalidOperationException("Expected exactly one game-indexed " + kind + " for " + identity + ".");

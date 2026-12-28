@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx.Logging;
 using MessagePack;
@@ -90,7 +91,7 @@ namespace APIShared.ModSettings
             this.modName = modName ?? throw new ArgumentNullException(nameof(modName));
             routineLoggingEnabled = logRoutineActivity;
 
-            pluginDirectory = Path.GetDirectoryName(pluginAssemblyLocation)
+            pluginDirectory = RuntimeFile.Parent(pluginAssemblyLocation)
                 ?? throw new ArgumentException(
                     $"Cannot determine the plugin directory for [{pluginAssemblyLocation}].",
                     nameof(pluginAssemblyLocation));

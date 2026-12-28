@@ -57,6 +57,30 @@ namespace LobbyModSettingsPresetTests
         }
 
         [TestMethod]
+        public void LongProfilePersistsChangesAcrossInstancesAndPreservesBackups()
+        {
+            // In Unity, the old staging name crossed MAX_PATH even at 248 target characters.
+            foreach (int length in new[] { 248, 305 })
+            {
+                string folder = Path.Combine(directory, "profile-" + length);
+                while (folder.Length + 17 < length)
+                    folder = Path.Combine(folder, new string('p', Math.Min(64, length - 18 - folder.Length)));
+                string path = Path.Combine(folder, "settings.msgpack");
+                var first = new LobbyPresetStorage(path, null, "Community mod", validationRoot: directory);
+                Assert.IsTrue(first.Write(new Dictionary<string, byte[]> { ["mode"] = new byte[] { 1 } }));
+                Assert.IsTrue(first.Write(new Dictionary<string, byte[]> { ["mode"] = new byte[] { 0 } }));
+                var restarted = new LobbyPresetStorage(path, null, "Community mod", validationRoot: directory);
+                Assert.IsTrue(restarted.TryRead(out var result));
+                CollectionAssert.AreEqual(new byte[] { 0 }, result["mode"]);
+                restarted.BackupCorruptFile();
+                string[] backups = Directory.GetFiles(folder, "*.corrupt-*");
+                Assert.AreEqual(1, backups.Length);
+                CollectionAssert.AreEqual(File.ReadAllBytes(path), File.ReadAllBytes(backups[0]));
+                Assert.AreEqual(0, Directory.GetFiles(folder, "*.tmp").Length);
+            }
+        }
+
+        [TestMethod]
         public void FailedReplacementPreservesTheOldFileAndRemovesTemporaryData()
         {
             storage.Write(new Dictionary<string, byte[]> { ["value"] = new byte[] { 1 } });

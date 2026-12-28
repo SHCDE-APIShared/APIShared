@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Localization;
 using BepInEx;
 using Noesis;
@@ -247,7 +248,7 @@ namespace APIShared.Workshop
             var conflicts = WorkshopDiagnostics.OwnershipConflicts(ex);
             if (conflicts == null) return ex.Message;
             return UiText.Get("Workshop.Options.Conflicts") + "\n" + string.Join("\n", conflicts.Select(conflict =>
-                conflict.Kind == "plugin" ? Path.GetDirectoryName(conflict.Path) : conflict.Path).Distinct(StringComparer.OrdinalIgnoreCase));
+                conflict.Kind == "plugin" ? RuntimeFile.Parent(conflict.Path) : conflict.Path).Distinct(StringComparer.OrdinalIgnoreCase));
         }
 
         internal sealed class WorkshopOption

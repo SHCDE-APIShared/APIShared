@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,12 +24,12 @@ namespace APIShared.Workshop
         {
             const string ordinary = "Script Extender staging directory exists";
             string staging = WorkshopPaths.Inside(seRoot, ".staging");
-            if (!Directory.Exists(staging)) return null;
+            if (!RuntimeDirectory.Exists(staging)) return null;
             try {
                 string counter = Path.Combine(seRoot, ".deploy_attempts");
-                if (!File.Exists(counter) || (File.GetAttributes(counter) & FileAttributes.ReparsePoint) != 0 ||
-                    new FileInfo(counter).Length > 64 || !int.TryParse(File.ReadAllText(counter).Trim(), out int attempts) ||
-                    attempts < 3 || !Directory.EnumerateFileSystemEntries(staging).Any()) return ordinary;
+                if (!RuntimeFile.Exists(counter) || (RuntimeFile.GetAttributes(counter) & FileAttributes.ReparsePoint) != 0 ||
+                    new RuntimeFileInfo(counter).Length > 64 || !int.TryParse(RuntimeFile.ReadAllText(counter).Trim(), out int attempts) ||
+                    attempts < 3 || !RuntimeDirectory.EnumerateFileSystemEntries(staging).Any()) return ordinary;
                 return "SE_DEPLOYMENT_PENDING: Script Extender has staged changes after " + attempts +
                     " deployment attempts. APIShared updates are paused. Check LogOutput.log for the Script Extender deployment error. " +
                     "Close the game, back up your settings and resolve the installation problem before retrying. " +
@@ -73,7 +76,7 @@ namespace APIShared.Workshop
             "; bootstrapReceiptVersion=" + bootstrap;
         internal static WorkshopOwnershipConflict Conflict(string game, IReadOnlyList<string> roots, string guid, string path, bool asset)
         {
-            path = Path.GetFullPath(path);
+            path = RuntimeFile.FullPath(path);
             if (asset) path = path.TrimEnd(Path.DirectorySeparatorChar);
             var allowed = roots.Select(root => WorkshopPaths.Inside(game, root)).ToArray();
             if (allowed.Any(root => asset && path.Equals(root, StringComparison.OrdinalIgnoreCase) || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) return null;

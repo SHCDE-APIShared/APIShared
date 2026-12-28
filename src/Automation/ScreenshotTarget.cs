@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.IO;
 using System.Security;
@@ -41,7 +43,7 @@ namespace APIShared.Automation
                 return false;
             }
             string candidate;
-            try { candidate = Path.GetFullPath(path); }
+            try { candidate = RuntimeFile.FullPath(path); }
             catch (Exception error) when (error is ArgumentException || error is NotSupportedException ||
                 error is PathTooLongException || error is SecurityException)
             {
@@ -53,13 +55,13 @@ namespace APIShared.Automation
                 reason = "Unity writes PNG screenshots; use a .png file name: " + candidate;
                 return false;
             }
-            string directory = Path.GetDirectoryName(candidate);
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            string directory = RuntimeFile.Parent(candidate);
+            if (string.IsNullOrEmpty(directory) || !RuntimeDirectory.Exists(directory))
             {
                 reason = "The screenshot directory does not exist: " + directory;
                 return false;
             }
-            if (File.Exists(candidate) || Directory.Exists(candidate))
+            if (RuntimeFile.Exists(candidate) || RuntimeDirectory.Exists(candidate))
             {
                 reason = "The screenshot path already exists; choose a new file name: " + candidate;
                 return false;
@@ -94,7 +96,7 @@ namespace APIShared.Automation
         private static void ProbeWrite(string directory)
         {
             string probe = Path.Combine(directory, ".apishared-screenshot-probe-" + Guid.NewGuid().ToString("N") + ".tmp");
-            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            using (RuntimeFile.Stream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
             {
             }
         }

@@ -25,6 +25,7 @@ namespace APIShared.Internal
         internal static string Normalize(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("An absolute data path is required.", nameof(path));
+            if (path.IndexOf('\0') >= 0) throw new ArgumentException("Invalid path.", nameof(path));
             if (!System.IO.Path.IsPathRooted(path)) throw new ArgumentException("An absolute data path is required.", nameof(path));
             if (!IsWindows) return System.IO.Path.GetFullPath(path);
             path = path.Replace('/', '\\');
@@ -68,13 +69,13 @@ namespace APIShared.Internal
             catch (DirectoryNotFoundException) { return null; }
         }
 
-        private static FileStream Open(string path, bool write, bool createNew, bool forDeletion = false)
+        private static FileStream Open(string path, bool write, bool createNew, bool forDeletion = false, bool exclusive = false)
         {
             if (!IsWindows)
                 return new FileStream(path, createNew ? FileMode.CreateNew : FileMode.Open,
                     write ? FileAccess.Write : FileAccess.Read, FileShare.Read);
             SafeFileHandle handle = CreateFileW(Extended(path), (write ? WriteAccess : ReadAccess) | (forDeletion ? DeleteAccess : 0),
-                1, IntPtr.Zero, createNew ? 1u : 3u, 0x80, IntPtr.Zero);
+                exclusive ? 0u : 1u, IntPtr.Zero, createNew ? 1u : 3u, 0x80, IntPtr.Zero);
             if (handle.IsInvalid)
             {
                 int code = Marshal.GetLastWin32Error();
@@ -85,6 +86,49 @@ namespace APIShared.Internal
             }
             try { return new OwnedFileStream(handle, write ? FileAccess.Write : FileAccess.Read); }
             catch { handle.Dispose(); throw; }
+        }
+
+        // Mono can reject a temporary file before it opens a perfectly valid settings path.
+        // Keep normal paths on System.IO. Run long Windows paths through the existing Unicode handles.
+        internal static bool IsLong(string path) => IsWindows && path != null && path.Length >= 248;
+
+        internal static FileStream CreateNew(string path) => IsLong(path)
+            ? Open(Normalize(path), true, true, exclusive: true)
+            : new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+        internal static FileStream OpenRead(string path) => IsLong(path)
+            ? Open(Normalize(path), false, false) : File.OpenRead(path);
+
+        internal static string ReadAllText(string path)
+        {
+            using (var reader = new StreamReader(OpenRead(path))) return reader.ReadToEnd();
+        }
+
+        internal static FileAttributes Attributes(string path)
+        {
+            if (!IsLong(path)) return File.GetAttributes(path);
+            uint flags = GetFileAttributesW(Extended(Normalize(path)));
+            if (flags != uint.MaxValue) return (FileAttributes)flags;
+            int code = Marshal.GetLastWin32Error();
+            if (code == 2) throw new FileNotFoundException("File not found.", path);
+            if (code == 3) throw new DirectoryNotFoundException(path);
+            throw Error("attributes", path, code);
+        }
+
+        internal static bool Exists(string path, bool directory = false)
+        {
+            if (!IsLong(path)) return directory ? Directory.Exists(path) : File.Exists(path);
+            try { return ((Attributes(path) & FileAttributes.Directory) != 0) == directory; }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
+
+        internal static void PublishMove(string source, string destination, bool replace)
+        {
+            if (IsLong(source) || IsLong(destination))
+                Move(Normalize(source), Normalize(destination), replace);
+            else if (replace) AtomicFileReplacement.Replace(source, destination);
+            else File.Move(source, destination);
         }
 
         internal static void EnsureDirectory(string path)
@@ -118,10 +162,16 @@ namespace APIShared.Internal
             string parent = Parent(path);
             EnsureDirectory(parent);
             string temporary = parent + System.IO.Path.DirectorySeparatorChar + "p-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp";
+            bool ownsTemporary = false;
             try
             {
                 Before("write", path);
-                using (FileStream stream = Open(temporary, true, true)) { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+                using (FileStream stream = Open(temporary, true, true))
+                {
+                    ownsTemporary = true;
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush(true);
+                }
                 byte[] verified = ReadOptional(temporary, bytes.LongLength);
                 if (!Equal(bytes, verified)) throw new IOException("Personal data temporary-file verification failed: " + path);
                 Before("publish", path);
@@ -131,10 +181,11 @@ namespace APIShared.Internal
                 }
                 else if (replace && File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
+                ownsTemporary = false;
                 Before("verify", path);
                 if (!Equal(bytes, ReadOptional(path, bytes.LongLength))) throw new IOException("Personal data publication verification failed: " + path);
             }
-            finally { try { Delete(temporary); } catch { } }
+            finally { if (ownsTemporary) try { Delete(temporary); } catch { } }
         }
 
         internal static void Delete(string path)

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -253,7 +254,7 @@ namespace APIShared.Economy
                     var chars = new ReadOnlySpan<char>((void*)(module + PathSlotRva), PathCapacity);
                     int end = chars.IndexOf('\0');
                     if (end <= 0) throw new InvalidDataException("The native destination path is missing or unterminated.");
-                    string destination = Path.GetFullPath(new string(chars.Slice(0, end).ToArray()));
+                    string destination = RuntimeFile.FullPath(new string(chars.Slice(0, end).ToArray()));
                     if (requirements.AtomicRecords)
                     {
                         // Atomic-required callbacks run before file creation. An enrolled
@@ -266,10 +267,10 @@ namespace APIShared.Economy
                         if (required == null) throw new InvalidOperationException("The required atomic record registry is unavailable.");
                         RequireAtomicSaveEpoch(protectedWorld, protectedGeneration);
                     }
-                    string folder = Path.GetDirectoryName(destination);
+                    string folder = RuntimeFile.Parent(destination);
                     temporary = Path.Combine(folder, ".wp-" + Guid.NewGuid().ToString("N") + ".tmp");
                     if (temporary.Length >= PathCapacity) throw new PathTooLongException("The native temporary save path exceeds its UTF-16 slot.");
-                    if (File.Exists(temporary)) throw new IOException("Temporary production save path already exists.");
+                    if (RuntimeFile.Exists(temporary)) throw new IOException("Temporary production save path already exists.");
                     oldPath = new byte[PathCapacity * 2]; Marshal.Copy(module + PathSlotRva, oldPath, 0, oldPath.Length);
                     var target = new Span<char>((void*)(module + PathSlotRva), PathCapacity);
                     target.Clear(); temporary.AsSpan().CopyTo(target); swapped = true;
@@ -318,7 +319,7 @@ namespace APIShared.Economy
                         ownsFactoryFrame ? (Action)factoryFrame.Dispose : null,
                         participants == null ? null : (Action)participants.Dispose);
                     if (temporary != null)
-                        try { if (File.Exists(temporary)) File.Delete(temporary); }
+                        try { if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary); }
                         catch (Exception error)
                         {
                             // Failure is already returned to every caller; additionally make a retained

@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Presentation;
 using CrusaderDE;
 using SHCDESE.API;
@@ -108,7 +110,7 @@ namespace ExtendedData
                     GameAssetModManager.Instance.TryGetRegisteredDirectory(installed.AssetProviderGuid, out string installedRoot))
                 {
                     string metadata = Path.Combine(installedRoot, "lordmeta.json");
-                    if (value.MetadataJson != null && File.Exists(metadata) && File.ReadAllText(metadata) == value.MetadataJson)
+                    if (value.MetadataJson != null && RuntimeFile.Exists(metadata) && RuntimeFile.ReadAllText(metadata) == value.MetadataJson)
                     {
                         if (installed.AssetMode == ModAssetMode.Local) guid = installed.AssetProviderGuid;
                         else globalMedia = true;
@@ -138,14 +140,14 @@ namespace ExtendedData
                     if (value.SourceRoot == null) FindSavedPresentationSource(value);
                     if (value.SourceRoot != null)
                         TrailLordMediaStore.Stage(new[] { value }, cache);
-                    if (!Directory.Exists(cachedRoot)) return null;
+                    if (!RuntimeDirectory.Exists(cachedRoot)) return null;
                     TrailLordMediaStore.BindAndVerify(new[] { value }, cache);
                 }
                 string provider = "ExtendedData.LordMedia." + value.MediaId;
                 if (!GameAssetModManager.Instance.IsRegistered(provider))
                 {
                     // Asset-only private provider: no foreign GUID, scripts, locale overrides or game data.
-                    File.WriteAllText(Path.Combine(cachedRoot, "info.json"), APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object> {
+                    RuntimeFile.WriteAllText(Path.Combine(cachedRoot, "info.json"), APIShared.Internal.DependencyFreeJson.Serialize(new Dictionary<string, object> {
                         ["GUID"] = provider, ["Name"] = value.DisplayName, ["Author"] = "Trail author", ["Version"] = "1.0.0",
                         ["NetworkMode"] = 0, ["AssetMode"] = "Local", ["Manifest"] = 1,
                     }), new UTF8Encoding(false));
@@ -162,7 +164,7 @@ namespace ExtendedData
         }
         private static bool IsVerifiedMediaCache(LordPresentationData value, string cache, string cachedRoot)
         {
-            if (!Directory.Exists(cachedRoot)) return false;
+            if (!RuntimeDirectory.Exists(cachedRoot)) return false;
             try { TrailLordMediaStore.BindAndVerify(new[] { value }, cache); return true; }
             catch (InvalidDataException) { return false; }
         }
@@ -172,16 +174,16 @@ namespace ExtendedData
             roots.AddRange(APIShared.Internal.WorkshopContentPaths.GetSubscribedItemRoots(message =>
                 TrailLog.Warning(log, "saved-lord-media-discovery", message)));
             // Only fixed package locations one level below known roots; never an unrestricted recursive scan.
-            foreach (string root in roots.Where(Directory.Exists))
+            foreach (string root in roots.Where(RuntimeDirectory.Exists))
             {
                 string[] packages;
-                try { packages = new[] { root }.Concat(Directory.GetDirectories(root)).ToArray(); }
+                try { packages = new[] { root }.Concat(RuntimeDirectory.GetDirectories(root)).ToArray(); }
                 catch (IOException error) { TrailLog.Warning(log, "saved-lord-media-scan", error.Message); continue; }
                 catch (UnauthorizedAccessException error) { TrailLog.Warning(log, "saved-lord-media-scan", error.Message); continue; }
                 foreach (string package in packages)
                     foreach (string location in new[] { package, Path.Combine(package, "CoopMissions") })
                     {
-                        if (!Directory.Exists(Path.Combine(location, TrailLordMediaStore.DirectoryName, value.MediaId))) continue;
+                        if (!RuntimeDirectory.Exists(Path.Combine(location, TrailLordMediaStore.DirectoryName, value.MediaId))) continue;
                         try { TrailLordMediaStore.BindAndVerify(new[] { value }, location); return; }
                         catch (InvalidDataException error) {
                             TrailLog.Warning(log, "saved-lord-media-invalid", error.Message);

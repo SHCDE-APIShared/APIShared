@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -28,7 +30,7 @@ namespace APIShared.Workshop.Proton
             if (api == null || !api.IsWine) return false;
             string kernel;
             if (!api.TryToWindows("/proc/sys/kernel/ostype", out kernel)) return false;
-            try { return File.ReadAllText(kernel).Trim() == "Linux"; }
+            try { return RuntimeFile.ReadAllText(kernel).Trim() == "Linux"; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
@@ -40,7 +42,7 @@ namespace APIShared.Workshop.Proton
             var elapsed = Stopwatch.StartNew();
             foreach (string host in new[] { "/bin/bash", "/usr/bin/bash" }) {
                 string shell;
-                if (!api.TryToWindows(host, out shell) || !File.Exists(shell)) continue;
+                if (!api.TryToWindows(host, out shell) || !RuntimeFile.Exists(shell)) continue;
                 return RunHost(api, shell, new[] { "-c", "uname -s" }, Remaining(elapsed, budget)).Trim() == "Linux";
             }
             return false;
@@ -99,11 +101,11 @@ namespace APIShared.Workshop.Proton
             if (api == null) throw new ArgumentNullException(nameof(api));
             if (string.IsNullOrEmpty(bash)) throw new ArgumentException("A host Bash is required.", nameof(bash));
             var arguments = (bashArguments ?? Enumerable.Empty<string>()).ToArray();
-            Directory.CreateDirectory(baseDirectory);
+            RuntimeDirectory.CreateDirectory(baseDirectory);
             Prune(baseDirectory);
             string directory = Path.Combine(baseDirectory, "r-" + Guid.NewGuid().ToString("N").Substring(0, 16));
-            if (Directory.Exists(directory)) throw new IOException("Owned host run already exists: " + directory);
-            Directory.CreateDirectory(directory);
+            if (RuntimeDirectory.Exists(directory)) throw new IOException("Owned host run already exists: " + directory);
+            RuntimeDirectory.CreateDirectory(directory);
             try {
                 // Wine's own path form suffices: Bash may write through Wine's drive links.
                 string host;
@@ -126,9 +128,9 @@ namespace APIShared.Workshop.Proton
         {
             code = 0;
             string path = Path.Combine(RunDirectory, "code");
-            if (!File.Exists(path)) return false;
+            if (!RuntimeFile.Exists(path)) return false;
             string text;
-            try { text = File.ReadAllText(path).Trim(); }
+            try { text = RuntimeFile.ReadAllText(path).Trim(); }
             catch (IOException) { return false; }
             if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out code))
                 throw new IOException("Linux host run published an invalid exit record: " + path);
@@ -153,13 +155,13 @@ namespace APIShared.Workshop.Proton
         // A run without an exit record may still write; it stays until a later prune.
         public void Dispose()
         {
-            if (File.Exists(Path.Combine(RunDirectory, "code"))) DeleteOwned(RunDirectory);
+            if (RuntimeFile.Exists(Path.Combine(RunDirectory, "code"))) DeleteOwned(RunDirectory);
         }
 
         private string Read(string name)
         {
             string path = Path.Combine(RunDirectory, name);
-            try { return File.Exists(path) ? File.ReadAllText(path, new UTF8Encoding(false)) : ""; }
+            try { return RuntimeFile.Exists(path) ? RuntimeFile.ReadAllText(path, new UTF8Encoding(false)) : ""; }
             catch (IOException) { return ""; }
         }
 
@@ -169,9 +171,9 @@ namespace APIShared.Workshop.Proton
             try {
                 foreach (string name in OwnedFiles) {
                     string file = Path.Combine(directory, name);
-                    if (File.Exists(file)) File.Delete(file);
+                    if (RuntimeFile.Exists(file)) RuntimeFile.Delete(file);
                 }
-                Directory.Delete(directory, false);
+                RuntimeDirectory.Delete(directory, false);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -182,8 +184,8 @@ namespace APIShared.Workshop.Proton
         {
             try {
                 DateTime limit = DateTime.UtcNow.AddDays(-1);
-                foreach (string directory in Directory.GetDirectories(baseDirectory, "r-*"))
-                    if (Directory.GetLastWriteTimeUtc(directory) < limit) DeleteOwned(directory);
+                foreach (string directory in RuntimeDirectory.GetDirectories(baseDirectory, "r-*"))
+                    if (RuntimeDirectory.GetLastWriteTimeUtc(directory) < limit) DeleteOwned(directory);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -204,12 +206,12 @@ namespace APIShared.Workshop.Proton
         {
             if (!string.IsNullOrEmpty(configured)) {
                 string bash = ProtonPaths.WindowsAbsolute(configured);
-                if (!File.Exists(bash)) throw new FileNotFoundException("Configured WineBashPath does not exist.", bash);
+                if (!RuntimeFile.Exists(bash)) throw new FileNotFoundException("Configured WineBashPath does not exist.", bash);
                 return bash;
             }
             foreach (string host in new[] { "/bin/bash", "/usr/bin/bash" }) {
                 string candidate;
-                if (api.TryToWindows(host, out candidate) && File.Exists(candidate)) return candidate;
+                if (api.TryToWindows(host, out candidate) && RuntimeFile.Exists(candidate)) return candidate;
             }
             throw new FileNotFoundException("Host Bash could not be resolved through Wine. Configure WineBashPath in APIShared.ProtonPaths.cfg.");
         }
@@ -255,10 +257,10 @@ namespace APIShared.Workshop.Proton
             // An explicit override must identify this very game directory. The marker
             // is ours, is random, and is never copied into a package or transaction.
             string directory = Path.Combine(Paths.WindowsGameRoot, "BepInEx", "cache", "APIShared.ProtonPaths");
-            ProtonPaths.CheckUnlinked(directory); Directory.CreateDirectory(directory);
+            ProtonPaths.CheckUnlinked(directory); RuntimeDirectory.CreateDirectory(directory);
             string token = Guid.NewGuid().ToString("N"), marker = Path.Combine(directory, token + ".probe");
             ProtonPaths.CheckUnlinked(marker);
-            using (var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) {
+            using (var stream = RuntimeFile.Stream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) {
                 byte[] bytes = Encoding.ASCII.GetBytes(token); stream.Write(bytes, 0, bytes.Length); stream.Flush(true);
             }
             try {
@@ -269,7 +271,7 @@ namespace APIShared.Workshop.Proton
                 throw new IOException("Configured HostGameDirectory does not identify the active game directory; automatic installation was refused.", error);
             } finally {
                 ProtonPaths.CheckUnlinked(marker);
-                if (File.Exists(marker) && File.ReadAllText(marker) == token) File.Delete(marker);
+                if (RuntimeFile.Exists(marker) && RuntimeFile.ReadAllText(marker) == token) RuntimeFile.Delete(marker);
             }
         }
     }

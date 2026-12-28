@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,10 +23,10 @@ namespace ExtendedData.Core
 
         private sealed class SystemFiles : ICoopTrailPackageFiles
         {
-            public bool DirectoryExists(string path) => Directory.Exists(path);
-            public void CreateDirectory(string path) => Directory.CreateDirectory(path);
-            public void MoveDirectory(string source, string destination) => Directory.Move(source, destination);
-            public void DeleteDirectory(string path) => Directory.Delete(path, true);
+            public bool DirectoryExists(string path) => RuntimeDirectory.Exists(path);
+            public void CreateDirectory(string path) => RuntimeDirectory.CreateDirectory(path);
+            public void MoveDirectory(string source, string destination) => RuntimeDirectory.Move(source, destination);
+            public void DeleteDirectory(string path) => RuntimeDirectory.Delete(path, true);
             public void WriteManifest(string path, CoopTrailPackageManifest manifest) =>
                 CoopTrailPackageManifestJson.WriteAtomic(path, manifest);
         }
@@ -39,7 +41,7 @@ namespace ExtendedData.Core
             CoopTrailPackageManifest manifest, ICoopTrailPackageFiles files = null)
         {
             files = files ?? new SystemFiles();
-            string targetRoot = Path.GetFullPath(destination);
+            string targetRoot = RuntimeFile.FullPath(destination);
             files.CreateDirectory(targetRoot);
             var replacements = new List<Replacement>();
             foreach (string name in new[] { MissionsDirectory, TrailMakerSourceDirectory })

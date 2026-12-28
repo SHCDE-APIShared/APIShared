@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,7 +40,7 @@ namespace APIShared.ModSettings
                     : PlatformFolders().FirstOrDefault(IsUsable);
                 if (!IsUsable(documents))
                     throw new IOException("Cannot resolve an absolute per-user directory for APIShared personal settings.");
-                StorageRoot = Path.GetFullPath(documents);
+                StorageRoot = RuntimeFile.FullPath(documents);
                 apiShared = Path.Combine(StorageRoot, "SHCDE", "APIShared");
             }
             Root = Path.Combine(apiShared, targetGuid);
@@ -76,7 +77,7 @@ namespace APIShared.ModSettings
             value = value.Trim();
             if (!IsFullyQualified(value))
                 throw new IOException(RootVariable + " must be an absolute path: " + value);
-            return Path.GetFullPath(value);
+            return RuntimeFile.FullPath(value);
         }
 
         private static bool IsUsable(string folder) => !string.IsNullOrWhiteSpace(folder) && Path.IsPathRooted(folder);

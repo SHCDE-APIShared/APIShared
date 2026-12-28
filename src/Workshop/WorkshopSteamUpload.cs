@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using Steamworks;
 using System;
@@ -50,12 +52,12 @@ namespace APIShared.Workshop
             upload.Operation.Set(WorkshopOperationState.Preparing, "Checking immutable upload snapshot.", upload.Id);
             Worker(upload, () => {
                 foreach (string file in WorkshopPaths.Enumerate(plan.Snapshot).Concat(new[] { plan.Options.PreviewFile }))
-                    upload.SnapshotLocks.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read));
+                    upload.SnapshotLocks.Add(RuntimeFile.Stream(file, FileMode.Open, FileAccess.Read, FileShare.Read));
                 if (WorkshopPublishing.Fingerprint(plan.Snapshot) != plan.Fingerprint) throw new InvalidOperationException("Upload snapshot changed; prepare again.");
                 WorkshopPublishing.VerifySnapshot(plan);
                 string history = WorkshopPublishing.HistoryPath(WorkshopPublisherContext.StateRoot, plan.PackageId);
-                if (upload.Id != 0 && File.Exists(history)) {
-                    var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history)));
+                if (upload.Id != 0 && RuntimeFile.Exists(history)) {
+                    var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history)));
                     upload.PendingCreation = row.TryGetValue("CreatedByPublisher", out var created) && created is bool flag && flag &&
                         WorkshopPackageCodec.Text(row, "WorkshopId") == upload.Id.ToString(CultureInfo.InvariantCulture) && WorkshopPackageCodec.Text(row, "Version", true).Length == 0;
                 }
@@ -147,15 +149,15 @@ namespace APIShared.Workshop
                 throw new InvalidOperationException("Legacy item is still downloading.");
             return () => {
             string manifest = WorkshopPaths.Inside(folder, WorkshopPackage.ManifestFileName);
-            if (File.Exists(manifest)) {
-                var package = WorkshopPackageCodec.Read(File.ReadAllText(manifest));
+            if (RuntimeFile.Exists(manifest)) {
+                var package = WorkshopPackageCodec.Read(RuntimeFile.ReadAllText(manifest));
                 WorkshopPaths.VerifyPublishedInventory(package, folder);
                 if (package.PackageId != upload.Plan.PackageId || WorkshopPackageCodec.Version(upload.Plan.Version) <= WorkshopPackageCodec.Version(package.Version))
                     throw new InvalidOperationException("Existing package identity/version could not be verified through Steam metadata.");
                 upload.PreviousDependencies = package.Dependencies.Where(d => d.WorkshopId.Length > 0).Select(d => WorkshopPackageCodec.Id(d.WorkshopId)).Distinct().ToArray();
                 return;
             }
-            string[] maps = Directory.GetFiles(folder, "*.map");
+            string[] maps = RuntimeDirectory.GetFiles(folder, "*.map");
             if (maps.Length != 1 || !upload.Plan.MapOnly && (upload.Plan.Package.Bootstrap == null || Path.GetFileName(maps[0]) != upload.Plan.Package.Bootstrap.MapFile))
                 throw new InvalidOperationException("Legacy migration must retain the existing single map filename.");
             using (var archive = new WorkshopMapArchive(maps[0]))

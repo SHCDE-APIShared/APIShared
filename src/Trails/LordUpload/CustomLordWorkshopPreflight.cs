@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using APIShared.Internal;
 using System;
 using System.Collections.Generic;
@@ -264,7 +266,7 @@ namespace ExtendedData
         {
             try
             {
-                byte[] wav = File.ReadAllBytes(path);
+                byte[] wav = RuntimeFile.ReadAllBytes(path);
                 if (wav.Length < 44 || ReadAscii(wav, 0) != "RIFF" || ReadAscii(wav, 8) != "WAVE")
                 {
                     issues.Add(Issue("WaveHeader", "Path", relativePath));
@@ -398,12 +400,12 @@ namespace ExtendedData
         {
             try
             {
-                FileInfo info = new FileInfo(path);
+                RuntimeFileInfo info = new RuntimeFileInfo(path);
                 if (info.Length >= CustomLordCompatibilityProfile.AvatarMaximumExclusiveBytes)
                     issues.Add(Issue("AvatarSize", "Bytes", info.Length.ToString("N0", CultureInfo.CurrentCulture)));
 
                 byte[] header = new byte[24];
-                using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (FileStream stream = RuntimeFile.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     if (stream.Read(header, 0, header.Length) != header.Length)
                     {
@@ -464,7 +466,7 @@ namespace ExtendedData
         {
             try
             {
-                object document = DependencyFreeJson.Parse(File.ReadAllText(path));
+                object document = DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path));
                 inspect(document);
             }
             catch (Exception exception)

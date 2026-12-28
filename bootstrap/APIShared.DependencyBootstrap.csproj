@@ -18,6 +18,7 @@
     <Reference Include="Mono.Cecil"><HintPath>$(GameDir)\BepInEx\core\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.RuntimeDetour"><HintPath>$(GameDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.Utils"><HintPath>$(GameDir)\BepInEx\core\MonoMod.Utils.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="..\src\Internal\RuntimeIO.cs"><Link>Shared\RuntimeIO.cs</Link></Compile>
     <Compile Include="src\Package\PairActivation.cs" />
     <Compile Include="..\src\ModSettings\Internal\DependencyFreeJson.cs"><Link>Shared\DependencyFreeJson.cs</Link></Compile>
     <Compile Include="src\Diagnostics\ProbeIdentity.cs" /><Compile Include="src\Package\PairContract.cs" />

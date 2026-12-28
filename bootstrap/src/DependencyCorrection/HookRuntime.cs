@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -185,7 +186,7 @@ namespace APIShared.DependencyBootstrap
 
         private static bool SupportedChainloader(string path)
         {
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
             using (var sha = SHA256.Create())
                 {
                     string digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");

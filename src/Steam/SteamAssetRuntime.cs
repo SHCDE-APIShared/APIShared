@@ -1,3 +1,4 @@
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,7 +27,7 @@ namespace APIShared.Steam
             try
             {
                 var packages = new List<SteamAssetPackage>();
-                foreach (string directory in Directory.GetDirectories(Paths.PluginPath))
+                foreach (string directory in RuntimeDirectory.GetDirectories(Paths.PluginPath))
                 {
                     try
                     {

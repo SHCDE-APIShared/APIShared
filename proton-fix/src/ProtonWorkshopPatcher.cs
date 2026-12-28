@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -115,14 +116,14 @@ namespace APIShared.ProtonWorkshopFix
             while (pending.Count != 0)
             {
                 string directory = pending.Pop();
-                foreach (string file in Directory.EnumerateFiles(directory, "*.dll"))
+                foreach (string file in RuntimeDirectory.EnumerateFiles(directory, "*.dll"))
                 {
                     PatcherFiles.CheckLinks(file);
                     if (PatcherFiles.ManagedAssemblyName(file) != own.GetName().Name) continue;
                     if (!PatcherFiles.SamePath(file, own.Location)) throw new InvalidOperationException("Renamed or competing Proton Workshop patcher: " + file);
                     matches++;
                 }
-                foreach (string child in Directory.EnumerateDirectories(directory)) { PatcherFiles.CheckLinks(child); pending.Push(child); }
+                foreach (string child in RuntimeDirectory.EnumerateDirectories(directory)) { PatcherFiles.CheckLinks(child); pending.Push(child); }
             }
             if (matches != 1) throw new InvalidOperationException("The loaded Proton Workshop patcher does not have one unique installed owner.");
         }

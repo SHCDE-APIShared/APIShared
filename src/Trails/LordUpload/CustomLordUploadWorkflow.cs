@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using BepInEx.Logging;
 using System;
 using System.Collections.Generic;
@@ -330,7 +331,7 @@ namespace ExtendedData
         private static string GetUploadKey(string uploadContentRoot, string mapTitle)
         {
             string root;
-            try { root = Path.GetFullPath(uploadContentRoot ?? string.Empty); }
+            try { root = RuntimeFile.FullPath(uploadContentRoot ?? string.Empty); }
             catch { root = uploadContentRoot ?? string.Empty; }
             return root + "\n" + (mapTitle ?? string.Empty);
         }

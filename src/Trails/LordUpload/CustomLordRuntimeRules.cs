@@ -142,7 +142,7 @@ namespace ExtendedData
             try
             {
                 string location = assembly.Location;
-                if (!string.IsNullOrWhiteSpace(location))
+                if (!string.IsNullOrWhiteSpace(location) && !global::APIShared.Internal.RuntimeFile.Long(location))
                 {
                     FileVersionInfo version = FileVersionInfo.GetVersionInfo(location);
                     if (!string.IsNullOrWhiteSpace(version.ProductVersion))
@@ -154,6 +154,16 @@ namespace ExtendedData
             catch
             {
             }
+            // Mono cannot always open the image by path. The loaded assembly still
+            // carries the informational version, including the build identity suffix.
+            try
+            {
+                string? product = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+                if (!string.IsNullOrWhiteSpace(product)) return product!;
+                string? file = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+                if (!string.IsNullOrWhiteSpace(file)) return file!;
+            }
+            catch { /* Missing or malformed optional version metadata. */ }
             return assembly.FullName ?? "unknown";
         }
     }

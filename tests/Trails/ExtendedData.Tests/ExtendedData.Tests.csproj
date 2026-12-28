@@ -59,4 +59,7 @@
       <HintPath>$(ExtenderDir)\MessagePack.Annotations.dll</HintPath>
     </Reference>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

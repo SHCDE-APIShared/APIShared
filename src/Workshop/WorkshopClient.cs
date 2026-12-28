@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -20,7 +21,7 @@ namespace APIShared.Workshop
         });
         /// <summary>Validates a schema-1 package and its complete Payload inventory on a worker without changing it.</summary>
         public Task<WorkshopPackage> ValidatePackageAsync(string directory) => Task.Run(() => {
-            var package = WorkshopPackageCodec.Read(System.IO.File.ReadAllText(WorkshopPaths.Inside(directory, WorkshopPackage.ManifestFileName)));
+            var package = WorkshopPackageCodec.Read(RuntimeFile.ReadAllText(WorkshopPaths.Inside(directory, WorkshopPackage.ManifestFileName)));
             WorkshopPaths.Verify(package, directory); WorkshopBootstrapValidation.Verify(package, directory); return package;
         });
         /// <summary>Captures the authoritative Steam subscription list on the Unity thread, then reads manifests/receipts on a worker.

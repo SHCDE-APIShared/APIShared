@@ -44,7 +44,7 @@ foreach($relative in @('proton-fix','src/Workshop/Proton','tests/ProtonWorkshopF
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target));[IO.File]::Copy($file.FullName,$target)
     }
 }
-foreach($relative in @('tools/Build-ProtonWorkshopFix.ps1','tools/ProtonWorkshopFixPackage.ps1','tools/BuildProof.ps1',
+foreach($relative in @('src/Internal/RuntimeIO.cs','tools/Build-ProtonWorkshopFix.ps1','tools/ProtonWorkshopFixPackage.ps1','tools/BuildProof.ps1',
     'tools/Validation/test-proton-extender-updater.sh','tools/Validation/Test-ProtonWorkshopFixPackage.ps1')) {
     $target=Join-Path $proofRoot $relative
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target));[IO.File]::Copy((Join-Path $Root $relative),$target)

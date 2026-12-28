@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Linq;
@@ -59,7 +60,7 @@ namespace APIShared.ScriptExtenderFixes
         {
             var path = new StringBuilder(32768);
             uint length = GetModuleFileName(module, path, path.Capacity);
-            if (length != 0 && length < path.Capacity && File.Exists(path.ToString()) &&
+            if (length != 0 && length < path.Capacity && RuntimeFile.Exists(path.ToString()) &&
                 string.Equals(ProbeIdentity.Hash(path.ToString()), NativeHash, StringComparison.OrdinalIgnoreCase))
                 return true;
             ProbeTrace.Error("Projectile event correction: the loaded CrusaderDE.dll does not match the audited image.");

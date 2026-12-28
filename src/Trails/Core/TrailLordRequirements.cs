@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,7 +49,7 @@ namespace ExtendedData
 
         public static string SidecarPath(string missionPath)
         {
-            string full = Path.GetFullPath(missionPath);
+            string full = RuntimeFile.FullPath(missionPath);
             if (full.EndsWith(".coopmission.json", StringComparison.OrdinalIgnoreCase))
                 return full.Substring(0, full.Length - ".coopmission.json".Length) + Suffix;
             if (full.EndsWith(".trail", StringComparison.OrdinalIgnoreCase))
@@ -92,14 +93,14 @@ namespace ExtendedData
                 throw new InvalidDataException("Lord requirements exceed 512 KiB.");
             string target = SidecarPath(missionPath);
             // Keep the temporary file beside its target without repeating the sidecar name.
-            string temporary = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)), $".{Guid.NewGuid():N}.tmp");
+            string temporary = Path.Combine(RuntimeFile.Parent(RuntimeFile.FullPath(target)), $".{Guid.NewGuid():N}.tmp");
             try
             {
-                File.WriteAllText(temporary, json, new UTF8Encoding(false));
-                if (File.Exists(target)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, target);
-                else File.Move(temporary, target);
+                RuntimeFile.WriteAllText(temporary, json, new UTF8Encoding(false));
+                if (RuntimeFile.Exists(target)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, target);
+                else RuntimeFile.Move(temporary, target);
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            finally { if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary); }
         }
 
         public static TrailLordRequirements Read(string missionPath) => Read(missionPath, out _);
@@ -109,7 +110,7 @@ namespace ExtendedData
             TrailLordRequirements result = ReadUnbound(missionPath, out bool bound);
             if (result != null && !bound)
                 throw new InvalidDataException("Lord requirements do not match this mission.");
-            mediaFiles = result == null ? Array.Empty<string>() : TrailLordMediaStore.BindAndVerify(result.Slots.Select(x => x.Presentation), Path.GetDirectoryName(Path.GetFullPath(missionPath)));
+            mediaFiles = result == null ? Array.Empty<string>() : TrailLordMediaStore.BindAndVerify(result.Slots.Select(x => x.Presentation), RuntimeFile.Parent(RuntimeFile.FullPath(missionPath)));
             return result;
         }
 
@@ -120,7 +121,7 @@ namespace ExtendedData
             boundToMission = false;
             string path = SidecarPath(missionPath);
             byte[] bytes;
-            try { bytes = File.ReadAllBytes(path); }
+            try { bytes = RuntimeFile.ReadAllBytes(path); }
             catch (FileNotFoundException) { return null; }
             catch (DirectoryNotFoundException) { return null; }
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("Lord requirements exceed 512 KiB.");
@@ -196,7 +197,7 @@ namespace ExtendedData
 
         internal static string GetMissionDigest(string missionPath)
         {
-            using (var input = File.OpenRead(missionPath))
+            using (var input = RuntimeFile.OpenRead(missionPath))
             using (SHA256 sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
         }

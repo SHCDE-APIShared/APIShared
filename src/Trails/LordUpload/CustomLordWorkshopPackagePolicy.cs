@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -67,17 +70,17 @@ namespace ExtendedData
                 {
                     // Revalidate immediately before use to reduce the opportunity for a filesystem swap.
                     ValidateRegularFile(file.SourcePath, "Custom Lord package file");
-                    packageByteCount = checked(packageByteCount + new FileInfo(file.SourcePath).Length);
+                    packageByteCount = checked(packageByteCount + new RuntimeFileInfo(file.SourcePath).Length);
                     string destination = GetContainedPath(destinationRoot, file.RelativePath);
-                    string? destinationDirectory = Path.GetDirectoryName(destination);
+                    string? destinationDirectory = RuntimeFile.Parent(destination);
                     if (destinationDirectory == null)
                         throw new InvalidDataException("A package destination has no parent directory.");
 
                     CreateDirectoryChain(destinationRoot, destinationDirectory, createdDirectories);
-                    if (Directory.Exists(destination))
+                    if (RuntimeDirectory.Exists(destination))
                         throw new IOException("A package destination is an existing directory: " + file.RelativePath);
 
-                    if (File.Exists(destination))
+                    if (RuntimeFile.Exists(destination))
                     {
                         ValidateRegularFile(destination, "Existing Workshop staging file");
                         if (FilesAreEqual(file.SourcePath, destination))
@@ -187,8 +190,8 @@ namespace ExtendedData
 
         private static void CopyNewFile(string source, string destination, List<string> ownedDestinations)
         {
-            using (FileStream sourceStream = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (FileStream destinationStream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (FileStream sourceStream = RuntimeFile.Stream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (FileStream destinationStream = RuntimeFile.Stream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 // CreateNew succeeded, so this invocation owns even a partially written destination.
                 ownedDestinations.Add(destination);
@@ -269,14 +272,14 @@ namespace ExtendedData
         {
             EnsureContainedOrEqual(root, directory);
             EnsureExistingDirectoryChainHasNoReparsePoints(root, directory);
-            if (Directory.Exists(directory))
+            if (RuntimeDirectory.Exists(directory))
                 return;
 
-            string? parent = Path.GetDirectoryName(directory);
+            string? parent = RuntimeFile.Parent(directory);
             if (parent == null)
                 throw new InvalidDataException("A package destination directory has no parent.");
             CreateDirectoryChain(root, parent, createdDirectories);
-            Directory.CreateDirectory(directory);
+            RuntimeDirectory.CreateDirectory(directory);
             if (IsReparsePoint(directory))
                 throw new InvalidDataException("A newly created Workshop staging directory is a reparse point.");
             createdDirectories.Add(directory);
@@ -289,8 +292,8 @@ namespace ExtendedData
             {
                 try
                 {
-                    if (File.Exists(copiedFiles[index]))
-                        File.Delete(copiedFiles[index]);
+                    if (RuntimeFile.Exists(copiedFiles[index]))
+                        RuntimeFile.Delete(copiedFiles[index]);
                 }
                 catch
                 {
@@ -301,10 +304,10 @@ namespace ExtendedData
             {
                 try
                 {
-                    if (Directory.Exists(createdDirectories[index]) &&
-                        Directory.GetFileSystemEntries(createdDirectories[index]).Length == 0)
+                    if (RuntimeDirectory.Exists(createdDirectories[index]) &&
+                        RuntimeDirectory.GetFileSystemEntries(createdDirectories[index]).Length == 0)
                     {
-                        Directory.Delete(createdDirectories[index]);
+                        RuntimeDirectory.Delete(createdDirectories[index]);
                     }
                 }
                 catch
@@ -320,8 +323,8 @@ namespace ExtendedData
             if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
                 throw new InvalidDataException(displayName + " must be an absolute path.");
 
-            string fullPath = TrimTrailingSeparators(Path.GetFullPath(path));
-            if (!Directory.Exists(fullPath))
+            string fullPath = TrimTrailingSeparators(RuntimeFile.FullPath(path));
+            if (!RuntimeDirectory.Exists(fullPath))
                 throw new DirectoryNotFoundException(displayName + " does not exist.");
             if (IsReparsePoint(fullPath))
                 throw new InvalidDataException(displayName + " may not be a reparse point.");
@@ -357,7 +360,7 @@ namespace ExtendedData
                 }
             }
 
-            string fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
+            string fullPath = RuntimeFile.FullPath(Path.Combine(root, relativePath));
             EnsureContained(root, fullPath);
             return fullPath;
         }
@@ -395,7 +398,7 @@ namespace ExtendedData
             foreach (string segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
             {
                 current = Path.Combine(current, segment);
-                if (Directory.Exists(current) && IsReparsePoint(current))
+                if (RuntimeDirectory.Exists(current) && IsReparsePoint(current))
                 {
                     throw new InvalidDataException(
                         "Workshop staging directories may not be reparse points.");
@@ -405,7 +408,7 @@ namespace ExtendedData
 
         private static void ValidateRegularFile(string path, string displayName)
         {
-            if (!File.Exists(path))
+            if (!RuntimeFile.Exists(path))
                 throw new FileNotFoundException(displayName + " does not exist.", path);
             if (IsReparsePoint(path))
                 throw new InvalidDataException(displayName + " may not be a reparse point.");
@@ -413,16 +416,16 @@ namespace ExtendedData
 
         private static bool FilesAreEqual(string leftPath, string rightPath)
         {
-            FileInfo left = new FileInfo(leftPath);
-            FileInfo right = new FileInfo(rightPath);
+            RuntimeFileInfo left = new RuntimeFileInfo(leftPath);
+            RuntimeFileInfo right = new RuntimeFileInfo(rightPath);
             if (left.Length != right.Length)
                 return false;
 
             const int BufferSize = 81920;
             byte[] leftBuffer = new byte[BufferSize];
             byte[] rightBuffer = new byte[BufferSize];
-            using (FileStream leftStream = File.OpenRead(leftPath))
-            using (FileStream rightStream = File.OpenRead(rightPath))
+            using (FileStream leftStream = RuntimeFile.OpenRead(leftPath))
+            using (FileStream rightStream = RuntimeFile.OpenRead(rightPath))
             {
                 while (true)
                 {
@@ -456,7 +459,7 @@ namespace ExtendedData
 
         private static bool IsReparsePoint(string path)
         {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            return (RuntimeFile.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
         }
     }
 }

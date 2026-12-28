@@ -98,4 +98,7 @@
     <Compile Include="..\..\src\Players\PlayerSlots.cs" />
     <Compile Include="..\..\src\Missions\Internal\MissionEventRelay.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

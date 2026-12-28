@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,9 +25,9 @@ namespace ExtendedData.Core
             if (missionNumber < 1 || missionNumber > 10)
                 throw new InvalidDataException("Mission number must be between 1 and 10.");
 
-            string fullJsonPath = Path.GetFullPath(jsonPath ?? throw new ArgumentNullException(nameof(jsonPath)));
-            string missionRoot = Path.GetDirectoryName(fullJsonPath);
-            CoopMissionDefinition definition = MissionDefinitionJson.Parse(File.ReadAllText(fullJsonPath, Encoding.UTF8));
+            string fullJsonPath = RuntimeFile.FullPath(jsonPath ?? throw new ArgumentNullException(nameof(jsonPath)));
+            string missionRoot = RuntimeFile.Parent(fullJsonPath);
+            CoopMissionDefinition definition = MissionDefinitionJson.Parse(RuntimeFile.ReadAllText(fullJsonPath, Encoding.UTF8));
 
             Validate(definition);
             string modSettingsPath = GetModSettingsPath(fullJsonPath);
@@ -39,7 +41,7 @@ namespace ExtendedData.Core
                 MissionNumber = missionNumber,
                 JsonPath = fullJsonPath,
                 MissionRoot = missionRoot,
-                ModSettingsPath = File.Exists(modSettingsPath) ? modSettingsPath : null,
+                ModSettingsPath = RuntimeFile.Exists(modSettingsPath) ? modSettingsPath : null,
                 LordRequirementsPath = lordRequirements != null ? lordRequirementsPath : null,
                 LordRequirements = lordRequirements,
                 Definition = definition,
@@ -55,18 +57,18 @@ namespace ExtendedData.Core
 
         public static void WriteAtomic(string path, CoopMissionDefinition definition)
         {
-            string fullPath = Path.GetFullPath(path);
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+            string fullPath = RuntimeFile.FullPath(path);
+            RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(fullPath));
             string temporary = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllText(temporary, Serialize(definition), new UTF8Encoding(false));
-                if (File.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
-                else File.Move(temporary, fullPath);
+                RuntimeFile.WriteAllText(temporary, Serialize(definition), new UTF8Encoding(false));
+                if (RuntimeFile.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
+                else RuntimeFile.Move(temporary, fullPath);
             }
             finally
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
+                if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary);
             }
         }
 
@@ -77,14 +79,14 @@ namespace ExtendedData.Core
             if (Path.IsPathRooted(relativePath))
                 throw new InvalidDataException("Bundled asset paths must be relative.");
 
-            string root = Path.GetFullPath(missionRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string result = Path.GetFullPath(Path.Combine(root, relativePath));
+            string root = RuntimeFile.FullPath(missionRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string result = RuntimeFile.FullPath(Path.Combine(root, relativePath));
             // The trailing separator prevents a sibling with the same path prefix from passing.
             if (!result.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Bundled asset path escapes its mission directory: " + relativePath);
             if (!string.Equals(Path.GetExtension(result), requiredExtension, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Bundled asset must use " + requiredExtension + ": " + relativePath);
-            if (!File.Exists(result))
+            if (!RuntimeFile.Exists(result))
                 throw new FileNotFoundException("Bundled asset was not found.", result);
             return result;
         }
@@ -250,19 +252,19 @@ namespace ExtendedData.Core
 
         public static string GetModSettingsPath(string jsonPath)
         {
-            string fullJsonPath = Path.GetFullPath(jsonPath ?? throw new ArgumentNullException(nameof(jsonPath)));
+            string fullJsonPath = RuntimeFile.FullPath(jsonPath ?? throw new ArgumentNullException(nameof(jsonPath)));
             const string suffix = ".coopmission.json";
             string fileName = Path.GetFileName(fullJsonPath);
             if (!fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Coop mission files must end with " + suffix + ".");
             return Path.Combine(
-                Path.GetDirectoryName(fullJsonPath),
+                RuntimeFile.Parent(fullJsonPath),
                 fileName.Substring(0, fileName.Length - suffix.Length) + ModSettingsFileSuffix);
         }
 
         public static string GetTrailModSettingsPath(string trailPath)
         {
-            string fullTrailPath = Path.GetFullPath(trailPath ?? throw new ArgumentNullException(nameof(trailPath)));
+            string fullTrailPath = RuntimeFile.FullPath(trailPath ?? throw new ArgumentNullException(nameof(trailPath)));
             if (!string.Equals(Path.GetExtension(fullTrailPath), ".trail", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Trail mission files must end with .trail.");
             return Path.ChangeExtension(fullTrailPath, ModSettingsFileSuffix);
@@ -270,14 +272,14 @@ namespace ExtendedData.Core
 
         public static string GetTrailPathFromModSettingsPath(string modSettingsPath)
         {
-            string fullModSettingsPath = Path.GetFullPath(
+            string fullModSettingsPath = RuntimeFile.FullPath(
                 modSettingsPath ?? throw new ArgumentNullException(nameof(modSettingsPath)));
             string fileName = Path.GetFileName(fullModSettingsPath);
             if (!fileName.EndsWith(ModSettingsFileSuffix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
                     "Trail mod-settings files must end with " + ModSettingsFileSuffix + ".");
             return Path.Combine(
-                Path.GetDirectoryName(fullModSettingsPath),
+                RuntimeFile.Parent(fullModSettingsPath),
                 fileName.Substring(0, fileName.Length - ModSettingsFileSuffix.Length) + ".trail");
         }
 
@@ -285,7 +287,7 @@ namespace ExtendedData.Core
         {
             mission.ModSettings = ModSettingsDefinition.CreateModDefaults();
             mission.ModSettingsError = null;
-            if (!File.Exists(sidecarPath))
+            if (!RuntimeFile.Exists(sidecarPath))
                 return;
             try
             {

@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,13 +19,13 @@ namespace ExtendedData.Core
                 throw new ArgumentNullException(nameof(sourcePackage));
             CoopTrailPackageManifestJson.Validate(sourcePackage.Manifest);
 
-            string source = Path.GetFullPath(sourcePackage.RootPath);
-            string target = Path.GetFullPath(destination ?? throw new ArgumentNullException(nameof(destination)));
+            string source = RuntimeFile.FullPath(sourcePackage.RootPath);
+            string target = RuntimeFile.FullPath(destination ?? throw new ArgumentNullException(nameof(destination)));
             EnsureSeparateRoots(source, target);
             EnsureSafeDirectory(source, "Coop package source");
-            Directory.CreateDirectory(target);
+            RuntimeDirectory.CreateDirectory(target);
             EnsureSafeDirectory(target, "Workshop staging destination");
-            if (Directory.EnumerateFileSystemEntries(target).GetEnumerator().MoveNext())
+            if (RuntimeDirectory.EnumerateFileSystemEntries(target).GetEnumerator().MoveNext())
                 throw new InvalidDataException("Workshop staging destination is not empty.");
 
             copiedModSettings = 0;
@@ -71,8 +73,8 @@ namespace ExtendedData.Core
             ref int copiedModSettings)
         {
             bool atRoot = string.Equals(source, sourceRoot, StringComparison.OrdinalIgnoreCase);
-            bool nestedMaker = atRoot && Directory.Exists(Path.Combine(source, CoopTrailPackagePublication.TrailMakerSourceDirectory));
-            foreach (string file in Directory.GetFiles(source))
+            bool nestedMaker = atRoot && RuntimeDirectory.Exists(Path.Combine(source, CoopTrailPackagePublication.TrailMakerSourceDirectory));
+            foreach (string file in RuntimeDirectory.GetFiles(source))
             {
                 EnsureNotReparsePoint(file, "Coop package file");
                 if (nestedMaker && string.Equals(Path.GetFileName(file), TrailAuthoringSetup.MediaExportMarker, StringComparison.OrdinalIgnoreCase))
@@ -86,12 +88,12 @@ namespace ExtendedData.Core
                     StringComparison.OrdinalIgnoreCase);
                 if (modSettings && !includeModSettings)
                     continue;
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), false);
+                RuntimeFile.Copy(file, Path.Combine(destination, Path.GetFileName(file)), false);
                 if (modSettings)
                     copiedModSettings++;
             }
 
-            foreach (string directory in Directory.GetDirectories(source))
+            foreach (string directory in RuntimeDirectory.GetDirectories(source))
             {
                 if (atRoot && APIShared.Internal.WorkshopUploadStaging.IsTemporaryExportDirectory(directory)) continue;
                 // Current packages keep shared media under CoopMissions. Root media
@@ -100,7 +102,7 @@ namespace ExtendedData.Core
                     continue;
                 EnsureSafeDirectory(directory, "Coop package directory");
                 string childDestination = Path.Combine(destination, Path.GetFileName(directory));
-                Directory.CreateDirectory(childDestination);
+                RuntimeDirectory.CreateDirectory(childDestination);
                 CopyDirectory(
                     directory,
                     childDestination,
@@ -125,14 +127,14 @@ namespace ExtendedData.Core
 
         private static void EnsureSafeDirectory(string path, string label)
         {
-            if (!Directory.Exists(path))
+            if (!RuntimeDirectory.Exists(path))
                 throw new DirectoryNotFoundException(label + " was not found: " + path);
             EnsureNotReparsePoint(path, label);
         }
 
         private static void EnsureNotReparsePoint(string path, string label)
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            if ((RuntimeFile.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException(label + " must not be a reparse point: " + path);
         }
     }

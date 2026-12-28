@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Lobby;
 using APIShared.Savegames;
 using CrusaderDE;
@@ -41,7 +42,7 @@ namespace ExtendedData
             LordPackageManifest published, LordDataSnapshot snapshot, string originalHash, bool keepPresentation = false)
         {
             DiscardUnboundSaveCandidate();
-            saveCandidate = new PreparedLordSave { Path = System.IO.Path.GetFullPath(header.filePath), Hash = originalHash,
+            saveCandidate = new PreparedLordSave { Path = RuntimeFile.FullPath(header.filePath), Hash = originalHash,
                 Author = author, AuthorManifest = authorManifest, ManifestDigest = published?.Digest, SnapshotDigest = snapshot?.Digest,
                 Published = published != null, ExactDigests = published != null, SeenPublication = published != null,
                 KeepPresentation = keepPresentation };
@@ -79,7 +80,7 @@ namespace ExtendedData
                 if (!IsCurrentPreparation(snapshot)) return;
                 preparedLordSave = null;
                 if (saveCandidate != null && !LordSaveFileRead.MatchesSource(saveCandidate.Path, saveCandidate.Hash,
-                    System.IO.Path.GetFullPath(snapshot.LocalPath), snapshot.LocalHash))
+                    RuntimeFile.FullPath(snapshot.LocalPath), snapshot.LocalHash))
                 {
                     var changed = saveCandidate;
                     saveCandidate = null;
@@ -95,7 +96,7 @@ namespace ExtendedData
                     var lobby = ExtendedDataRuntime.GetExistingMainViewModel()?.FRONTMultiplayer;
                     var header = MapFileManager.Instance.GetHeaderFromMpSaveFileName(snapshot.SaveName);
                     if (!IsHostLobby(lobby) || lobby.currentLobby.identifier != snapshot.LobbyId || header == null ||
-                        !string.Equals(System.IO.Path.GetFullPath(header.filePath), System.IO.Path.GetFullPath(snapshot.LocalPath), StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(RuntimeFile.FullPath(header.filePath), RuntimeFile.FullPath(snapshot.LocalPath), StringComparison.OrdinalIgnoreCase) ||
                         !PrepareSave(lobby, header))
                         throw new InvalidDataException("The direct multiplayer save could not prepare its Lord data.");
                     if (!IsCurrentPreparation(snapshot)) return;
@@ -103,7 +104,7 @@ namespace ExtendedData
                 PreparedLordSave next = saveCandidate;
                 saveCandidate = null;
                 if (next != null && !LordSaveFileRead.MatchesSource(next.Path, next.Hash,
-                    System.IO.Path.GetFullPath(snapshot.LocalPath), snapshot.LocalHash))
+                    RuntimeFile.FullPath(snapshot.LocalPath), snapshot.LocalHash))
                 {
                     RetireSavePublication(next);
                     if (!IsCurrentPreparation(snapshot)) return;
@@ -152,7 +153,7 @@ namespace ExtendedData
                     byte[] data = archive.TryReadBinaryFile(SaveEntry, ignoreCase: true);
                     if (data != null) ParseSavedLordData(data, out author, out manifest);
                 }
-            return new PreparedLordSave { Path = System.IO.Path.GetFullPath(path), Hash = originalHash,
+            return new PreparedLordSave { Path = RuntimeFile.FullPath(path), Hash = originalHash,
                 Author = author, AuthorManifest = manifest, KeepPresentation = CanKeepSavedPresentation(path, author) };
         }
 
@@ -237,7 +238,7 @@ namespace ExtendedData
             if (scope == null || scope.Operation != preparation.OperationId)
                 return LobbyLaunchGuardResult.Rejected("The selected Lord save has no operation-bound preparation.");
             if (!LordSaveFileRead.MatchesSource(scope.Path, scope.Hash,
-                System.IO.Path.GetFullPath(preparation.LocalPath), preparation.LocalHash))
+                RuntimeFile.FullPath(preparation.LocalPath), preparation.LocalHash))
                 return LobbyLaunchGuardResult.Rejected("The selected Lord save provenance changed.");
             // The authenticated host manifest confirms that both archives need no Lord gameplay
             // overlay. The local archive owns its optional presentation and needs no peer receipt.

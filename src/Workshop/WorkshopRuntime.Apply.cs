@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Workshop.Install;
 using BepInEx;
 using System;
@@ -32,7 +33,7 @@ namespace APIShared.Workshop
         internal static async Task<WorkshopOperation> ApplyAsync(string owner, WorkshopInstallPlan plan)
         {
             RequireSteam();
-            if (plan == null || plan.Owner != owner || plan.GameRoot != Path.GetFullPath(Paths.GameRootPath)) throw new ArgumentException("This client does not own the plan.");
+            if (plan == null || plan.Owner != owner || plan.GameRoot != RuntimeFile.FullPath(Paths.GameRootPath)) throw new ArgumentException("This client does not own the plan.");
             if (IsExternallyManaged) throw new InvalidOperationException(APIShared.Localization.UiText.Get("Workshop.ExternallyManaged"));
             CheckStageable(new[] { plan });
             Prerequisites(plan.Package);

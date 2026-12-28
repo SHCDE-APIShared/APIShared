@@ -50,4 +50,7 @@
     <Content Include="..\..\..\Locales\*.txt"><Link>Locales\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

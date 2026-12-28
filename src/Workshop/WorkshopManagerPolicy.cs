@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,8 @@ namespace APIShared.Workshop
         internal static WorkshopManagerPolicy Read(string game)
         {
             string path = PathFor(game);
-            if (!File.Exists(path)) return None;
-            try { return Parse(File.ReadAllText(path)); }
+            if (!RuntimeFile.Exists(path)) return None;
+            try { return Parse(RuntimeFile.ReadAllText(path)); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 return new WorkshopManagerPolicy("external mod manager", true, new HashSet<ulong>(), FileName + " unreadable: " + ex.Message);

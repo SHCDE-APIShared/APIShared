@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using Noesis;
 using System;
 using System.Collections.Generic;
@@ -12,13 +14,13 @@ namespace ExtendedData
     {
         private const string MediaExportMarker = Core.TrailAuthoringSetup.MediaExportMarker;
         private CheckBox lordMediaExportCheckbox;
-        private static bool IsMakerMediaEnabled() => File.Exists(Path.Combine(ConfigSettings.GetUserTrailMakerPath(), MediaExportMarker));
+        private static bool IsMakerMediaEnabled() => RuntimeFile.Exists(Path.Combine(ConfigSettings.GetUserTrailMakerPath(), MediaExportMarker));
         private static void SetMakerMediaEnabled(bool enabled) => SetMediaExportMarker(ConfigSettings.GetUserTrailMakerPath(), enabled);
         private static void SetMediaExportMarker(string root, bool enabled)
         {
             string path = Path.Combine(root, MediaExportMarker);
-            if (enabled) { Directory.CreateDirectory(root); File.WriteAllText(path, "enabled\r\n", new UTF8Encoding(false)); }
-            else if (File.Exists(path)) File.Delete(path);
+            if (enabled) { RuntimeDirectory.CreateDirectory(root); RuntimeFile.WriteAllText(path, "enabled\r\n", new UTF8Encoding(false)); }
+            else if (RuntimeFile.Exists(path)) RuntimeFile.Delete(path);
         }
         private CheckBox CreateLordMediaCheckbox(CheckBox coopCheckbox)
         {
@@ -49,9 +51,9 @@ namespace ExtendedData
         }
         private static void CopyLordPresentationSources(string source, string destination)
         {
-            if (!Directory.Exists(source)) return;
+            if (!RuntimeDirectory.Exists(source)) return;
             var values = new List<LordPresentationData>();
-            foreach (string trail in Directory.GetFiles(source, "*.trail"))
+            foreach (string trail in RuntimeDirectory.GetFiles(source, "*.trail"))
             {
                 // Media hashes are verified below; mission binding is irrelevant for copying them.
                 var requirements = TrailLordRequirements.ReadUnbound(trail, out _);
@@ -61,16 +63,16 @@ namespace ExtendedData
             }
             TrailLordMediaStore.Stage(values, destination);
             string marker = Path.Combine(source, MediaExportMarker), target = Path.Combine(destination, MediaExportMarker);
-            if (File.Exists(marker)) File.Copy(marker, target, true);
-            else if (File.Exists(target)) File.Delete(target);
+            if (RuntimeFile.Exists(marker)) RuntimeFile.Copy(marker, target, true);
+            else if (RuntimeFile.Exists(target)) RuntimeFile.Delete(target);
         }
         private string LordMediaUploadSummary(string source)
         {
             try
             {
-                string missions = File.Exists(Path.Combine(source, "cooptrail.json")) ? Path.Combine(source, "CoopMissions") : source;
+                string missions = RuntimeFile.Exists(Path.Combine(source, "cooptrail.json")) ? Path.Combine(source, "CoopMissions") : source;
                 var values = new List<LordPresentationData>();
-                if (Directory.Exists(missions)) foreach (string path in Directory.GetFiles(missions))
+                if (RuntimeDirectory.Exists(missions)) foreach (string path in RuntimeDirectory.GetFiles(missions))
                 {
                     if (!path.EndsWith(".trail", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".coopmission.json", StringComparison.OrdinalIgnoreCase)) continue;
                     var requirements = TrailLordRequirements.Read(path);

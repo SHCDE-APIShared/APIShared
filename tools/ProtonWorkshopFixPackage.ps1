@@ -9,7 +9,7 @@ function Get-ProtonFixInputState([string]$Root,[string]$GameDir,[string]$MSBuild
     $files+=@(Get-ChildItem -LiteralPath (Join-Path $Root 'tests/ProtonWorkshopFix.Tests') -Recurse -File | Where-Object {
         $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.Extension -in @('.cs','.csproj','.config')
     })
-    foreach($relative in @('tools/Build-ProtonWorkshopFix.ps1','tools/ProtonWorkshopFixPackage.ps1','tools/BuildProof.ps1',
+    foreach($relative in @('src/Internal/RuntimeIO.cs','tools/Build-ProtonWorkshopFix.ps1','tools/ProtonWorkshopFixPackage.ps1','tools/BuildProof.ps1',
         'tools/Validation/test-proton-extender-updater.sh','tools/Validation/Test-ProtonWorkshopFixPackage.ps1')) {
         $files+=Get-Item -LiteralPath (Join-Path $Root $relative)
     }

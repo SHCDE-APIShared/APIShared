@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -82,10 +83,11 @@ namespace APIShared.DependencyBootstrap
         }
         private static EarlyProviderModule ReadModule(string path, bool discoverProviders)
         {
-            using(var assembly=AssemblyDefinition.ReadAssembly(path,new ReaderParameters{ReadSymbols=false,ReadingMode=ReadingMode.Deferred}))
+            using(var input=RuntimeFile.OpenRead(path))
+            using(var assembly=AssemblyDefinition.ReadAssembly(input,new ReaderParameters{ReadSymbols=false,ReadingMode=ReadingMode.Deferred}))
             {
                 var module=assembly.MainModule;
-                var result=new EarlyProviderModule{Path=System.IO.Path.GetFullPath(path),Mvid=module.Mvid,
+                var result=new EarlyProviderModule{Path=RuntimeFile.FullPath(path),Mvid=module.Mvid,
                     FullName=assembly.Name.FullName,SimpleName=assembly.Name.Name};
                 foreach(var attribute in assembly.CustomAttributes)
                 {
@@ -231,7 +233,7 @@ namespace APIShared.DependencyBootstrap
         }
         private void Report(string message){try{report?.Invoke(message);}catch{}}
         private static bool Valid(string value,int maximum)=>!string.IsNullOrWhiteSpace(value) && value.Length<=maximum && value.IndexOf('\n')<0 && value.IndexOf('\r')<0;
-        private static bool SamePath(string a,string b)=>string.Equals(System.IO.Path.GetFullPath(a),System.IO.Path.GetFullPath(b),
+        private static bool SamePath(string a,string b)=>string.Equals(RuntimeFile.FullPath(a),RuntimeFile.FullPath(b),
             System.IO.Path.DirectorySeparatorChar=='\\'?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal);
     }
 }

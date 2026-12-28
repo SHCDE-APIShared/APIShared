@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Lobby;
 using APIShared.Maps;
 using APIShared.Localization;
@@ -98,7 +99,7 @@ namespace APIShared
             if (ticket == null || string.IsNullOrEmpty(path)) return false;
             try
             {
-                return string.Equals(Path.GetFullPath(path), ticket.Path, StringComparison.OrdinalIgnoreCase) &&
+                return string.Equals(RuntimeFile.FullPath(path), ticket.Path, StringComparison.OrdinalIgnoreCase) &&
                     Hash(ticket.Path) == ticket.Hash;
             }
             catch { return false; }
@@ -219,8 +220,8 @@ namespace APIShared
             }
             if (header == null || string.IsNullOrWhiteSpace(header.fileName) || string.IsNullOrWhiteSpace(header.filePath))
                 throw new InvalidDataException("The selected local map header is unavailable.");
-            string path = Path.GetFullPath(header.filePath);
-            if (!File.Exists(path)) throw new FileNotFoundException("The selected local map is unavailable.",path);
+            string path = RuntimeFile.FullPath(header.filePath);
+            if (!RuntimeFile.Exists(path)) throw new FileNotFoundException("The selected local map is unavailable.",path);
             Economy.WorkerProductionAgreement.SetPreparedDataPath(path);
             return true;
         }
@@ -228,7 +229,7 @@ namespace APIShared
             string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         private static string Hash(string path)
         {
-            using (var input = File.OpenRead(path))
+            using (var input = RuntimeFile.OpenRead(path))
                 return Sha256Hex.Of(input);
         }
         private static IReadOnlyList<SavegameRecordDigest> Capture(string path, out string hash)
@@ -284,7 +285,7 @@ namespace APIShared
                 hostId = SteamMatchmaking.GetLobbyOwner(lobby.id).m_SteamID;
                 if (hostId != local || !humans.Contains(local)) throw new InvalidOperationException("The local host is not the current lobby owner and member.");
                 localPath = PrepareLocalPath(lobby);
-                if (!File.Exists(localPath))
+                if (!RuntimeFile.Exists(localPath))
                     throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", lobby.mapFileName));
                 localRecords = Capture(localPath, out localHash);
                 Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
@@ -457,7 +458,7 @@ namespace APIShared
                 throw new InvalidOperationException("Human roster changed during map preparation.");
             if (!SameMap(pending.SaveName, lobby.mapFileName) || pending.Checksum != Checksum(lobby))
                 throw new InvalidDataException("Map selection or CRC changed during preparation.");
-            if (!string.Equals(Path.GetFullPath(Header(lobby).filePath), localPath, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(RuntimeFile.FullPath(Header(lobby).filePath), localPath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Local map file selection changed.");
         }
         private static Platform_Multiplayer.MPLobby CheckLobby()
@@ -474,7 +475,7 @@ namespace APIShared
             // Compare lobby metadata first; only the matching selection can resolve and capture its local file.
             if (localPath != null) return;
             localPath = PrepareLocalPath(lobby);
-            if (!File.Exists(localPath))
+            if (!RuntimeFile.Exists(localPath))
                 throw new FileNotFoundException(UiText.Get("LobbyLaunch.MapFileUnavailable", "Map", pending.SaveName));
             localRecords = Capture(localPath, out localHash);
             Economy.WorkerProductionAgreement.SetPreparedDataPath(localPath);
@@ -494,7 +495,7 @@ namespace APIShared
                 var decision = MapLoadPolicy.Evaluate(path);
                 if (decision.Rejection != null) throw new InvalidDataException(decision.Rejection);
             }
-            return Path.GetFullPath(path);
+            return RuntimeFile.FullPath(path);
         }
 
         private static void CheckFile()
@@ -646,7 +647,7 @@ namespace APIShared
                 if (!initialized || pending == null || (attemptHost ? !released : !acknowledged))
                     throw new InvalidOperationException("Multiplayer map has no confirmed record preparation.");
                 CheckContext();
-                if (!string.Equals(Path.GetFullPath(path), localPath, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(RuntimeFile.FullPath(path), localPath, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Native map load differs from the confirmed local file.");
                 CheckFile();
                 if (!FingerprintMatches(true)) throw new InvalidOperationException(FingerprintMismatch());

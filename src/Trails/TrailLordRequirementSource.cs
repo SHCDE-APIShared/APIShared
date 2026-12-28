@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using CrusaderDE;
 using System;
 using System.Collections.Generic;
@@ -70,7 +71,7 @@ namespace ExtendedData
                     try
                     {
                         TrailLordMediaStore.BindAndVerify(new[] { fallback.Presentation },
-                            Path.GetDirectoryName(Path.GetFullPath(sourceTrailPath)));
+                            RuntimeFile.Parent(RuntimeFile.FullPath(sourceTrailPath)));
                     }
                     catch (Exception exception) when (exception is IOException ||
                         exception is UnauthorizedAccessException || exception is InvalidDataException)
@@ -88,7 +89,7 @@ namespace ExtendedData
             HUD_IngameMenu.RestartSkirmishMapInfo restart, ISet<int> includedPlayerIds, bool includeMedia = false,
             IReadOnlyCollection<TrailLordAuthoringUnavailableException> approvals = null)
         {
-            trailPath = Path.GetFullPath(trailPath);
+            trailPath = RuntimeFile.FullPath(trailPath);
             TrailLordRequirements stored = TrailLordRequirements.ReadUnbound(trailPath, out bool bound);
             var slots = new List<TrailLordSlot>();
             var fixes = new FixesLordPreferencesBridge();
@@ -173,7 +174,7 @@ namespace ExtendedData
             {
                 try
                 {
-                    TrailLordMediaStore.BindAndVerify(new[] { presentation }, Path.GetDirectoryName(trailPath));
+                    TrailLordMediaStore.BindAndVerify(new[] { presentation }, RuntimeFile.Parent(trailPath));
                     return TrailLordMediaStore.SelectMedia(presentation, true);
                 }
                 catch (Exception error) when (IsSourceReadFailure(error)) { }

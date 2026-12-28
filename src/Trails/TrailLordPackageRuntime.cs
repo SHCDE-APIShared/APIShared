@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using CrusaderDE;
 using SHCDESE.API;
 using SHCDESE.API.Components.ModManager;
@@ -68,7 +70,7 @@ namespace ExtendedData
             string preferences = package.SynchronizedPaths.FirstOrDefault(path =>
                 SameName(path, "Override/Fixes/preferences.json"));
             string fixesJson = preferences == null ? null :
-                File.ReadAllText(Path.Combine(source.Config.path, preferences), new UTF8Encoding(false, true));
+                RuntimeFile.ReadAllText(Path.Combine(source.Config.path, preferences), new UTF8Encoding(false, true));
             if (fixes.Installed) fixesJson = fixes.Normalize(fixesJson);
             else if (fixesJson != null && !(APIShared.Internal.DependencyFreeJson.Parse(fixesJson) is Dictionary<string, object>))
                 throw new InvalidDataException("Expected a Fixes preference object: " + preferences);
@@ -94,9 +96,9 @@ namespace ExtendedData
             Candidate[] candidates = MakerCandidates(info, name, requireSavedAic);
             if (!string.IsNullOrWhiteSpace(info.lordConfig.path))
             {
-                string selected = Path.GetFullPath(info.lordConfig.path).TrimEnd('\\', '/');
+                string selected = RuntimeFile.FullPath(info.lordConfig.path).TrimEnd('\\', '/');
                 candidates = candidates.Where(candidate => SameName(
-                    Path.GetFullPath(candidate.Config.path).TrimEnd('\\', '/'), selected)).ToArray();
+                    RuntimeFile.FullPath(candidate.Config.path).TrimEnd('\\', '/'), selected)).ToArray();
             }
             return candidates.Length == 1 ? candidates[0] : null;
         }
@@ -160,7 +162,7 @@ namespace ExtendedData
                 (named || config.lordType == info.lordType) &&
                 (!requireSavedAic || (config.lordType == info.lordConfig.lordType &&
                     config.checksum == info.lordConfig.checksum)))
-                .GroupBy(config => Path.GetFullPath(config.path).TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(config => RuntimeFile.FullPath(config.path).TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase)
                 .Select(group => new Candidate { Name = name, Config = group.First() }).ToArray();
         }
 
@@ -259,7 +261,7 @@ namespace ExtendedData
         {
             string simple = name?.Split('\\').LastOrDefault();
             return !string.IsNullOrWhiteSpace(simple) &&
-                Directory.Exists(Path.Combine(ConfigSettings.GetUserCustomMediaPath(), simple));
+                RuntimeDirectory.Exists(Path.Combine(ConfigSettings.GetUserCustomMediaPath(), simple));
         }
 
         private static bool HasRegisteredSeMedia(Candidate donor)
@@ -272,14 +274,14 @@ namespace ExtendedData
         private static bool HasRegisteredSePackage(Candidate donor)
         {
             string infoPath = Path.Combine(donor.Config.path, "info.json");
-            if (!File.Exists(infoPath)) return false;
+            if (!RuntimeFile.Exists(infoPath)) return false;
             try
             {
-                var info = APIShared.Internal.DependencyFreeJson.Parse(File.ReadAllText(infoPath)) as Dictionary<string, object>;
+                var info = APIShared.Internal.DependencyFreeJson.Parse(RuntimeFile.ReadAllText(infoPath)) as Dictionary<string, object>;
                 string guid = info != null && info.TryGetValue("GUID", out object value) ? value as string : null;
                 return guid != null && GameAssetModManager.Instance.TryGetRegisteredDirectory(guid,
-                    out string registered) && string.Equals(Path.GetFullPath(registered).TrimEnd('\\', '/'),
-                        Path.GetFullPath(donor.Config.path).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                    out string registered) && string.Equals(RuntimeFile.FullPath(registered).TrimEnd('\\', '/'),
+                        RuntimeFile.FullPath(donor.Config.path).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex) {
                 APIShared.Internal.RuntimeHealth.Failure(null, "lord-package-manifest", false,

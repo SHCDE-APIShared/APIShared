@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -15,7 +16,7 @@ namespace ExtendedData
         // Author data can therefore never be paired with a later replacement file.
         internal static T Read<T>(string path, Func<string, T> parse)
         {
-            using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var stream = RuntimeFile.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 string before = Hash(stream);
                 T value = parse(before);

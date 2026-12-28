@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using ICSharpCode.SharpZipLib.Zip;
 using SHCDESE.API.Components.Archive;
 using System;
@@ -22,14 +24,14 @@ namespace APIShared.Workshop
             int owners = 0;
             foreach (string directory in subscriptions)
             {
-                if (!Directory.Exists(directory)) throw new IOException("Workshop subscription is not available: " + directory);
-                string map = Directory.EnumerateFiles(directory, "*.map").FirstOrDefault();
+                if (!RuntimeDirectory.Exists(directory)) throw new IOException("Workshop subscription is not available: " + directory);
+                string map = RuntimeDirectory.EnumerateFiles(directory, "*.map").FirstOrDefault();
                 if (map == null) continue;
                 using (var archive = new MapArchive(map))
                 {
                     if (!archive.IsValid) continue; // ordinary maps have no appended package
                     if (string.Equals(archive.Info?.GUID, guid, StringComparison.OrdinalIgnoreCase)) owners++;
-                    if (string.Equals(Path.GetFullPath(map), Path.GetFullPath(currentMap), StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(RuntimeFile.FullPath(map), RuntimeFile.FullPath(currentMap), StringComparison.OrdinalIgnoreCase)) continue;
                     if (archive.Archive == null) continue;
                     foreach (ZipEntry entry in archive.Archive)
                     {
@@ -40,7 +42,7 @@ namespace APIShared.Workshop
                         string relative = name.Substring(prefix.Length);
                         if (relative.Split('/').Any(x => x == "" || x == "." || x == "..") || relative.Contains(":"))
                             throw new InvalidDataException("Unsafe competing Workshop payload.");
-                        string target = Path.GetFullPath(Path.Combine(pluginRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+                        string target = RuntimeFile.FullPath(Path.Combine(pluginRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
                         if (!WorkshopInventory.IsContainedWithoutLinks(pluginRoot, target))
                             throw new InvalidDataException("Linked competing Workshop payload.");
                         protectedPaths.Add(target);

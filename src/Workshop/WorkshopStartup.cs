@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Workshop.Install;
 using System;
 using System.Collections.Generic;
@@ -214,17 +216,17 @@ namespace APIShared.Workshop
             string workshop = WorkshopPaths.Inside(game, "_APIShared/Workshop");
             string lockPath = Path.Combine(workshop, "apply.lock");
             var folders = new[] { WorkshopPaths.Inside(game, "_APIShared/T"), WorkshopPaths.Inside(workshop, "Transactions") };
-            if (!folders.Any(Directory.Exists)) return;
-            Directory.CreateDirectory(workshop);
+            if (!folders.Any(RuntimeDirectory.Exists)) return;
+            RuntimeDirectory.CreateDirectory(workshop);
             FileStream lease;
-            try { lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { lease = RuntimeFile.Stream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException) {
                 throw WorkshopDiagnostics.Blocked("The former Workshop updater still holds its lock.");
             }
             using (lease) {
                 var discovered = new HashSet<ulong>();
-                foreach (string folder in folders.Where(Directory.Exists)) {
-                    foreach (string transaction in Directory.GetDirectories(folder)) {
+                foreach (string folder in folders.Where(RuntimeDirectory.Exists)) {
+                    foreach (string transaction in RuntimeDirectory.GetDirectories(folder)) {
                         WorkshopPaths.CheckLinks(transaction);
                         var ids = WorkshopLocalState.ReadFormerTransaction(transaction);
                         if (ids == null) {

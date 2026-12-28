@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,28 +26,28 @@ namespace ExtendedData.Core
             var errors = new HashSet<string>(StringComparer.Ordinal);
             var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string root in (contentRoots ?? Enumerable.Empty<string>())
-                .Where(path => !string.IsNullOrWhiteSpace(path)).Select(Path.GetFullPath)
+                .Where(path => !string.IsNullOrWhiteSpace(path)).Select(RuntimeFile.FullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
-                    if (!Directory.Exists(root)) continue;
-                    foreach (string directory in Directory.GetDirectories(root)
+                    if (!RuntimeDirectory.Exists(root)) continue;
+                    foreach (string directory in RuntimeDirectory.GetDirectories(root)
                         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                     {
                         if (Path.GetFileName(directory).StartsWith(".cooptrail-build-", StringComparison.OrdinalIgnoreCase) ||
                             !directories.Add(directory)) continue;
                         string path = Path.Combine(directory, "cooptrail.json");
-                        if (!File.Exists(path)) continue;
+                        if (!RuntimeFile.Exists(path)) continue;
                         try
                         {
                             // Keep the exact small manifest too: timestamp-preserving edits to it
                             // must invalidate a selected package just as ordinary file edits do.
-                            string content = File.ReadAllText(path);
+                            string content = RuntimeFile.ReadAllText(path);
                             CoopTrailPackageManifest manifest = CoopTrailPackageManifestJson.Parse(content);
                             CoopTrailPackageManifestJson.Validate(manifest);
                             result.Add(new CoopTrailPackageOverview {
-                                RootPath = Path.GetFullPath(directory), Manifest = manifest, ManifestContent = content,
+                                RootPath = RuntimeFile.FullPath(directory), Manifest = manifest, ManifestContent = content,
                             });
                         }
                         catch (Exception exception)

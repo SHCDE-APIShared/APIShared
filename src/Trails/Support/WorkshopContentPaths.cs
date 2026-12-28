@@ -43,8 +43,8 @@ namespace APIShared.Internal
             try
             {
                 return (Platform_Workshop.Instance.GetListOfSubscribedItemsPaths() ?? new List<string>())
-                    .Where(path => !string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                    .Select(Path.GetFullPath)
+                    .Where(path => !string.IsNullOrWhiteSpace(path) && RuntimeDirectory.Exists(path))
+                    .Select(RuntimeFile.FullPath)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                     .ToArray();

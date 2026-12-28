@@ -17,4 +17,7 @@
     <Compile Include="..\..\src\ModSettings\Internal\DependencyFreeJson.cs"><Link>Production\DependencyFreeJson.cs</Link></Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup>
+    <Compile Include="..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

@@ -83,13 +83,13 @@ namespace APIShared.ModSettings
             public static readonly SystemPresetAtomicFileOperations Instance =
                 new SystemPresetAtomicFileOperations();
 
-            public bool Exists(string path) => File.Exists(path);
+            public bool Exists(string path) => PersonalDataIO.Exists(path);
 
             public void Replace(string sourcePath, string destinationPath) =>
-                AtomicFileReplacement.Replace(sourcePath, destinationPath);
+                PersonalDataIO.PublishMove(sourcePath, destinationPath, true);
 
             public void Move(string sourcePath, string destinationPath) =>
-                File.Move(sourcePath, destinationPath);
+                PersonalDataIO.PublishMove(sourcePath, destinationPath, false);
 
             public void Delay(int milliseconds) =>
                 System.Threading.Thread.Sleep(milliseconds);

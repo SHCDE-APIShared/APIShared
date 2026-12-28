@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Globalization;
 using System.IO;
@@ -49,7 +50,7 @@ namespace APIShared.DependencyBootstrap
                 if (policy.Error != null) Write(LogLevel.Error, policy.Error);
                 bool active = enabled && hasRuntime;
                 bool allowPending = active && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SCDEModManagerLaunchId")) &&
-                    !Directory.Exists(Path.Combine(game, "_SE", ".staging"));
+                    !RuntimeDirectory.Exists(Path.Combine(game, "_SE", ".staging"));
                 if (!InstallRunner.Run(game, message => Write(LogLevel.Info, message), message => Write(LogLevel.Error, message), policy.Manages, allowPending))
                     Stop("Workshop recovery is incomplete. See the APIShared.WorkshopInstall entries in BepInEx/LogOutput.log.");
                 if (active) AppDomain.CurrentDomain.SetData(InstallRunner.ActiveKey, true);
@@ -60,16 +61,16 @@ namespace APIShared.DependencyBootstrap
         private static void TakeLease(InstallPaths paths, string path)
         {
             if (gameLease != null) return;
-            Directory.CreateDirectory(paths.Work);
-            gameLease = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            RuntimeDirectory.CreateDirectory(paths.Work);
+            gameLease = RuntimeFile.Stream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
 
         private static bool HasUnlinkedLeaseStorage(InstallPaths paths, string leasePath)
         {
             string game = paths.Game.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            for (string part = leasePath; !string.Equals(part, game, StringComparison.OrdinalIgnoreCase); part = Path.GetDirectoryName(part))
+            for (string part = leasePath; !string.Equals(part, game, StringComparison.OrdinalIgnoreCase); part = RuntimeFile.Parent(part))
             {
-                try { if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false; }
+                try { if ((RuntimeFile.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false; }
                 catch (FileNotFoundException) { }
                 catch (DirectoryNotFoundException) { }
             }

@@ -34,6 +34,20 @@ namespace APIShared.DependencyBootstrap
             {
             PairActivation.VerifyPatcherFiles(Path.Combine(game, "BepInEx", "patchers"),
                 Path.Combine(game, "BepInEx", "patchers", "APIShared.DependencyBootstrap.dll")); checks++;
+            // Exercise the real metadata and hash checks beyond MAX_PATH, including a renamed managed DLL.
+            string deep = Path.Combine(root, new string('a', 130), new string('b', 130));
+            RuntimeDirectory.CreateDirectory(deep);
+            try
+            {
+                string copy = Path.Combine(deep, "renamed.dll");
+                string self = typeof(PairTests).Assembly.Location;
+                RuntimeFile.Copy(self, copy);
+                Check(PairContract.Hash(copy) == PairContract.Hash(self), "long patcher hash");
+                PairActivation.VerifyPatcherFiles(deep, "unused"); checks++;
+                RuntimeFile.Copy(Path.Combine(game, "BepInEx", "patchers", "SHCDESE.KillSwitch", "blake3_dotnet.dll"), copy, true);
+                PairActivation.VerifyPatcherFiles(deep, "unused"); checks++;
+            }
+            finally { RuntimeDirectory.Delete(deep, true); }
             string patchers = Path.Combine(root, "patchers");
             Directory.CreateDirectory(Path.Combine(patchers, "helpers"));
             string helper = Path.Combine(patchers, "helpers", "native.dll");

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -124,9 +125,9 @@ namespace APIShared.Economy
             // A failed optional coordinator must leave Vanilla alone, but may never silently
             // execute a requested custom calculation without its world owner.
             var status=WorkerProductionModifiers.Status;
-            bool needsData=!string.IsNullOrEmpty(context.FilePath) && File.Exists(context.FilePath) &&
+            bool needsData=!string.IsNullOrEmpty(context.FilePath) && RuntimeFile.Exists(context.FilePath) &&
                 WorkerProductionStateRuntime.InspectSelectedSaveRequirement(context.FilePath).RequiresExtended;
-            if (!string.IsNullOrEmpty(context.FilePath) && File.Exists(context.FilePath))
+            if (!string.IsNullOrEmpty(context.FilePath) && RuntimeFile.Exists(context.FilePath))
                 try { needsData |= WeaponProductionRuntime.InspectSave(context.FilePath) != null; }
                 catch { needsData = true; }
             if(!status.HasDesiredProfiles && !needsData)return null;
@@ -383,7 +384,7 @@ namespace APIShared.Economy
             WorkerProductionModifiers.ClearRuntimeFault();
             // Local save/editor routes have no Steam preparation. Read their requirement
             // at the same pre-native boundary; never infer history from current settings.
-            if(!string.IsNullOrEmpty(context.FilePath) && File.Exists(context.FilePath) &&
+            if(!string.IsNullOrEmpty(context.FilePath) && RuntimeFile.Exists(context.FilePath) &&
                 !string.Equals(selectedPath,context.FilePath,StringComparison.OrdinalIgnoreCase))SelectSave(context.FilePath);
             else if(string.IsNullOrEmpty(context.FilePath) && !context.IsSave &&
                 context.StartKind!=MissionStartKind.EditorLoaded && selectedPath!=null)SelectSave(null);

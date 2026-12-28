@@ -13,12 +13,12 @@ namespace APIShared.Internal
         {
             if (string.IsNullOrWhiteSpace(gameRoot))
                 throw new ArgumentException("BepInEx game root is unavailable.", nameof(gameRoot));
-            return Path.Combine(Path.GetFullPath(gameRoot), "Stronghold Crusader Definitive Edition_Data",
+            return Path.Combine(RuntimeFile.FullPath(gameRoot), "Stronghold Crusader Definitive Edition_Data",
                 "Managed", "Assembly-CSharp.dll");
         }
 
         internal static string UnityCoreAssemblyPath(string gameRoot) =>
-            Path.Combine(Path.GetDirectoryName(GameAssemblyPath(gameRoot)), "UnityEngine.CoreModule.dll");
+            Path.Combine(RuntimeFile.Parent(GameAssemblyPath(gameRoot)), "UnityEngine.CoreModule.dll");
 
         internal static void Verify(Assembly loaded, string path, params string[] expectedHashes)
         {
@@ -37,7 +37,7 @@ namespace APIShared.Internal
                 throw new InvalidOperationException("Assembly identity/path unavailable: " + (loaded?.FullName ?? "<null>"));
             // One read-only handle binds the hashed bytes and Cecil metadata to the
             // same file, excluding replacement/writes between the two checks.
-            using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var stream = RuntimeFile.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (expectedHashes != null)
                 {

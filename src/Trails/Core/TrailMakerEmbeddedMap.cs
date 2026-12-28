@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using APIShared.Maps;
 using System;
 using System.IO;
@@ -23,7 +26,7 @@ namespace ExtendedData.Core
         {
             if (readMap == null) throw new ArgumentNullException(nameof(readMap));
             byte[] trail;
-            using (var input = File.OpenRead(trailPath))
+            using (var input = RuntimeFile.OpenRead(trailPath))
             {
                 if (input.Length > TrailContainer.DefaultMaximumContainerBytes)
                     throw new InvalidDataException("The Trail container exceeds its byte limit.");
@@ -38,14 +41,14 @@ namespace ExtendedData.Core
             string key;
             using (var hash = SHA256.Create())
                 key = BitConverter.ToString(hash.ComputeHash(map), 0, 8).Replace("-", string.Empty);
-            Directory.CreateDirectory(cacheRoot);
+            RuntimeDirectory.CreateDirectory(cacheRoot);
             string target = Path.Combine(cacheRoot, key + ".map");
-            if (File.Exists(target))
+            if (RuntimeFile.Exists(target))
             {
-                if (!File.ReadAllBytes(target).SequenceEqual(map))
+                if (!RuntimeFile.ReadAllBytes(target).SequenceEqual(map))
                     throw new InvalidDataException("The embedded-map cache entry has different content.");
                 // Reuse marks the entry as recently used for the size limit.
-                File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+                RuntimeFile.SetLastWriteTimeUtc(target, DateTime.UtcNow);
             }
             else
             {
@@ -54,7 +57,7 @@ namespace ExtendedData.Core
                 bool created = false;
                 try
                 {
-                    using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (var output = RuntimeFile.Stream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         created = true;
                         output.Write(map, 0, map.Length);
@@ -66,7 +69,7 @@ namespace ExtendedData.Core
                 }
                 finally
                 {
-                    if (created && File.Exists(staged)) File.Delete(staged);
+                    if (created && RuntimeFile.Exists(staged)) RuntimeFile.Delete(staged);
                 }
             }
             T result = readMap(target, label) ?? throw new InvalidDataException("The cached Trail map could not be read.");
@@ -80,14 +83,14 @@ namespace ExtendedData.Core
         {
             try
             {
-                string current = Path.GetFullPath(keep);
+                string current = RuntimeFile.FullPath(keep);
                 // The current entry always counts first, then the others from newest to oldest use.
-                FileInfo[] entries = new DirectoryInfo(cacheRoot).GetFiles("*.map")
+                RuntimeFileInfo[] entries = RuntimeDirectory.GetFiles(cacheRoot, "*.map").Select(path => new RuntimeFileInfo(path))
                     .OrderByDescending(file => string.Equals(file.FullName, current, StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(file => file.LastWriteTimeUtc).ToArray();
                 int count = 0;
                 long bytes = 0;
-                foreach (FileInfo entry in entries)
+                foreach (RuntimeFileInfo entry in entries)
                 {
                     bool isCurrent = string.Equals(entry.FullName, current, StringComparison.OrdinalIgnoreCase);
                     if (isCurrent || count < maximumEntries && bytes + entry.Length <= maximumBytes)

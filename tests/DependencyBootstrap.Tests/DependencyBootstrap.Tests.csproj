@@ -19,6 +19,7 @@
     <Reference Include="RedBird.Abstractions"><HintPath>$(ExtenderDir)\RedBird.Abstractions.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="RedBird.X64"><HintPath>$(ExtenderDir)\RedBird.X64.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="R3"><HintPath>$(ExtenderDir)\R3.dll</HintPath><Private>false</Private></Reference>
+    <Compile Include="..\..\src\Internal\RuntimeIO.cs"><Link>Shared\RuntimeIO.cs</Link></Compile>
     <Compile Include="..\..\bootstrap\src\Package\PairActivation.cs" />
     <Compile Include="..\..\src\ModSettings\Internal\DependencyFreeJson.cs"><Link>Shared\DependencyFreeJson.cs</Link></Compile>
     <Compile Include="..\..\bootstrap\src\Diagnostics\ProbeIdentity.cs" />

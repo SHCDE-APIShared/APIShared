@@ -5,6 +5,10 @@ using System.Linq;
 using System.Text;
 using BepInEx.Logging;
 
+// The existing v1.42 compatibility contract distinguishes the build suffix from
+// the numeric version. Loading these bytes also exercises the pathless Mono fallback.
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0+171d68e")]
+
 namespace ExtendedData
 {
     internal static class Program
@@ -616,6 +620,11 @@ namespace ExtendedData
                 WriteVanillaBase(source);
                 WriteText(Path.Combine(source, "info.json"), "{\"GUID\":\"test-lord\",\"Version\":\"invalid\"}");
                 WriteText(Path.Combine(source, "lordmeta.json"), ValidLordMeta);
+
+                var loaded = System.Reflection.Assembly.Load(
+                    APIShared.Internal.RuntimeFile.ReadAllBytes(typeof(Program).Assembly.Location));
+                Assert(!CustomLordRuntimeRules.Discover(loaded).UsesVersionedAssetModResolution,
+                    "the loaded build suffix must survive an unavailable version resource");
 
                 IReadOnlyList<CustomLordUploadIssue> v142Issues = CustomLordWorkshopPreflight.Inspect(
                     source,

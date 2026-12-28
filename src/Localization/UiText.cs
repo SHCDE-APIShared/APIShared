@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Globalization;
 using System.IO;
@@ -27,10 +28,10 @@ namespace APIShared.Localization
                 if (stream == null) throw new InvalidDataException("Embedded APIShared English catalog is absent.");
                 using (var reader = new StreamReader(stream, Encoding.UTF8)) embedded = reader.ReadToEnd();
             }
-            string root = Path.GetDirectoryName(assembly.Location);
+            string root = RuntimeFile.Parent(assembly.Location);
             return new TextCatalog(embedded, locale => {
                 string path = Path.Combine(root, "Locales", locale + ".txt");
-                if (File.Exists(path)) return File.ReadAllText(path, new UTF8Encoding(false, true));
+                if (RuntimeFile.Exists(path)) return RuntimeFile.ReadAllText(path, new UTF8Encoding(false, true));
                 using (var stream = assembly.GetManifestResourceStream("APIShared.Locales." + locale + ".txt"))
                 {
                     if (stream == null) return null;

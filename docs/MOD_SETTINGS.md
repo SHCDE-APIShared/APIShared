@@ -463,6 +463,12 @@ settings and `Presets/preset_<id>.json` contains personal presets. The same user
 mod GUID share this data across game installations. Ordinary Extender settings
 registrations without APIShared presets keep their existing storage behavior.
 
+On Windows the runtime uses Unicode file handles for long paths, including temporary
+files, backups and legacy presets. The temporary file is created next to its target
+with a short independent name so replacement stays on the same volume. No relocation
+or manual migration is required. File system limits on individual names still apply.
+The desktop file manager and external loaders handle their own paths independently.
+
 The previous plugin-local `LobbyModSettings/Presets/Override/<Mod-GUID>` directory
 remains readable. A valid Documents preset takes precedence over an old personal
 preset with the same stable identity; duplicate IDs within either directory remain

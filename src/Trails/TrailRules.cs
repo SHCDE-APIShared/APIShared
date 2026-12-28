@@ -4,7 +4,7 @@ using MessagePack;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
+using APIShared.Internal;
 using System.Linq;
 
 namespace ExtendedData
@@ -153,8 +153,10 @@ namespace ExtendedData
             try
             {
                 var path = new PersonalSettingsPaths(GetType().Assembly.Location, "ExtendedData_Serp").SettingsFile;
-                if (!File.Exists(path)) return;
-                var data = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(path));
+                // The old settings file can live under the same long Documents root as current presets.
+                var bytes = PersonalDataIO.ReadOptional(PersonalDataIO.Normalize(path), int.MaxValue);
+                if (bytes == null) return;
+                var data = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(bytes);
                 if (data.TryGetValue("__SerpPresetSchemaVersion", out var version))
                 {
                     var key = MessagePackSerializer.Deserialize<int>(version) >= 3 ? "__SerpCurrentSettings" :

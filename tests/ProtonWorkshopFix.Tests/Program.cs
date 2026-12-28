@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -223,6 +224,15 @@ internal static class Program
         Directory.CreateDirectory(root);
         try
         {
+            string deep = Path.Combine(root, new string('a', 130), new string('b', 130));
+            try
+            {
+                Require(PatcherFiles.ClaimRetry(deep) && !PatcherFiles.ClaimRetry(deep), "Long retry record lost exclusivity.");
+                string copy = Path.Combine(deep, "test.dll");
+                RuntimeFile.Copy(typeof(Program).Assembly.Location, copy);
+                Require(PatcherFiles.ManagedAssemblyName(copy) == typeof(Program).Assembly.GetName().Name, "Long managed patcher identity changed.");
+            }
+            finally { if (RuntimeDirectory.Exists(deep)) RuntimeDirectory.Delete(deep, true); }
             Require(PatcherFiles.RetryAvailable(root), "New fixture already consumed retry.");
             Require(PatcherFiles.ClaimRetry(root), "Exclusive retry claim failed.");
             Require(!PatcherFiles.RetryAvailable(root) && !PatcherFiles.ClaimRetry(root), "Retry claim repeated.");
@@ -237,7 +247,7 @@ internal static class Program
         {
             if (!PatcherFiles.SamePath(Path.GetDirectoryName(root), AppDomain.CurrentDomain.BaseDirectory))
                 throw new InvalidOperationException("Fixture cleanup escaped its owned parent.");
-            Directory.Delete(root, true);
+            RuntimeDirectory.Delete(root, true);
         }
     }
 }

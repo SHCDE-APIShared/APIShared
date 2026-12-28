@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Maps;
 using System;
 using System.Collections.Generic;
@@ -19,17 +21,17 @@ namespace ExtendedData.Core
         internal static void SaveMakerMission(string destination, Action<string> writeMission,
             IReadOnlyList<TrailLordSlot> slots, ModSettingsDefinition settings)
         {
-            string target = Path.GetFullPath(destination);
-            string stage = Path.Combine(Path.GetDirectoryName(target), "." + Guid.NewGuid().ToString("N") + ".trail");
+            string target = RuntimeFile.FullPath(destination);
+            string stage = Path.Combine(RuntimeFile.Parent(target), "." + Guid.NewGuid().ToString("N") + ".trail");
             string lords = TrailLordRequirements.SidecarPath(stage);
             string rules = MissionLoader.GetTrailModSettingsPath(stage);
             try
             {
-                if (settings != null) File.WriteAllText(rules, ModSettingsJson.Serialize(settings), new UTF8Encoding(false));
+                if (settings != null) RuntimeFile.WriteAllText(rules, ModSettingsJson.Serialize(settings), new UTF8Encoding(false));
                 writeMission(stage);
-                if (!File.Exists(stage))
+                if (!RuntimeFile.Exists(stage))
                     throw new IOException("The game did not write the Trail mission: " + target);
-                ValidateMakerOutput(File.ReadAllBytes(stage));
+                ValidateMakerOutput(RuntimeFile.ReadAllBytes(stage));
                 TrailLordRequirements.Create(stage, slots).Write(stage);
 
                 // Settings are the last write. A failed replacement or removal must also
@@ -41,7 +43,7 @@ namespace ExtendedData.Core
                     Install(lords, TrailLordRequirements.SidecarPath(target));
                     string destinationRules = MissionLoader.GetTrailModSettingsPath(target);
                     if (settings != null) APIShared.Internal.AtomicFileReplacement.Replace(rules, destinationRules);
-                    else if (File.Exists(destinationRules)) File.Delete(destinationRules);
+                    else if (RuntimeFile.Exists(destinationRules)) RuntimeFile.Delete(destinationRules);
                 }
                 catch (Exception publicationError)
                 {
@@ -51,7 +53,7 @@ namespace ExtendedData.Core
                         var item = undo.Pop();
                         try
                         {
-                            if (item.Backup == null) File.Delete(item.Target);
+                            if (item.Backup == null) RuntimeFile.Delete(item.Target);
                             else APIShared.Internal.AtomicFileReplacement.Replace(item.Backup, item.Target);
                         }
                         catch (Exception recoveryError) { errors.Add(recoveryError); }
@@ -66,13 +68,13 @@ namespace ExtendedData.Core
 
                 void Install(string source, string path)
                 {
-                    string backup = File.Exists(path) ? Path.ChangeExtension(stage, source == stage ? ".backup" : ".lords-backup") : null;
+                    string backup = RuntimeFile.Exists(path) ? Path.ChangeExtension(stage, source == stage ? ".backup" : ".lords-backup") : null;
                     try
                     {
-                        if (backup == null) File.Move(source, path);
+                        if (backup == null) RuntimeFile.Move(source, path);
                         else
                         {
-                            File.Copy(path, backup);
+                            RuntimeFile.Copy(path, backup);
                             APIShared.Internal.AtomicFileReplacement.Replace(source, path);
                         }
                     }
@@ -154,7 +156,7 @@ namespace ExtendedData.Core
 
         private static void DeleteSaveTemporary(string path)
         {
-            try { File.Delete(path); }
+            try { RuntimeFile.Delete(path); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -205,20 +207,20 @@ namespace ExtendedData.Core
 
         internal static void NeutralizeExportCopies(string staging, int defaultGameSpeed)
         {
-            foreach (string path in Directory.GetFiles(staging, "*.trail"))
+            foreach (string path in RuntimeDirectory.GetFiles(staging, "*.trail"))
             {
-                byte[] original = File.ReadAllBytes(path);
+                byte[] original = RuntimeFile.ReadAllBytes(path);
                 byte[] neutral = Neutralize(original, defaultGameSpeed);
-                if (!ReferenceEquals(original, neutral)) File.WriteAllBytes(path, neutral);
+                if (!ReferenceEquals(original, neutral)) RuntimeFile.WriteAllBytes(path, neutral);
             }
         }
 
         internal static byte[] StageCoopMissionAssets(
             string sourceTrail, string bundledTrail, string bundledMap, int defaultGameSpeed)
         {
-            byte[] trail = Neutralize(File.ReadAllBytes(sourceTrail), defaultGameSpeed);
-            File.WriteAllBytes(bundledTrail, trail);
-            File.WriteAllBytes(bundledMap, TrailContainer.ExtractMap(trail));
+            byte[] trail = Neutralize(RuntimeFile.ReadAllBytes(sourceTrail), defaultGameSpeed);
+            RuntimeFile.WriteAllBytes(bundledTrail, trail);
+            RuntimeFile.WriteAllBytes(bundledMap, TrailContainer.ExtractMap(trail));
             return TrailContainer.ReadRestartData(trail);
         }
 
@@ -228,14 +230,14 @@ namespace ExtendedData.Core
         {
             foreach (string pattern in new[] { "*.trail", "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix,
                 "Trail_Mission_*" + TrailLordRequirements.Suffix, MediaExportMarker })
-                foreach (string file in Directory.GetFiles(root, pattern)) yield return file;
+                foreach (string file in RuntimeDirectory.GetFiles(root, pattern)) yield return file;
         }
 
         internal static void PublishExportCopies(string staging, string destination, Action publishMedia)
         {
             // The caller creates staging inside the destination so both sets use same-volume renames.
             string backup = Path.Combine(staging, "previous");
-            Directory.CreateDirectory(backup);
+            RuntimeDirectory.CreateDirectory(backup);
             var rollback = new Stack<(string Source, string Target)>();
             bool preserveBackup = false;
             try
@@ -243,13 +245,13 @@ namespace ExtendedData.Core
                 foreach (string target in ExportFiles(destination))
                 {
                     string previous = Path.Combine(backup, Path.GetFileName(target));
-                    File.Move(target, previous);
+                    RuntimeFile.Move(target, previous);
                     rollback.Push((previous, target));
                 }
                 foreach (string source in ExportFiles(staging))
                 {
                     string target = Path.Combine(destination, Path.GetFileName(source));
-                    File.Move(source, target);
+                    RuntimeFile.Move(source, target);
                     rollback.Push((target, source));
                 }
                 publishMedia();
@@ -260,7 +262,7 @@ namespace ExtendedData.Core
                 while (rollback.Count > 0)
                 {
                     (string source, string target) = rollback.Pop();
-                    try { File.Move(source, target); }
+                    try { RuntimeFile.Move(source, target); }
                     catch (Exception recoveryError) { errors.Add(recoveryError); }
                 }
                 if (errors.Count > 1)
@@ -279,8 +281,8 @@ namespace ExtendedData.Core
                     try
                     {
                         foreach (string previous in ExportFiles(backup))
-                            File.Delete(previous);
-                        Directory.Delete(backup);
+                            RuntimeFile.Delete(previous);
+                        RuntimeDirectory.Delete(backup);
                     }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }

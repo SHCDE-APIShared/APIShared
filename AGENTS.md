@@ -118,6 +118,13 @@ failures, live conflicts or loss of agreed multiplayer safety as errors.
   check in fresh Windows PowerShell and verify CRLF for affected text files. Keep
   repository links portable and do not depend on the maintainer's workspace paths.
 
+## Player-facing runtime paths
+
+- Check the complete absolute path when changing file access. Keep generated names and directory trees short. Allow for deep game and Workshop installations, redirected Documents, user profiles and temporary directories. Include temporary files, backups, locks, migration records and generated suffixes in the check.
+- Give temporary files short unique names independent of the destination name. Keep atomic replacement on the destination volume. Preserve existing storage locations, file identity and user-provided names.
+- Use this repository's long-path file helpers for all operations, including existence checks, enumeration and cleanup. Do not rely on Windows long-path policy or 8.3 aliases. Check the limits of the game, loaders and external libraries before passing paths to them. Use a short staging path when needed and compatible with the file identity contract. Report unavoidable limits clearly and protect existing data.
+- Exercise affected operations with a deep Unicode path exceeding 260 characters and a shorter destination where a generated suffix would cross the limit. Cover saving, replacement, reload after restart and cleanup as applicable.
+
 ## Useful tests and stable contracts
 
 - Add a test only for a concrete relevant regression or binding contract that is

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -80,7 +81,7 @@ namespace APIShared.Buildings
             BinaryReader reader = null;
             try
             {
-                reader = new BinaryReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+                reader = new BinaryReader(RuntimeFile.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read));
                 return new ConstructionSaveIdentities(reader);
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)

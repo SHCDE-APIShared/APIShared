@@ -1,3 +1,4 @@
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -113,7 +114,7 @@ namespace APIShared.Units.AiMilitary.Native
 
             // Earlier plugins can register before BugfixesAndQoL has entered Awake.
             // At that point the on-disk footprint is a conservative ownership check.
-            foreach (string path in Directory.EnumerateFiles(Paths.PluginPath, "*.dll", SearchOption.AllDirectories))
+            foreach (string path in RuntimeDirectory.EnumerateFiles(Paths.PluginPath, "*.dll", SearchOption.AllDirectories))
                 if (HasLegacyRaidObserver(path, guid)) return path;
             return null;
         }
@@ -122,10 +123,14 @@ namespace APIShared.Units.AiMilitary.Native
         {
             try
             {
-                if (!string.Equals(System.Reflection.AssemblyName.GetAssemblyName(path).Name,
-                    "BugfixesAndQoL", StringComparison.OrdinalIgnoreCase)) return false;
-                using (var assembly = AssemblyDefinition.ReadAssembly(path))
+                // Keep the cheap name filter when the CLR can inspect the file by path.
+                if (!global::APIShared.Internal.RuntimeFile.Long(path) &&
+                    !string.Equals(System.Reflection.AssemblyName.GetAssemblyName(path).Name,
+                        "BugfixesAndQoL", StringComparison.OrdinalIgnoreCase)) return false;
+                using (var imageStream = global::APIShared.Internal.RuntimeFile.OpenRead(path))
+                using (var assembly = AssemblyDefinition.ReadAssembly(imageStream))
                 {
+                    if (!string.Equals(assembly.Name.Name, "BugfixesAndQoL", StringComparison.OrdinalIgnoreCase)) return false;
                     var plugin = assembly.MainModule.GetType("BugfixesAndQoL.BugfixesAndQoLPlugin");
                     if (plugin == null || assembly.MainModule.GetType("BugfixesAndQoL.RaidSearchObserver") == null) return false;
                     foreach (var attribute in plugin.CustomAttributes)

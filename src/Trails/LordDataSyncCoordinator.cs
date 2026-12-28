@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.GameModes;
 using APIShared.ModSettings;
 using APIShared;
@@ -350,10 +351,10 @@ namespace ExtendedData
                     string.Equals(config.name, selected.name, StringComparison.OrdinalIgnoreCase) &&
                     config.checksum == selected.checksum &&
                     !string.IsNullOrWhiteSpace(config.path))
-                    .Select(config => Path.GetFullPath(Path.Combine(config.path,
+                    .Select(config => RuntimeFile.FullPath(Path.Combine(config.path,
                         config.name + ".lordjson")))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Where(File.Exists).ToArray();
+                    .Where(RuntimeFile.Exists).ToArray();
                 if (matches.Length != 1)
                     return false;
                 path = matches[0];
@@ -636,10 +637,10 @@ namespace ExtendedData
                         config.lordType, ConfigSettings.extendedLordPaths);
                     LordPackageFileState files = LordPackageFingerprint.Capture(config.path, config.name);
                     if (files.HasUnsupportedGameplayFiles ||
-                        File.Exists(Path.Combine(config.path, config.name + ".modlord.json")) ||
+                        RuntimeFile.Exists(Path.Combine(config.path, config.name + ".modlord.json")) ||
                         fixes.Capture(lordName, config.lordType) != null ||
                         fixes.CaptureSources(lordName, config.lordType, config.lordData.opponent_type) != null ||
-                        (fixes.Installed && File.Exists(Path.Combine(config.path,
+                        (fixes.Installed && RuntimeFile.Exists(Path.Combine(config.path,
                             "Override", "Fixes", "preferences.json"))))
                         return true;
                 }
@@ -718,8 +719,8 @@ namespace ExtendedData
                         ConfigChecksum = config.checksum.ToString(),
                         FileDigest = files.Digest,
                         NeedsLocalFiles = files.HasUnsupportedGameplayFiles,
-                        NeedsSnapshot = File.Exists(sidecar) || fixesJson != null || fixesSources != null || fixesCaptureFailed ||
-                            (fixes.Installed && File.Exists(Path.Combine(config.path,
+                        NeedsSnapshot = RuntimeFile.Exists(sidecar) || fixesJson != null || fixesSources != null || fixesCaptureFailed ||
+                            (fixes.Installed && RuntimeFile.Exists(Path.Combine(config.path,
                                 "Override", "Fixes", "preferences.json"))),
                         FixesDigest = fixesJson == null ? null : LordDataSyncDiagnostics.Hash(fixesJson),
                         FixesSourcesDigest = FixesPreferenceSources.Digest(fixesSources),
@@ -916,7 +917,7 @@ namespace ExtendedData
                         continue;
                     }
                     string selectedPath = Path.Combine(config.path, config.name + ".lordjson");
-                    if (!File.Exists(selectedPath))
+                    if (!RuntimeFile.Exists(selectedPath))
                     {
                         diagnostic = "selected .lordjson file is absent";
                         continue;
@@ -1056,7 +1057,7 @@ namespace ExtendedData
                             continue;
                         LordPackageFileState files = LordPackageFingerprint.Capture(config.path, config.name);
                         if (files.HasUnsupportedGameplayFiles ||
-                            File.Exists(Path.Combine(config.path, config.name + ".modlord.json")) ||
+                            RuntimeFile.Exists(Path.Combine(config.path, config.name + ".modlord.json")) ||
                             fixes.Capture(name, lordType) != null ||
                             fixes.CaptureSources(name, lordType, config.lordData.opponent_type) != null)
                             return true;
@@ -1397,7 +1398,7 @@ namespace ExtendedData
                     "Lord presentation metadata ignored; gameplay values are still captured: player=" + playerId +
                     ",lord=" + LordDataSyncDiagnostics.SafeLabel(lordName) + ",problem=" + presentationProblem);
             string path = Path.Combine(config.path, config.name + ".modlord.json");
-            string modLordJson = File.Exists(path) ? LordDataSnapshot.ReadModLordFile(path) : null;
+            string modLordJson = RuntimeFile.Exists(path) ? LordDataSnapshot.ReadModLordFile(path) : null;
             string fixesJson = fixes.Capture(lordName, config.lordType);
             LogFixesAssetSource(playerId, config.lordType, lordName, fixesJson);
             return new LordDataSlot

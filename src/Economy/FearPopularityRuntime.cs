@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -99,8 +101,8 @@ namespace APIShared.Economy
             try
             {
                 string path = RememberedTargetPath;
-                if (!System.IO.File.Exists(path) ||
-                    !TryParseRememberedTarget(System.IO.File.ReadAllText(path), assembly.ManifestModule.ModuleVersionId, out int token))
+                if (!RuntimeFile.Exists(path) ||
+                    !TryParseRememberedTarget(RuntimeFile.ReadAllText(path), assembly.ManifestModule.ModuleVersionId, out int token))
                     return null;
                 return assembly.ManifestModule.ResolveMethod(token) as MethodInfo;
             }
@@ -111,8 +113,8 @@ namespace APIShared.Economy
         {
             try
             {
-                System.IO.Directory.CreateDirectory(BepInEx.Paths.CachePath);
-                System.IO.File.WriteAllText(RememberedTargetPath,
+                RuntimeDirectory.CreateDirectory(BepInEx.Paths.CachePath);
+                RuntimeFile.WriteAllText(RememberedTargetPath,
                     FormatRememberedTarget(assembly.ManifestModule.ModuleVersionId, target.MetadataToken));
             }
             catch { /* A missing cache only repeats discovery on the next start. */ }
@@ -120,7 +122,7 @@ namespace APIShared.Economy
 
         internal static MethodInfo FindTarget(Assembly assembly)
         {
-            using (var stream = System.IO.File.Open(assembly.Location, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
+            using (var stream = RuntimeFile.Open(assembly.Location, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
             using (var image = Mono.Cecil.AssemblyDefinition.ReadAssembly(stream))
             {
                 if (image.Name.FullName != assembly.FullName || image.MainModule.Mvid != assembly.ManifestModule.ModuleVersionId)

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Reflection;
@@ -64,12 +65,12 @@ namespace APIShared.Localization
             manifestAttempted = true;
             try
             {
-                var common = new DirectoryInfo(BepInEx.Paths.GameRootPath);
-                while (common != null && !string.Equals(common.Name, "common", StringComparison.OrdinalIgnoreCase)) common = common.Parent;
-                string path = common == null || common.Parent == null ? null : Path.Combine(common.Parent.FullName, "appmanifest_3024040.acf");
-                if (path == null || !File.Exists(path)) return null;
+                string common = RuntimeFile.FullPath(BepInEx.Paths.GameRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                while (common != null && !string.Equals(Path.GetFileName(common), "common", StringComparison.OrdinalIgnoreCase)) common = RuntimeFile.Parent(common);
+                string path = common == null || RuntimeFile.Parent(common) == null ? null : Path.Combine(RuntimeFile.Parent(common), "appmanifest_3024040.acf");
+                if (path == null || !RuntimeFile.Exists(path)) return null;
                 bool userConfig = false;
-                foreach (string raw in File.ReadAllLines(path))
+                foreach (string raw in RuntimeFile.ReadAllLines(path))
                 {
                     string line = raw.Trim();
                     if (line == "\"UserConfig\"") { userConfig = true; continue; }

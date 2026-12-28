@@ -13,4 +13,7 @@
     <Compile Include="..\..\..\src\ModSettings\Internal\DependencyFreeJson.cs" Link="Shared\Runtime\Persistence\DependencyFreeJson.cs" />
     <Compile Include="..\..\..\src\Trails\Support\WorkshopUploadStaging.cs" Link="WorkshopUploadStaging.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>
