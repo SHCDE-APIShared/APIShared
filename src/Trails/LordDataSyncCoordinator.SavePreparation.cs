@@ -119,6 +119,7 @@ namespace ExtendedData
                 }
                 BindCompleteAuthorDigests(next, snapshot.LobbyId.ToString());
                 preparedLordSave = next;
+                if (!snapshot.IsHost) RestoreMissingSavePublication(snapshot.LobbyId);
             }
             else if (snapshot.Phase == MultiplayerSavePreparationPhase.Ended && preparedLordSave?.Operation == snapshot.OperationId)
             {
@@ -132,6 +133,24 @@ namespace ExtendedData
             else if ((snapshot.Phase == MultiplayerSavePreparationPhase.Released || snapshot.Phase == MultiplayerSavePreparationPhase.NativeLoading) &&
                 preparedLordSave?.Operation == snapshot.OperationId)
                 preparedLordSave.Frozen = true;
+        }
+
+        private void RestoreMissingSavePublication(ulong lobbyId)
+        {
+            // Retiring a rejected operation clears the accepted objects, but an
+            // identical host setting will not raise a second change event.
+            var lobby = ExtendedDataRuntime.GetExistingMainViewModel()?.FRONTMultiplayer;
+            if (lobby?.currentLobby == null || lobby.currentLobby.isHost ||
+                lobby.currentLobby.identifier != lobbyId || !ActiveLobbyMatches(lobby) || !ObservedLobbyMatches(lobby)) return;
+            string session = lobbyId.ToString();
+            string manifest = settings.LordPackageManifest;
+            if (packageManifest == null && !string.IsNullOrEmpty(manifest) &&
+                LordPackageManifest.Parse(manifest).SessionId == session)
+                OnPackageManifestChanged(manifest);
+            string wire = settings.LordDataSnapshot;
+            if (active == null && packageManifest?.SessionId == session && !packageManifest.UseLocalValues &&
+                !string.IsNullOrEmpty(wire) && LordDataSnapshot.Parse(wire).SessionId == session)
+                OnSnapshotChanged(wire);
         }
 
         private static bool IsCurrentPreparation(MultiplayerSavePreparationSnapshot snapshot)
