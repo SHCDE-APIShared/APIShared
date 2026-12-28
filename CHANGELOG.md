@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Runtime file paths in 0.127.3
+
+- Save and reload settings and presets in long profile paths. Preserve the original if a backup fails and support long paths for runtime files and Workshop operations.
+
 ### Launch admission and delivery isolation in 0.127.1
 
 - Validate the effective start command and pass launch guards before freezing or broadcasting a Coop launch.
