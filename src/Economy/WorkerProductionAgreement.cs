@@ -149,7 +149,21 @@ namespace APIShared.Economy
             if(result.Ready && rosterKey.Length==0)
             {waiting=true;diagnostic=UiText.Get("WorkerProductionAgreement.Roster");return false;}
             waiting=result.Waiting;diagnostic=result.Ready?"":UiText.Get("WorkerProductionAgreement."+result.Code);
+            if(!result.Ready && !waiting) LogFailure("HostLoadGame",path,result.Code,result.Diagnostic);
             return result.Ready;
+        }
+        private static void LogFailure(string command,string path,string code,string reason)
+        {
+            if(code=="InvalidData" && string.IsNullOrEmpty(reason)) reason=WorkerProductionRuntime.SelectedArchiveFailure;
+            NativeApiLog.Error(log,FailureDetail(command,path,code,reason,Savegames.MultiplayerSavePreparation.Current));
+        }
+        internal static string FailureDetail(string command,string path,string code,string reason,
+            Savegames.MultiplayerSavePreparationSnapshot save)
+        {
+            string file=string.IsNullOrEmpty(path)?"unresolved":path.Substring(Math.Max(path.LastIndexOf('\\'),path.LastIndexOf('/'))+1);
+            return "PRODUCTION_ADMISSION_FAILED command="+command+" source="+(command=="HostLoadGame"?"save":"map")+
+                " file='"+file+"' attempt="+(save?.OperationId??"none")+" phase="+(save?.Phase.ToString()??"none")+
+                " code="+code+" detail="+(string.IsNullOrEmpty(reason)?code:reason);
         }
         private static string Guard(LobbyLaunchGuardContext context)
         {
@@ -162,18 +176,27 @@ namespace APIShared.Economy
                 }
                 catch(Exception error)
                 {
-                    NativeApiLog.Error(log,"Selected map production requirements: "+error);
+                    LogFailure(context.Command,context.Lobby?.currentLobby?.mapFileName,"InvalidData",
+                        "Selected map production requirements: "+error);
                     return Reject("InvalidData",!context.RequiresPeerAgreement);
                 }
             }
             if (context.RequiresPeerAgreement)
             {
                 string storedOutputReason = WorkerProductionRuntime.StoredOutputMultiplayerDiagnostic;
-                if (storedOutputReason != null) return storedOutputReason;
+                if (storedOutputReason != null)
+                {
+                    LogFailure(context.Command,preparedPath,"WorkshopStorage",storedOutputReason);
+                    return storedOutputReason;
+                }
             }
             Refresh();
             if(local==null)return Reject("Unavailable",!context.RequiresPeerAgreement);
-            if(local.LocalFailure!=null)return Reject(local.LocalFailure,!context.RequiresPeerAgreement);
+            if(local.LocalFailure!=null)
+            {
+                LogFailure(context.Command,preparedPath,local.LocalFailure,null);
+                return Reject(local.LocalFailure,!context.RequiresPeerAgreement);
+            }
             if(!context.RequiresPeerAgreement)return null;
             if(rosterKey.Length==0)return UiText.Get("WorkerProductionAgreement.Roster");
             return Current.Ready?null:UiText.Get("WorkerProductionAgreement."+Current.Code);
