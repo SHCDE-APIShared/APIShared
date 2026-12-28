@@ -21,10 +21,8 @@ namespace ExtendedData
     {
         private delegate void InitCoopMissionsDelegate(FRONT_Multiplayer self);
         private delegate void CoopMissionChangedDelegate(FRONT_Multiplayer self, int trailId, int missionId, bool resetOrderSwapped);
-        private delegate void ButtonClickedDelegate(FRONT_Multiplayer self, string command);
         private delegate void UpdateHostInfoDelegate(FRONT_Multiplayer self, bool delayed);
         private delegate void UpdateCustomLordNamesDelegate(FRONT_Multiplayer self);
-        private delegate void LobbyUpdateDelegate(FRONT_Multiplayer self);
         private delegate string CombinedNameDelegate(Platform_Multiplayer.MPLobbyMember self);
         private delegate void CoopTrail1RowDelegate(FRONT_CoopTrail1.PlayerRow self, FRONT_Multiplayer parent, Platform_Multiplayer.MPLobbyMember member, int row, int player);
         private delegate void CoopTrail2RowDelegate(FRONT_CoopTrail2.PlayerRow self, FRONT_Multiplayer parent, Platform_Multiplayer.MPLobbyMember member, int row, int player);
@@ -180,11 +178,8 @@ namespace ExtendedData
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
         private Hook initHook;
         private Hook missionHook;
-        private Hook buttonHook;
         private Hook updateHostInfoHook;
         private Hook updateCustomLordNamesHook;
-        private Hook lobbyUpdateHook;
-        private LobbyUpdateDelegate lobbyUpdateTrampoline;
         private CoopClientLobbyPresentation clientLobbyPresentation;
         private Hook combinedNameHook;
         private Hook coopTrail1RowHook;
@@ -200,7 +195,6 @@ namespace ExtendedData
         private int missionChangeDepth;
         private bool hostLordRefreshDeferred;
         private bool preparingHostTrailLordData;
-        private ButtonClickedDelegate buttonTrampoline;
         private UpdateHostInfoDelegate updateHostInfoTrampoline;
         private UpdateCustomLordNamesDelegate updateCustomLordNamesTrampoline;
         private CombinedNameDelegate combinedNameTrampoline;
@@ -305,12 +299,15 @@ namespace ExtendedData
             MethodInfo missionMethod = RequireMethod("CoopMissionChanged", typeof(int), typeof(int), typeof(bool));
             missionHook = new Hook(missionMethod, (CoopMissionChangedDelegate)CoopMissionChangedHook);
             missionTrampoline = missionHook.GenerateTrampoline<CoopMissionChangedDelegate>();
-            MethodInfo buttonMethod = RequireMethod("ButtonClicked", typeof(string));
-            buttonHook = new Hook(buttonMethod, (ButtonClickedDelegate)ButtonClickedHook);
-            buttonTrampoline = buttonHook.GenerateTrampoline<ButtonClickedDelegate>();
-            lobbyUpdateHook = new Hook(RequireMethod(nameof(FRONT_Multiplayer.Update)),
-                (LobbyUpdateDelegate)LobbyUpdateHook);
-            lobbyUpdateTrampoline = lobbyUpdateHook.GenerateTrampoline<LobbyUpdateDelegate>();
+            var validation = APIShared.Events.LobbyHooks.RegisterStage(
+                APIShared.Events.LobbyHooks.ButtonStage.Validate, ButtonClickedHook);
+            try
+            {
+                APIShared.Events.LobbyHooks.RegisterStage(
+                    APIShared.Events.LobbyHooks.ButtonStage.Commit, CompleteButton);
+            }
+            catch { validation.Dispose(); throw; }
+            APIShared.Events.LobbyHooks.RegisterUpdate("APIShared_Serp", "extended-trails", LobbyUpdateHook, 500);
             updateHostInfoHook = new Hook(UpdateHostInfoMethod, (UpdateHostInfoDelegate)UpdateHostInfoHook);
             updateHostInfoTrampoline = updateHostInfoHook.GenerateTrampoline<UpdateHostInfoDelegate>();
             MethodInfo updateNamesMethod = RequireMethod("UpdateCustomLordNamesFromMP");
@@ -581,7 +578,7 @@ namespace ExtendedData
                 model.CoopMissionTitle = mission.Definition.DisplayName;
         }
 
-        private void ButtonClickedHook(FRONT_Multiplayer self, string command)
+        private void ButtonClickedHook(Action<FRONT_Multiplayer, string> buttonTrampoline, FRONT_Multiplayer self, string command)
         {
             // Vanilla ignores every button while its leave confirmation is open.
             if (self?.closePanelDisplayed == true)
@@ -727,6 +724,22 @@ namespace ExtendedData
                     }
                 }
             }
+            // Ready/unready and non-launch commands preserve the original early exits.
+            // Only a start needs the irreversible phase behind the shared guards.
+            if (IsStartCommand(command)) buttonTrampoline(self, command);
+            else FinishTrailButton(buttonTrampoline, self, command);
+        }
+
+        private void CompleteButton(Action<FRONT_Multiplayer, string> original, FRONT_Multiplayer self, string command)
+        {
+            if (!IsStartCommand(command) || self?.closePanelDisplayed == true) original(self, command);
+            else if (!missionSettingsCoordinator.EnsureCoopPartnerSetup(self))
+                BlockLaunch(command, APIShared.Localization.UiText.Get("ExtendedData.CustomizeRetry"));
+            else FinishTrailButton(original, self, command);
+        }
+
+        private void FinishTrailButton(Action<FRONT_Multiplayer, string> buttonTrampoline, FRONT_Multiplayer self, string command)
+        {
             if (activation.CoopPackages && selected != null && IsLaunchCommand(command))
             {
                 try
@@ -904,7 +917,7 @@ namespace ExtendedData
             }
         }
 
-        private void LobbyUpdateHook(FRONT_Multiplayer self)
+        private void LobbyUpdateHook(Action<FRONT_Multiplayer> lobbyUpdateTrampoline, FRONT_Multiplayer self)
         {
             CoopClientLobbyPresentation presentation = clientLobbyPresentation;
             var previousLobby = self.currentLobby;

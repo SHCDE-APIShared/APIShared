@@ -1490,6 +1490,11 @@ APIShared.EnemyGateSearchKind | CursorCommand = 4
 APIShared.Events.InterceptionPreEventArgs | public abstract class APIShared.Events.InterceptionPreEventArgs
 APIShared.Events.InterceptionPreEventArgs | public bool SkipOriginalFunction { get; set; }
 APIShared.Events.InterceptionPreEventArgs | public object State { get; set; }
+APIShared.Events.LobbyHooks | public static class APIShared.Events.LobbyHooks
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterAiButton(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer_AISettings, string>, CrusaderDE.FRONT_Multiplayer_AISettings, string> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterButton(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer, string>, CrusaderDE.FRONT_Multiplayer, string> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterSkirmish(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer, CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo>, CrusaderDE.FRONT_Multiplayer, CrusaderDE.HUD_IngameMenu.RestartSkirmishMapInfo> handler, int order = 0)
+APIShared.Events.LobbyHooks | public static System.IDisposable RegisterUpdate(string ownerGuid, string registrationId, System.Action<System.Action<CrusaderDE.FRONT_Multiplayer>, CrusaderDE.FRONT_Multiplayer> handler, int order = 0)
 APIShared.GameModes.CustomizedLaunchOrigin | public struct APIShared.GameModes.CustomizedLaunchOrigin
 APIShared.GameModes.CustomizedLaunchOrigin | public .ctor(APIShared.GameModes.CustomizedLaunchOriginKind kind, int trailType, int trailId, int missionId, bool restoredFromSave, bool launchPending, bool supportsBuiltInOrigins = true)
 APIShared.GameModes.CustomizedLaunchOrigin | public APIShared.GameModes.CustomizedLaunchOriginKind Kind { get; }

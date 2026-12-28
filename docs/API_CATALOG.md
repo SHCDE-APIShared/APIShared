@@ -1318,6 +1318,20 @@ their settings and multiplayer authorization. Existing projectile events are not
 `ModApiClient.TryGetPlagueHeightPolicy` reads the effective (unioned) policy as `PlagueHeightPolicy`,
 for example to predict where clouds damage units (0.24.0 or later).
 
+## Shared lobby hooks
+
+Register `APIShared.Events.LobbyHooks` on Unity after initialization. Use
+`RegisterButton` and `RegisterUpdate` for lobby commands and updates,
+`RegisterAiButton` for AI settings and `RegisterSkirmish` for skirmish starts.
+Lower order wraps higher order, then owner GUID and registration ID break ties.
+Forward synchronously once or consume a command. Always forward updates.
+Never retain the continuation or retry after exceptions. Dispose to disable a
+subscription permanently. The shared hook stays installed.
+
+Public button wrappers run before trail validation and launch guards. Only
+admitted starts enter the Coop transition. A rejected save can be selected again
+in the same lobby. Existing launch guards require no registration changes.
+
 ## Multiplayer map lookup and lobby system hints
 
 `APIShared.Maps.MultiplayerMapLookup` is the single owner of the exact-name/CRC

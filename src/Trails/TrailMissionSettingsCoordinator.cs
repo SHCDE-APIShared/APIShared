@@ -105,12 +105,14 @@ namespace ExtendedData
             private Dictionary<string, Dictionary<string, byte[]>> customizeDraftSnapshots;
             private object coopPacketEpoch = new object();
             private object coopPacketLobby;
+            private Platform_Multiplayer.MPLobbyMember customizedPartner;
 
             internal void ObserveCoopLobby(FRONT_Multiplayer self)
             {
                 object lobby = self?.currentLobby;
                 if (ReferenceEquals(coopPacketLobby, lobby)) return;
                 coopPacketLobby = lobby;
+                customizedPartner = null;
                 // A new partner must receive a fresh snapshot even for the same package.
                 coopSettingsDraft.Reset();
                 System.Threading.Volatile.Write(ref coopPacketEpoch, new object());
@@ -606,6 +608,7 @@ namespace ExtendedData
             internal bool WasLaunchedThroughCustomize() => launchedThroughCustomize;
             internal void ResetCustomizeForNewCoopSelection()
             {
+                customizedPartner = null;
                 launchedThroughCustomize = false;
                 coopSettingsDraft.SelectionChanged();
                 customizeDraftSnapshots = null;
@@ -3566,6 +3569,7 @@ namespace ExtendedData
                             APIShared.Localization.UiText.Get("ExtendedData.CustomizeRetry"));
                         return;
                     }
+                    customizedPartner = notifyClients ? CoopPartner(self.currentLobby) : null;
                     launchedThroughCustomize = true;
                     MethodInfo showSetup = typeof(FRONT_Multiplayer).GetMethod("ShowSetupScreen", BindingFlags.Instance | BindingFlags.NonPublic);
                     if (self.singlePlayerCoop)
@@ -3651,6 +3655,36 @@ namespace ExtendedData
                         "Could not broadcast Built-in Customize launch origin: " + sent.Reason);
                 APIShared.Internal.DevDiag.Log(() => $"Broadcast Built-in Customize launch origin: trailType={packet.TrailType}, " +
                         $"missionIndex={packet.MissionId}, submitted={sent.Submitted}.");
+            }
+
+            private static Platform_Multiplayer.MPLobbyMember CoopPartner(Platform_Multiplayer.MPLobby lobby)
+            {
+                foreach (var member in lobby.members)
+                    if (member != null && !member.dummyToBeKicked &&
+                        (!member.SkirmishMember || member.SkirmishHumanMember) && !member.IsSelf())
+                        return member;
+                return null;
+            }
+
+            // Vanilla retains a member across roster refreshes, but replaces it on rejoin.
+            // Steam restores the map and slots, not the original Customize transition.
+            internal bool EnsureCoopPartnerSetup(FRONT_Multiplayer self)
+            {
+                var room = self?.currentLobby;
+                if (!packetDeliveryEnabled || !launchedThroughCustomize || room?.isHost != true ||
+                    !FRONT_Multiplayer.coopGame || self.singlePlayerCoop || !room.coopTrailGame ||
+                    !ReferenceEquals(room, coopPacketLobby) ||
+                    ExtendedDataLaunchOriginApi.Origin != ExtendedDataLaunchOriginKind.CustomizedCoopTrail ||
+                    ExtendedDataLaunchOriginApi.TrailId != room.coopTrailID ||
+                    ExtendedDataLaunchOriginApi.MissionId != room.coopSelectedMission)
+                    return true;
+
+                var current = CoopPartner(room);
+                if (current == null || ReferenceEquals(customizedPartner, current)) return true;
+                if (!BroadcastCoopTransition(room.coopTrailID, room.coopSelectedMission, launch: false))
+                    return false;
+                customizedPartner = current;
+                return true;
             }
 
             internal bool BroadcastCoopLaunch(int trailId, int missionId) =>

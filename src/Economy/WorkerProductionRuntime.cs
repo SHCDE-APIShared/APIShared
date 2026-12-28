@@ -100,6 +100,11 @@ namespace APIShared.Economy
             WorkerProductionStateRuntime.CompleteIntegration();
             initialized=true;WorkerProductionModifiers.Prepare(default);
         }
+        // Local diagnostics only. Archive errors can contain paths and must not enter lobby chat.
+        internal static string SelectedArchiveFailure =>
+            !selectedRequirement.IsValid ? selectedRequirement.Diagnostic :
+            selectedWeaponError ?? selectedWorkshopStorageError ?? "Saved weapon production catalog differs from active rules.";
+
         internal static string StoredOutputMultiplayerDiagnostic => WorkshopMultiplayerDiagnostic(
             frozenWeaponCatalog ?? WeaponProductionRuntime.PrepareCatalog(),
             NativeStorageRuntime.Instance.SupportsMultiplayerWorkshop, selectedWorkshopStorageError);

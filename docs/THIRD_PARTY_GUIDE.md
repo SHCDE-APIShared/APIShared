@@ -2597,6 +2597,20 @@ took 29.5 ns instead of 284.8 ns per update (best of eight runs; every run faste
 Providers are still collected before the no-building return, since they may retire
 selection state there.
 
+## Shared lobby hooks
+
+Register `APIShared.Events.LobbyHooks` on Unity after initialization. Use
+`RegisterButton` and `RegisterUpdate` for lobby commands and updates,
+`RegisterAiButton` for AI settings and `RegisterSkirmish` for skirmish starts.
+Lower order wraps higher order, then owner GUID and registration ID break ties.
+Forward synchronously once or consume a command. Always forward updates.
+Never retain the continuation or retry after exceptions. Dispose to disable a
+subscription permanently. The shared hook stays installed.
+
+Public button wrappers run before trail validation and launch guards. Only
+admitted starts enter the Coop transition. A rejected save can be selected again
+in the same lobby. Existing launch guards require no registration changes.
+
 ## Multiplayer map lookup and lobby system hints
 
 These runtime APIs are in APIShared.dll and require game references. They are
