@@ -18,12 +18,16 @@ namespace APIShared.Economy
             a.AddUnrestrictedJmp(callback);
             a.Label(ref vanilla); a.AddUnrestrictedJmp(original);
         }
-        internal static void Source(Assembler a, ReadOnlySpan<Instruction> original, ulong back, ulong image, ulong adapter)
+        internal static void ValidateSource(ReadOnlySpan<Instruction> original, ulong back, ulong image, ulong adapter)
         {
             if(original.Length==0 || original[original.Length-1].Code!=Code.Call_rel32_64 ||
                 original[original.Length-1].NearBranchTarget!=image+WeaponProductionNativeDefinition.AddGoodRva ||
                 original[original.Length-1].NextIP!=back || adapter==0)
                 throw new InvalidOperationException("Production receipt source CALL differs.");
+        }
+        internal static void Source(Assembler a, ReadOnlySpan<Instruction> original, ulong back, ulong image, ulong adapter)
+        {
+            ValidateSource(original, back, image, adapter);
             WorkerProductionBonusNativeAssembly.Replay(a,original.Slice(0,original.Length-1));
             a.AddUnrestrictedCall(adapter);
             a.AddUnrestrictedJmp(back);

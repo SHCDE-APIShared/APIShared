@@ -36,7 +36,7 @@ namespace APIShared.Pathfinding
         /// <summary>The current per-unit delay before group pace and tile adjustments. A lower value is faster.</summary>
         public ushort MovementDelay { get; }
 
-        /// <summary>Whether the captured type rule allows this connection class. Individual connections still need validation.</summary>
+        /// <summary>Whether the captured unit rule allows this connection class. Individual connections still need validation.</summary>
         public bool CanUseConnection(PathConnectionClass connectionClass) =>
             IsSupported(connectionClass) && (allowedConnections & (1u << (int)connectionClass)) != 0;
 
@@ -44,6 +44,13 @@ namespace APIShared.Pathfinding
         /// Use the unit query when making a decision about a specific, live unit.</summary>
         public static bool CanTypeUseConnection(eChimps unitType, PathConnectionClass connectionClass) =>
             IsSupported(connectionClass) && NativePathing.Instance?.CanUnitTypeUsePathConnectionClass(unitType, connectionClass) == true;
+
+        /// <summary>Whether this exact live unit may use a connection class, including its variant's own ladder rule.
+        /// Pass the validated unit's GlobalId and native carrier, under the engine monitor. Individual connections still
+        /// need validation.</summary>
+        public static bool CanUnitUseConnection(uint globalId, eChimps carrier, PathConnectionClass connectionClass) =>
+            connectionClass == PathConnectionClass.LadderClimb && UnitVariantPathNative.TryGetLadderRule(globalId, out bool allowed)
+                ? allowed : CanTypeUseConnection(GetEffectivePathfindingType(globalId, carrier), connectionClass);
 
         /// <summary>Returns the effective path type for a live unit identity in the current world.
         /// Pass the validated unit's GlobalId and native carrier, under the engine monitor.</summary>
@@ -88,6 +95,9 @@ namespace APIShared.Pathfinding
             uint allowed = 0;
             for (int i = ValidatedTables.FIRST_PATH_CONNECTION_CLASS; i <= ValidatedTables.LAST_PATH_CONNECTION_CLASS; i++)
                 if (pathing.CanUnitTypeUsePathConnectionClass(type, (PathConnectionClass)i)) allowed |= 1u << i;
+
+            if (UnitVariantPathNative.TryGetLadderRule(globalId, out bool ladders))
+                allowed = ladders ? allowed | (1u << (int)PathConnectionClass.LadderClimb) : allowed & ~(1u << (int)PathConnectionClass.LadderClimb);
 
             bool bypass = !surfaceDiffers && pathing.GetUnitTypeNextTileSurfaceValidationBypass(carrier);
             var surface = MovementSurfaceRules.Resolve((int)type, (int)profile, bypass);

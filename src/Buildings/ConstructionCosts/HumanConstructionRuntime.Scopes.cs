@@ -28,7 +28,7 @@ namespace APIShared.Buildings
                 return resourceDepth++;
             }
             if (operation == Operation.SpawnBuilding && building == null) return -1;
-            if (building == null && !HumanConstructionCosts.HasDemand) return -1;
+            if (building == null && !HasPriceDemand) return -1;
             switch (operation)
             {
                 case Operation.SpawnBuilding: return buildingSpawnDepth++;

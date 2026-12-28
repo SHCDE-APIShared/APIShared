@@ -40,7 +40,10 @@ namespace APIShared
     public sealed class VariantQuote
     {
         private readonly Dictionary<eGoods, int> extras = new Dictionary<eGoods, int>();
-        internal VariantQuote() { ExtraCosts = new ReadOnlyDictionary<eGoods, int>(extras); }
+        /// <summary>True only for the recruitment-specific quote and purchase methods. Gold
+        /// included by a RecruitmentGold rule must be omitted from this quote's extras.</summary>
+        public bool UsesRecruitmentGold { get; }
+        internal VariantQuote(bool recruitment = false) { UsesRecruitmentGold = recruitment; ExtraCosts = new ReadOnlyDictionary<eGoods, int>(extras); }
         /// <summary>Additional goods per item, excluding the producer's base price.</summary>
         public IReadOnlyDictionary<eGoods, int> ExtraCosts { get; }
         /// <summary>Maximum remaining items, or int.MaxValue if unrestricted.</summary>
@@ -87,14 +90,17 @@ namespace APIShared
 
         /// <summary>Query for presentation or immediately before an order. Invalid arguments,
         /// recursive evaluation and provider failures refuse the quote. Never retain across ticks.</summary>
-        public static bool TryQuote(VariantOrder order, int playerId, out VariantQuote quote)
+        public static bool TryQuote(VariantOrder order, int playerId, out VariantQuote quote) =>
+            TryQuote(order, playerId, false, out quote);
+
+        private static bool TryQuote(VariantOrder order, int playerId, bool recruitment, out VariantQuote quote)
         {
             quote = null;
             if (order == null || playerId <= 0 || playerId > SHCDESE.API.GamePlayerManagerAPI.MAX_PLAYERS || evaluating) return false;
             evaluating = true;
             try
             {
-                var result = new VariantQuote();
+                var result = new VariantQuote(recruitment);
                 foreach (var rule in Volatile.Read(ref snapshot)) rule(order, playerId, result);
                 quote = result;
                 return true;
@@ -107,6 +113,27 @@ namespace APIShared
             finally { evaluating = false; }
         }
 
+        /// <summary>Preview the remaining producer-owned charges for a unit. Combine with
+        /// Recruitment.RecruitmentGold.Quote for the native price. Same lifetime as TryQuote.</summary>
+        public static bool TryQuoteRecruitment(VariantOrder order, int playerId, out VariantQuote quote)
+        {
+            quote = null;
+            return order != null && !order.IsBuilding && TryQuote(order, playerId, true, out quote);
+        }
+
+        [ThreadStatic] private static bool nativeRecruitment;
+        internal static VariantOrder RecruitmentFor(int payer, int carrier) =>
+            nativeRecruitment && player == payer && current?.NativeType == carrier ? current : null;
+
+        /// <summary>Like TryPurchase, for one synchronous native unit recruitment only. The executor
+        /// pays RecruitmentGold. The producer owns remaining extras, marking and rollback. Never wrap
+        /// queued MakeTroop here. Carry the variant ID to the synchronized executor on every peer.</summary>
+        public static bool TryPurchaseRecruitment(VariantOrder order, int playerId, Func<VariantQuote, bool> purchase)
+        {
+            if (order == null || order.IsBuilding) return false;
+            return Purchase(order, playerId, purchase, true);
+        }
+
         /// <summary>Only inside the producer's synchronous callback, for this player. No authority
         /// for unrelated actions, deferred work or another thread.</summary>
         public static VariantOrder Current(int playerId) => playerId == player ? current : null;
@@ -115,13 +142,17 @@ namespace APIShared
         /// authorized caller. Rechecks available capacity, forbids nesting and clears intent even on
         /// exception. The producer checks and pays the combined price, performs and marks one purchase
         /// before returning. Exceptions propagate. Never save, dispatch or pump the loop in the callback.</summary>
-        public static bool TryPurchase(VariantOrder order, int playerId, Func<VariantQuote, bool> purchase)
+        public static bool TryPurchase(VariantOrder order, int playerId, Func<VariantQuote, bool> purchase) =>
+            Purchase(order, playerId, purchase, false);
+
+        private static bool Purchase(VariantOrder order, int playerId, Func<VariantQuote, bool> purchase, bool recruitment)
         {
-            if (purchase == null || current != null || !TryQuote(order, playerId, out var quote) || quote.Remaining == 0) return false;
+            if (purchase == null || current != null || !TryQuote(order, playerId, recruitment, out var quote) || quote.Remaining == 0) return false;
+            nativeRecruitment = recruitment;
             current = order;
             player = playerId;
             try { return purchase(quote); }
-            finally { current = null; player = 0; }
+            finally { nativeRecruitment = false; current = null; player = 0; }
         }
     }
 }

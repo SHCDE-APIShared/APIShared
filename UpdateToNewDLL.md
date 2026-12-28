@@ -2,7 +2,8 @@
 
 ## Runtime effects
 
-DamageNative.Sites and FireSites own the exclusive Health.Damage and Health.BuildingFire groups on
+DamageNative.Sites, DirectSites and FireSites own Health.Damage,
+Health.DirectBuildingDamage and Health.BuildingFire respectively on
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 Re-audit every span, continuation, incoming branch, register lifetime, manager
 base and the installed Extender layouts before enabling a new image.
@@ -15,7 +16,8 @@ base and the installed Extender layouts before enabling a new image.
 | 19309C, 1930FB, 19311B | Projectile shield or body after the Extender, RSI unit offset and R13 projectile offset |
 | 1928E0 | Disease loss EDX |
 | 192490, 1924DC | Shield AX and fire body ECX, RBX relative to 67E8400 |
-| 7EE5E, 7E265 | Direct R9W and area SI, preserve area loop and guard bridge JNE |
+| 7EE5E | R9W direct, R15+RBP slot, signed HP +168, type +12E. Preserve CMP R13D,1 at 7EE6B. Only clear ZF for blocked hits or protected surviving gates before JNE 7EE6F to 7EF87. Check lethal branch 7F024 and both stone gates. |
+| 7E265 | Area SI, preserve area loop |
 | C65D8 | Special building fire decrement. RDX is the building record base before the manager header, R8D the slot. JGE at C65E6 consumes the signed comparison. Check the dispatch at C65CB and the 490 constant at C628B. |
 | C65EF | Reset after falling below 98 percent. RAX is the slot reloaded at C65E8, RBX the building manager. Preserve the 32C stride in RCX, HP at +168, maximum at +16A and the native cleanup at C660C. |
 | C71D8, DD8D5, C1C19 | Pit confirmation after OnUnitEnterKillingPit at C71C5. Resolve source from current unit tile as at C70DA/C70E2 (R8 holds the unit offset). Extreme and collapse writes |
@@ -2681,7 +2683,7 @@ Reference native SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77
 `ProductionGoodsReceivedNativeDefinition` owns only final storage calls: Wood12CA01/16,
 Hunter130AF4/16, Pitch1338D5/16, Hops135998/16, Apple1368E4/22, Cattle137396/22,
 Iron14E011/16, Wheat134A35/16, Miller138272/16, Baker1393BC/16, Ox132E3A/22,
-QuarryGrunt1324F1/22, Brewer13A514/16, and standalone Tanner13EF38/16.
+QuarryGrunt1324F1/22, Brewer13A514/16, and shared Tanner13EF38/16.
 Every block ends in the direct call to `B6100`; the preceding argument loads and
 normal continuation remain unchanged. Full owning-handler instruction packets and
 all native xrefs have no interior target. Source bytes and continuation instructions
@@ -2692,10 +2694,10 @@ Demand zero jumps directly to the existing live Extender entry, without a receip
 managed callback. Demand one enters the shared receipt callback, whose managed
 Original adapter measures the effective tuple and actual original mutation.
 Weapon-workshop sources reuse the existing recipe Deposit owners after their
-filters even when recipe demand is disabled. Tanner's standalone span is skipped
-when ImprovedHunters is discovered; its permanently installed meat and Vanilla
-branches both call the shared relay and confirm publication. Failed external
-publication keeps receipt availability false rather than installing a competing hook.
+filters even when recipe demand is disabled. APIShared validates and owns Tanner 13EF38/16.
+Recheck both branches of ImprovedHunters' registered emitter against the shared
+relay, direct stockpile entry when receipts fail, and continuation. A custom emitter does not attest an unmodified weapon
+storage route. Preserve the legacy external-owner handshake for older plugins.
 No source hooks are removed or rewritten after publication; logical demand controls
 observation. Native fixture tests execute both relay branches with all seven inputs
 and the full64-bit result, validate actual backend displacement and generated source
@@ -3570,6 +3572,14 @@ admitting another image. Publication occurs only during native startup.
   update receives the manager and unit ID. Check the entry ABI, connection
   geometry at `0xD7D50`, direction table at `0x2D2E50` and the installed portal
   record and live actor identity checks in `LadderGeometry`.
+- `LadderClimbers` corrects the live unit after `0x19AB10`. It writes image mode raw `+0x688`,
+  group `+0x660` and image `+0x65C` while `+0x8F6` is 1 in state `0x68`, from progress `+0x9B4`
+  and direction `+0x9B6`. For types 70, 71 and 73 it changes state `0x70` to `0x72`, because their
+  handlers have no `0x70` branch. The twelve picture steps follow the climb tables `0x32CB88` and `0x32CBA0`,
+  so own climbing pictures match the unit's height. A permission writes the class-1 row at `0x32BDB0` and the ladder
+  mode at `0x32B0C0`. Audit the handler jump tables, the image selection in `0x182B00` and the
+  walking pictures at group 1 again. Struct offsets have no second evidence and stay hash-bound.
+  Laddermen also need the search profile at `0x322540` and the Extender's step bypass at `0xDCD60`.
 - `0xC4BF0` applies temporary restore (0), close (1) or open (2) to gate
   directions. `0xF4540` refreshes portal regions. Audit both callers and confirm
   how temporary directions and portal fields are restored.
@@ -3654,3 +3664,242 @@ the reader still owns its slot. Samples and bytes are valid for one map epoch
 and only confirmed after an actual upload. Validate zoom, rotation and a
 same-size map replacement, alongside the game-independent cadence and
 generation tests.
+
+## Gameplay value adapters
+
+For native FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2,
+recheck these paths alongside [runtime effects](docs/EFFECTS.md#live-values).
+
+* Calendar scheduler 0xD1E13 calls 0xCCBB0. At 0xCCC82 RDI is the player and
+  EDX the separately normalized monthly income. SE publishes OnPlayerTaxIncome
+  before the gold and statistic adds. Confirm writeback and distinguish 0xCD600 preview.
+* Verify 0x19B260 and callers 0x184405, 0x18452A, 0x18497A, effective delay +0x9A2,
+  base +0x9A4, signed cadence at 0x184203 and interpolation. Reuse UnitVariantSpeedNative.
+* Recheck 0x190CA0 table 0x311CF0, 0x1819D0 SE replacement at 0x181B6E, player gold
+  +0x50C, positive paid return, dry-run flag and batch loop 0xD5250. Preserve the single
+  UnitVariantRecruitNative owner. Confirm the currency check and debit see the same value.
+  Recheck local MakeTroop gates 0xD6A09/14, 0xD6B00/21 and 0xD6B97/21. Verify the
+  player stride 0x583C in R9/RCX/RDX, type indices RDX+22/R8/RCX:4+70, price
+  ECX/EDX/EAX and rejection at 0xD6A7B or return zero. Preserve goods and worker checks.
+  FBCB9319 only, no scan fallback because the mode fields, register lifetimes and SE
+  detour boundary are image-specific. Revalidate 0x181B7D/14 immediately after SE
+  at 0x181B6E. R15 is payer byte offset, EDI type, EBX price. Repeat the signed
+  comparison at [RCX+R15+0x379B2DC], replay failure [R11+0x650] and jump 0x181C06,
+  or load R9D and resume at 0x181B8B. Debit uses EBX at 0x181DDB.
+  At 0x190D25/19 use R15, R9D and R14D. Replay through CMP at 0x190D30, keep
+  flags into 0x190D38, check R14D debit 0x190F96. Confirm the shared European
+  free-mode predicate [0x8574B90] != 0 and [0x87ECABC] == 0 at 0x190CD9/0x190D0D
+  and 0xD69B9/0xD69C2. Validate every span against reference and live bytes,
+  incoming edges, saved registers, dry runs, failed payment and actual transitions.
+  Reject changed spans as a group. Check the managed IL consumers independently
+  (31 GameData reads including 30 batch comparisons in NoesisGUIUpdateChecksInGame,
+  one in setCreateTroopText and four in ButtonEnterCreateTroop).
+* WorkerOutputEffects replaces the sole delegate Invoke in the SE yield wrapper after
+  Pre. Recheck original actor, building link +0x334/+0x364, AI lineup 0x8574C44,
+  worker selection at 0x18D940 and the extended quantizer. The scoped 32-byte entry
+  holds whole, numerator, denominator, input and global ID. It lives only through the
+  synchronous call under the engine lock. No pointer is saved. Check Miller separately.
+  At 0x1380A1 resolve the actual mill only for a new flour batch before quantization.
+  Recheck Win64 stack and SIMD preservation, retry flag 4 and the unchanged pickup,
+  delivery and finish sites 0x138162, 0x138290 and 0x1383AF.
+  Run Core.Tests, APISharedTests and WorkerProductionBonus.NativeTests before game tests.
+
+## Temporary market lots
+
+Reference SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+[MarketEffectsNative](src/Economy/MarketEffectsNative.cs) owns the exact function
+digests, full spans, indirect detours, displaced lengths and continuation checks.
+Validate pristine load and live bytes before publication. Log an error and refuse
+the adapter on conflict or unknown image. No pattern fallback because the
+caller set, manager address use and quantity logic must be proved together.
+
+- CEB00/11 bytes (10 displaced), CEB50/63 and CEBB0/63 (6 displaced)
+  use manager, player, good. Verify CEB00 loads the lot at manager + 1817B8
+  + good * 8 and returns it unchanged. D7080 checks funds, D5A00 pays after
+  storage success, 19D960 exports signed HUD costs. Sell helpers call CE5E0/79
+  or CE630/75 for stock tiers, then multiply by truncated sell lot / 5.
+  Validate both quantity bodies and maximum sale 200 before reusing them.
+- D0380/555 (6 displaced), called at D1B4E with player 1..8. Confirm the
+  manager in RCX is used **only** by LEA R15,[RCX+1817C0] at D040A and
+  never escapes. Check goods 1..24, stride eight, sell D0465, buy D0515,
+  module-relative balances, pause, thresholds, checks and warehouse calls.
+  Reject any other manager access before passing a private table.
+- Existing CEB10/CEB90 detours retain legacy vetoes. Recheck callers 3ED72,
+  29684, 29732 and ally paths D78C0/D7AD0. Only the original execution of
+  29700 selects a temporary sell lot. Inspect the AI sell policy at 29723
+  separately. Check absence of branches into overwritten instruction interiors.
+  Recheck the Extender D5A00 detour and managed trade_buy_costs/trade_sell_costs.
+
+The managed report uses the public MainViewModel.UpdateSHGoodsData method.
+Check the unique Int64 price-cache assignment, Int32 good local, fixed
+Int16 sale field, formatting call and play-state fields on the installed
+Assembly-CSharp. Recheck that the local player corresponds to the report
+owner. Refuse the market adapter on an incompatible IL shape. The ordinary
+trade window already consumes the lot totals from 19D960.
+
+## Per-player construction prices (FBCB9319)
+
+Recheck the live row loads at CC48D and C8B3D with their preserved flags,
+registers and post-hook stores. B9752 and B978F load first-building wood
+thresholds. 2B4AB and 2B4CE supply separate AI wood checks. 29D7B compares
+tower weapon gold against payer funds plus an allowance. C46F6 is the last
+integer scaling block before stationary weapon refund material writes.
+Check the entire displaced spans and all incoming edges against the canonical
+image. Reconfirm SE material getter names, the five managed getStructureCosts
+stores and the Ctrl local before lastTroopsAmountToMakeMax. See the purchase
+guide for the receipt and variant contracts.
+
+## Siege ammunition
+
+FBCB9319. Recheck SiegeAmmoNative.Rvas and Bytes as a group. Require the exact
+image, instruction boundaries, exclusive live spans and verified generated code.
+Chore 86 at 18AE0 tail-jumps to D5710 (player, unit) or D55B0 (player, tribe).
+The 20-byte single prefix ends with a RIP-relative image base load. Replay
+it explicitly. The group prefix is 15 bytes. Both return void. Entry RSP
+above the 128-byte register save identifies automatic returns 153057, 153156,
+1542C6, 1543C7, 18FD8A. Manual calls do not have these origins.
+Keep D5791 available to independent pending-demand observers on original
+execution. Recheck 8574B90, 8574BCC and 8574C44 guards and the pending field.
+D5739 also determines good ID through D5750. Never patch its quantity alone.
+
+191DC0 writes the selected slot at 67E8400+560. Check both local admission
+spans 820E6 and 8C41B (IMUL and CMP, 15 bytes each). EAX is the player.
+The original signed JGE consumes flags and both paths overwrite RCX.
+Recheck D55B0, 119F90 against GetUnits and 67E8400 + id*490 + 9BA as a
+signed word. Exercise original replay, savings, refunds excluded, partial
+purchase, AI requests, ownership, stale slots and fair reload on both peers.
+
+## Bedouin healing pulse (FBCB9319)
+
+Recheck state 7 of 174100. The target slot at manager + slot*490 + AAC and
+global at AB0 must be live. 1748AE checks the target contact byte AB4.
+174912 reads current HP and 17491A adds ten. The Extender replaces the ADD,
+exposes R9 / 490 as patient and the current context as healer and adds the
+mutable Heal value to RAX. Check 174920 through 174953 (signed maximum,
+cap, bars and retarget) and 1749C7 (percentage). Keep 181340 candidate
+generation and 18DE10 acquisition untouched. No APIShared native patch here.
+
+## Demolisher shield (FBCB9319)
+
+Verify the unsigned word at GameUnit +45A and GlobalId at +94, stride
+490h, unit manager 67E8400h and slot range 1..9999. Check spawn immediate
+1801DD against the Extender setting. At 195DD9..195DEF preserve the CMP
+flags for CMOVNE and keep the original store. At 1A1A72..1A1A89 check
+R13 = unit ID, RDI = image, RBP = slot * 490h, EAX = current, EDX =
+floor(10 * current / maximum) and the -52 stack write. Verify 417..427
+sprite indices. Recheck direct damage at 19307E and fire at 192489.
+Run ShieldEffectTests, EffectAcceptance.shield and MP-effects-host.
+
+## Ranged firing step (FBCB9319)
+
+Verify 182B00 at 183CC1..183D68. The 14 bytes at 183CE7 read the
+delay +69C and add the last step +694, followed by signed CMP/JLE on
++698. RAX holds the slot, R8 the manager plus slot * 490h. Check +6F0
+global ID, +6E6 type, +6EE controller, +918 current state and +91C
+previous dispatched state (1840DA..1840E2). Cross-check dispatch at
+18410C with table 321CB0. In 13F540, 141DA0, 167D40, 16B220, 170570 and
+1768A0 verify delays for states 4/5/6 against the tick table in docs/EFFECTS.md
+(ticks minus one). Check the ambusher emergence exception, confirm index +908 advances once and
++6A8 gates release. Check forced +A66 separately. Recheck 1883B0 to
+9B2B0 and test RangedTimingTests, EffectAcceptance.interval and MP-effects-host.
+
+## Ordinary melee rate (FBCB9319)
+
+Recheck the call at 184043, contact validation in 195170 and all entries
+to 195C40..195C59. Verify RSI manager, RDI slot stride, active slot 9302C4,
+target +996/+998, clock +698, life +6E4/+8F8/+A20, owner +6EE, type +6E6
+and global +6F0. Check the Win64 home area, stack alignment, result of
+199110, its entry detour and the epilogue at 195C5A. Exclude 1879D5 and
+direct damage from this schedule. Run MeleeTimingTests, EffectAcceptance.melee
+and MP-effects-host. Verify events on both ordinary and repeated hits.
+
+## Stealth detection
+
+Recheck 181340 opponent lists, both 18C160 callers (183A99 and 19A21F),
+and the hidden-type filter preceding [18C57B,18C58E). Verify R10 observer,
+R11 slot, RBX global pointer, RSI manager, ECX raw distance and EDI raw
+minimum. Recheck selection +8FC, crew +A0C, switch 18CC78, branch 18C5C8
+and manager +1C to unit +A90, independent of +8FE. Audit all consumers
+including display thresholds 43C7B and 43CB9. Run DetectionRangeTests,
+EffectAcceptance.detection and MP-effects-host.
+
+### AI purchase supplies
+
+On FBCB9319 verify actual Reserve callers and the live tradepost field at player offset
+01AC. Recheck signed gold at 050C and pending cells at 2A70 against GamePlayerResources.
+Recheck CEB10 division before multiplication, the buy table displacement and the 583C
+player stride. Verify the active construction frame supplies only stock to CC420 and
+C8B3D. Neither the 3EC90 pending queue nor 29650 should be entered for direct supplies.
+Test full storage, rollback, unchanged pending cells and dry runs.
+
+### Ranged aim (FBCB9319)
+
+Re-audit 180590 and 1971A0 including direct callers, random advance 7530,
+unit manager 67E8400, stride 490 and identity fields 6E6/6EE/6F0. At 1808CC
+verify RBX shooter, EDI penalty, signed remainder and branch to 1809C1.
+At 19754F verify RBP shooter, signed R8D/R9D, R11D height, original height
+at RSP+50, scratch registers and unsigned facing branch. Recheck all
+interior edges and deferred publication before enabling Units.RangedAim.
+Run AimTests, EffectAcceptance.aim and MP-effects-host.
+
+### Running (FBCB9319)
+
+Re-audit 182B00 and both calls into 1855A0. Verify 184203 (R8 unit, R9 slot),
+184271 (RBX manager, RDX slot), 1844D5 (R9 unit, R10 slot, final XMM copy)
+and 184571 (RBX manager, RAX offset, RDX slot). Recheck +916 signed task,
++9A2 delay, +74C terrain, +A2A extra steps, manager + B23F66 interpolation
+and +6E6/+6EE/+6F0 identity. Check branch entries and any new movement reads.
+Keep task readers in combat and target prediction independent. Run RunBonusTests,
+EffectAcceptance.run and MP-effects-host.
+
+### Killing pit specialization (FBCB9319)
+
+Recheck the actual step at 185BF6 into C70B0, tile lookup C70DA/C70E2,
+type 43h, native eligibility, Extender damage event at C71C5, post-store
+confirmation C71D8 and consumption at C724B. Verify the victim and live pit
+independently of the event building argument. Keep the existing hooks.
+Run EffectAcceptance.trap and MP-effects-host.
+
+### Ground fire spread (FBCB9319)
+
+Re-audit 99420 type 9, source player word +40 written at 9B762, phase +C8,
+strength +CA, direction +CC, height gates and effect stride E8. Check all
+entries to 99921..99936, the immediate call at 99937 and rejoin at 9993C.
+Verify the RNG initializer 8600 and 1DECF4, stream 856A6D0, advance 7530,
+and first draw in 9C120. Confirm the Extender still owns the spawn entry.
+Leave the height hook at 997B4 independent. Run FireSpreadTests,
+EffectAcceptance.spread and MP-effects-host.
+
+### Water throws (FBCB9319)
+
+Verify C3C80 stack frame (+58 return), EDX target, AX duration and both
+stores C3CDE..C3CEE. Check direct and compound calls 15A2AF and 15A31A,
+excluded C660C, ignition exceptions C4D89 and countdown C66D9.
+Run FireProtectionTests, HealthNativeTests, EffectAcceptance.water and MP-effects-host.
+
+### Disease duration (FBCB9319)
+
+Verify type 22 dispatch at 2DA9C0, phase period four at 2DAF70 and signed
+age D0. Recheck 9A16C..9A17E, the signed JL, phase 1016 reset and A0470.
+Check projectile stride E8, source word 40 and global ID 44 at R8+RBX,
+the source arguments at 9D5EC and D196D and exemptions in ExtraFeatures.
+Run DiseaseDurationTests, HealthNativeTests, EffectAcceptance.disease and MP-effects-host.
+
+## Production speed
+
+Revalidate C60F0 active production, C634B through C635C (slot RAX, manager RBX, elapsed EDX,
+record R8 and signed JL), C64AD and type table 2DEAE0. Confirm interval +6C, last/current
++70/+74, frame +7C, mode +82, step +8A, type/owner/global +12E/+132/+134 (manager offsets).
+Check brewer B1DB5 and poleturner B089E/B0A29. Recheck checksum 22213 through 22223
+(RSI at public +10, sum EDX), type mask under 32, Chore 57 at 158B0 and Chore 55 CA379.
+Run ProductionSpeedTests and EffectAcceptance.workrate before releasing.
+
+### Shared movement deadline (FBCB9319)
+
+Re-audit the 0x182B00 unit loop and every incoming branch to [0x184203, 0x18421A).
+Units.MovementCadence exclusively owns these 23 bytes. R8 is manager + R9D * 0x490,
+EDX is elapsed time. The optional native preparation may clobber only RAX, RCX, R10
+and arithmetic flags. Verify MOVSX EAX from +0x916, MOVSX ECX from +0x9A2 and MOV R10D
+from +0x9A8, followed by the unchanged deadline comparison. Recheck Pathfinding terrain
+and synchronized movement together with MovementCadenceTests before enabling a new hash.
+RunBonusNative scales EAX after preparation. Keep its separate sites at 0x184271, 0x1844D5 and 0x184571 consistent with this reader.

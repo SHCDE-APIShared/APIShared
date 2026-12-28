@@ -20,7 +20,7 @@ namespace APIShared.Presentation
     /// tiles, buildings, units and graphics group names, and the sprite loader's arrays.</summary>
     internal sealed unsafe class LordVariantGameWorld : ILordVariantWorld
     {
-        private const string LifecycleId = "lord-graphic-variants";
+        private readonly string lifecycleId;
         // spriteLoader keeps its per-file sprite arrays private (decompiled spriteLoader: gmSprites/gmAltSprites[234][]).
         private static readonly Lazy<AccessTools.FieldRef<spriteLoader, Sprite[][]>> GmSprites =
             new Lazy<AccessTools.FieldRef<spriteLoader, Sprite[][]>>(() => AccessTools.FieldRefAccess<spriteLoader, Sprite[][]>("gmSprites"));
@@ -34,7 +34,7 @@ namespace APIShared.Presentation
         private static readonly FieldInfo GmColours = typeof(spriteLoader)
             .GetField("gmColors", BindingFlags.Instance | BindingFlags.NonPublic);
         // Static so the unit visual handlers stay static methods without captures (see OnVisualInterpolate).
-        private static LordVariantUnitBindings bindings;
+        private static LordVariantUnitBindings[] bindings = Array.Empty<LordVariantUnitBindings>();
         private static IDisposable spawn, interpolate, remove;
 
         private sealed class SpriteRepack
@@ -75,7 +75,9 @@ namespace APIShared.Presentation
         private bool namesAttempted, namesFailureLogged, namesEmptyLogged;
         private int namesAttemptTick;
 
-        internal LordVariantGameWorld(Func<ManualLogSource> log) { this.log = log; }
+        // Each service with its own world observes missions under its own ID.
+        internal LordVariantGameWorld(Func<ManualLogSource> log, string lifecycleId = "lord-graphic-variants")
+        { this.log = log; this.lifecycleId = lifecycleId; }
 
         public string PaintOwner => APISharedPlugin.PluginGuid;
 
@@ -93,7 +95,7 @@ namespace APIShared.Presentation
         {
             if (!ApiShared.ForMod(APISharedPlugin.PluginGuid).TryGetMissionLifecycle(out var lifecycle, out var diagnostic))
                 return diagnostic?.Reason ?? "mission lifecycle unavailable";
-            return lifecycle.TryRegisterObserver(LifecycleId, _ => boundary(), _ => boundary(), null, out diagnostic)
+            return lifecycle.TryRegisterObserver(lifecycleId, _ => boundary(), _ => boundary(), null, out diagnostic)
                 ? null : diagnostic?.Reason ?? "observer registration failed";
         }
 
@@ -102,7 +104,13 @@ namespace APIShared.Presentation
         {
             try
             {
-                bindings = target;
+                if (Array.IndexOf(bindings, target) < 0)
+                {
+                    var all = new LordVariantUnitBindings[bindings.Length + 1];
+                    bindings.CopyTo(all, 0);
+                    all[bindings.Length] = target;
+                    bindings = all;
+                }
                 if (spawn == null) spawn = UnitR3EventHooks.OnUnitUnityVisualSpawn.Observable.Subscribe(OnVisualSpawn);
                 if (interpolate == null) interpolate = UnitR3EventHooks.OnUnitUnityVisualInterpolate.Observable.Subscribe(OnVisualInterpolate);
                 if (remove == null) remove = UnitR3EventHooks.OnUnitUnityVisualRemove.Observable.Subscribe(OnVisualRemove);
@@ -116,7 +124,8 @@ namespace APIShared.Presentation
             if (args == null) return;
             SpriteRenderer renderer = args.SpriteRenderer;
             int unitId = args.UnitId;
-            try { bindings?.Bind(renderer, unitId); } catch { }
+            foreach (LordVariantUnitBindings target in bindings)
+                try { target.Bind(renderer, unitId); } catch { }
         }
 
         // Runs for every visible unit each frame. The args object is only read through get_Chimp, so APIShared's
@@ -125,14 +134,16 @@ namespace APIShared.Presentation
         {
             Chimp chimp = args?.Chimp;
             if (ReferenceEquals(chimp, null)) return;
-            try { bindings?.Bind(chimp.sprRenderer, chimp.objectID); } catch { }
+            foreach (LordVariantUnitBindings target in bindings)
+                try { target.Bind(chimp.sprRenderer, chimp.objectID); } catch { }
         }
 
         private static void OnVisualRemove(UnitUnityVisualRemoveEventArgs args)
         {
             Chimp chimp = args?.Chimp;
             if (ReferenceEquals(chimp, null)) return;
-            try { bindings?.Unbind(chimp.sprRenderer); } catch { }
+            foreach (LordVariantUnitBindings target in bindings)
+                try { target.Unbind(chimp.sprRenderer); } catch { }
         }
 
         public bool TryReadTile(int gameX, int gameY, out WorldTileInfo tile)

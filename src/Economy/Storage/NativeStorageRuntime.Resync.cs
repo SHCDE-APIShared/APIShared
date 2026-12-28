@@ -26,7 +26,7 @@ namespace APIShared.Economy
             criticalPreparedSource == null && !retirementOnlyStartup && privateArmoryCapacityOwner == null;
 
         internal static bool IsMultiplayerWorkshopState(NativeStorageState candidate) =>
-            candidate != null && !candidate.HasPreparedPublication && !candidate.HasStockpileClaims && !candidate.HasCargoHistory;
+            candidate != null && !candidate.HasPreparedPublication && !candidate.HasCargoHistory;
 
         private sealed class StorageRepairCandidate
         {
@@ -34,13 +34,15 @@ namespace APIShared.Economy
             internal readonly object World;
             internal readonly bool CapacityDemand;
             internal readonly Action PublishWorkshop;
+            internal readonly StockpileMarkerWrite[] Markers;
 
-            internal StorageRepairCandidate(NativeStorageState state, object world, Action publishWorkshop)
+            internal StorageRepairCandidate(NativeStorageState state, object world, Action publishWorkshop, StockpileMarkerWrite[] markers)
             {
                 State = state;
                 World = world;
                 CapacityDemand = state.HasRows;
                 PublishWorkshop = publishWorkshop;
+                Markers = markers;
             }
         }
 
@@ -56,7 +58,7 @@ namespace APIShared.Economy
         private byte[] CaptureStorageRepairForTransfer() =>
             // The client compares before Vanilla repairs worker and building identities.
             // Force transfer of the joint host record without inspecting stale native custody.
-            WeaponProductionRuntime.HasStoredOutputDemand && !MultiplayerResyncNativeRuntime.IsNativeHost
+            (WeaponProductionRuntime.HasStoredOutputDemand || StockpileRegistered) && !MultiplayerResyncNativeRuntime.IsNativeHost
                 ? new[] { RequestWorkshopStorageRepair } : CaptureStorageRepair();
 
         internal static string InspectMultiplayerWorkshopArchive(MapArchive archive)
@@ -84,7 +86,7 @@ namespace APIShared.Economy
                 throw new InvalidDataException("The loaded workshop and storage differ from the selected peer checkpoint.");
 
             var candidate = new StorageRepairCandidate(staged, clock.World,
-                WeaponProductionRuntime.PrepareWorkshopLoad(rows, staged));
+                WeaponProductionRuntime.PrepareWorkshopLoad(rows, staged), PrepareSectorRepair(staged));
             CommitStorageRepair(candidate);
             preparedLoad.ReleaseState();
         }
@@ -108,7 +110,7 @@ namespace APIShared.Economy
                 throw new InvalidOperationException("Native storage repair requires a live multiplayer world.");
             var current = ReferenceEquals(world, boundWorld) ? state :
                 stagedSession == world.Mission ? staged : null;
-            if (current == null || current.HasPreparedPublication || current.HasStockpileClaims || current.HasCargoHistory)
+            if (current == null || current.HasPreparedPublication || current.HasCargoHistory)
                 throw new InvalidOperationException("Native storage repair has no supported state for this world.");
             return current;
         }
@@ -122,6 +124,9 @@ namespace APIShared.Economy
             // Reconcile on a detached owner. Native playback has already changed the world
             // against which physical allocations are retained, but capture publishes nothing.
             if (!current.Reconcile(readProbe, out NativeStorageState snapshot, out string reason))
+                throw new InvalidDataException(reason);
+            if (snapshot.HasStockpileClaims &&
+                !snapshot.ReconcileStockpile(ReadStockpileProbe, out snapshot, out _, out reason))
                 throw new InvalidDataException(reason);
             snapshot.Capture(out byte[] ledger, out byte[] stores);
             byte[] workshop = mode == WorkshopStorageRepair ? WeaponProductionRuntime.CaptureWorkshopRepair(snapshot) : null;
@@ -173,21 +178,44 @@ namespace APIShared.Economy
             if (!hostCatalog.SequenceEqual(current.CaptureActiveCatalogDigest()) ||
                 !hostCatalog.SequenceEqual(candidate.CaptureActiveCatalogDigest()))
                 throw new InvalidDataException("Peers disagree on active native storage registrations.");
-            if (candidate.HasStockpileClaims || candidate.HasCargoHistory || !candidate.MatchesRepairWorld(readProbe))
+            if (candidate.HasCargoHistory || !candidate.MatchesRepairWorld(readProbe))
                 throw new InvalidDataException("Native storage repair does not match the repaired world.");
             Action publishWorkshop = joint
                 ? WeaponProductionRuntime.PrepareWorkshopRepair(bytes.Slice(bytes.Length - workshopLength), candidate) : null;
-            return new StorageRepairCandidate(candidate, MissionLifecycleService.NativeWorld, publishWorkshop);
+            return new StorageRepairCandidate(candidate, MissionLifecycleService.NativeWorld, publishWorkshop, PrepareSectorRepair(candidate));
+        }
+
+        // Both peers prepare after native playback. Never silently drop a host claim,
+        // overwrite native goods or publish a marker during provider validation.
+        internal StockpileMarkerWrite[] PrepareSectorRepair(NativeStorageState candidate)
+        {
+            if (!StockpileRegistered && !candidate.HasStockpileData) return Array.Empty<StockpileMarkerWrite>();
+            if (!StockpileReady(out string why) || !NativeStorageState.TryPlanStockpileActivation(
+                StockpileLoadKind.Restored, candidate, ReadStockpileProbe, out var plan, out why))
+                throw new InvalidDataException(why);
+            if (plan.Lost != 0 || !ReferenceEquals(plan.Candidate, candidate))
+                throw new InvalidDataException("A host stockpile claim conflicts with the repaired world.");
+            if (plan.Writes.Length != 0 && !StockpileAccess.TryValidate(plan.Writes, out why))
+                throw new InvalidDataException(why);
+            return plan.Writes;
         }
 
         private void CommitStorageRepair(StorageRepairCandidate candidate)
         {
             if (candidate == null) return;
+            if (candidate.Markers.Length != 0)
+            {
+                if (!ReferenceEquals(candidate.World, MissionLifecycleService.NativeWorld) || !Monitor.IsEntered(engine))
+                    throw new InvalidDataException("Stockpile repair lost its locked world.");
+                if (!StockpileAccess.TryValidate(candidate.Markers, out string why)) throw new InvalidDataException(why);
+                StockpileAccess.Store(candidate.Markers);
+            }
             candidate.PublishWorkshop?.Invoke();
             state = candidate.State;
             Volatile.Write(ref boundWorld, candidate.World);
             staged = null;
             publishNativeCapacityDemand(candidate.CapacityDemand);
+            if (candidate.Markers.Length != 0) StockpileAccess.Refresh(candidate.Markers);
         }
     }
 }

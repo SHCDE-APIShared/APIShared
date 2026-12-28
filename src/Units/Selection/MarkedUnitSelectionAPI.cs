@@ -15,6 +15,7 @@ namespace APIShared
     public sealed class MarkedUnitSelectionSnapshot
     {
         private readonly int[] ids;
+        internal readonly MissionLifecycleState.NativeWorldState World = MissionLifecycleService.NativeWorld;
         internal MarkedUnitSelectionSnapshot(long sessionId, int[] ids)
         { SessionId = sessionId; this.ids = ids; }
         /// <summary>The APIShared mission session that owns this selection.</summary>
@@ -26,7 +27,7 @@ namespace APIShared
     }
 
     /// <summary>Publishes Vanilla's completed unit-hover selection without polling the full unit array.</summary>
-    public static class MarkedUnitSelectionAPI
+    public static partial class MarkedUnitSelectionAPI
     {
         private delegate int RunCall(bool mpFrameSkip);
         private delegate void ReturnBufferCall(MemoryBuffers self, MemoryBuffers.MemBuffer buffer);
@@ -128,7 +129,7 @@ namespace APIShared
             MarkedUnitSelectionSnapshot publication = null;
             lock (Sync)
             {
-                if (snapshot == null || sessionId != expectedSessionId)
+                if (snapshot == null || sessionId != expectedSessionId || !ReferenceEquals(snapshot.World, MissionLifecycleService.NativeWorld))
                 {
                     sessionId = expectedSessionId;
                     selected.Clear();
@@ -190,7 +191,9 @@ namespace APIShared
             foreach (int id in ids) if (id > 0) candidates.Add(id);
         }
 
-        private static int OnRun(bool mpFrameSkip)
+        private static int OnRun(bool mpFrameSkip) => Events.GameHooks.InvokeEngineRun(mpFrameSkip);
+
+        internal static int RunWithAdmission(bool mpFrameSkip)
         {
             Economy.WorkerProductionRunGate boundary = Economy.WorkerProductionWorldSafety.RunBoundary;
             return boundary == null ? Economy.WorkerProductionWorldSafety.RunWithoutBoundary(mpFrameSkip) : boundary.Run(mpFrameSkip);
@@ -320,7 +323,7 @@ namespace APIShared
             int[] ids = new int[selected.Count];
             selected.CopyTo(ids);
             Array.Sort(ids);
-            if (!force && snapshot != null && snapshot.SessionId == sessionId && snapshot.Count == ids.Length)
+            if (!force && snapshot != null && snapshot.SessionId == sessionId && ReferenceEquals(snapshot.World, MissionLifecycleService.NativeWorld) && snapshot.Count == ids.Length)
             {
                 bool same = true;
                 for (int index = 0; index < ids.Length; index++)

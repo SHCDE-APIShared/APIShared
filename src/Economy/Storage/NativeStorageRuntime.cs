@@ -16,6 +16,9 @@ namespace APIShared.Economy
     {
         internal static readonly NativeStorageRuntime Instance = new NativeStorageRuntime();
         private readonly Dictionary<CustomGoodId, NativeStoredGood> registered = new Dictionary<CustomGoodId, NativeStoredGood>();
+        internal NativeStoredGood[] PurchaseStores => Volatile.Read(ref registeredHandles);
+        internal NativeStockpileGood[] PurchasePiles => Volatile.Read(ref stockpileHandles);
+        internal object PurchaseMonitor => engine;
         private NativeStoredGood[] registeredHandles = Array.Empty<NativeStoredGood>();
         private readonly List<NativeStorageGoodRegistration> definitions = new List<NativeStorageGoodRegistration>();
         private readonly Func<int, NativeStorageProbe> readProbe;

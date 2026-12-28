@@ -3,13 +3,177 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.102.6.1",
+  "Version": "0.127.2",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.127.2",
+      "Changes": [
+        "Restore customized Coop Trail setup for a partner who rejoins the same lobby before launch."
+      ]
+    },
+    {
+      "Version": "0.127.1",
+      "Changes": [
+        "Check lobby admission before sending a Coop launch and keep Tanner deliveries available when unrelated worker receipts fail."
+      ]
+    },
+    {
+      "Version": "0.127.0",
+      "Changes": [
+        "Share game input, building placement, camera, simulation and tannery hooks across mods."
+      ]
+    },
+    {
+      "Version": "0.126.0",
+      "Changes": [
+        "Provide a single movement timing hook for Pathfinding and other movement effects."
+      ]
+    },
+    {
+      "Version": "0.125.0",
+      "Changes": [
+        "Mods can change the pace of active work in supported production buildings independently of output."
+      ]
+    },
+    {
+      "Version": "0.124.0",
+      "Changes": [
+        "Mods can multiply plague cloud duration by source player. Use ExtraFeatures 1.0.148 or later for the shared hook."
+      ]
+    },
+    {
+      "Version": "0.123.0",
+      "Changes": [
+        "Mods can scale the building cooldown after a fireman extinguishes a fire."
+      ]
+    },
+    {
+      "Version": "0.122.0",
+      "Changes": [
+        "Mods can reduce ground fire spread for a specific fire source player."
+      ]
+    },
+    {
+      "Version": "0.121.0",
+      "Changes": [
+        "Mods can specialize killing pit damage against selected unit types, variants and categories."
+      ]
+    },
+    {
+      "Version": "0.120.1",
+      "Changes": [
+        "Report unknown AI purchase goods and missing buy offers at most once per AI player every ten minutes."
+      ]
+    },
+    {
+      "Version": "0.120.0",
+      "Changes": [
+        "Mods can scale an active running bonus without forcing a unit to run or changing normal walking."
+      ]
+    },
+    {
+      "Version": "0.119.0",
+      "Changes": [
+        "Mods can adjust ranged aim accuracy and ground target scatter separately for each shooter."
+      ]
+    },
+    {
+      "Version": "0.118.1",
+      "Changes": [
+        "AI purchases for missing materials now go directly to the order. Failed purchases leave no goods in storage and release the reserved gold."
+      ]
+    },
+    {
+      "Version": "0.118.0",
+      "Changes": [
+        "Share direct building damage and optional drawbridge protection through one native hook."
+      ]
+    },
+    {
+      "Version": "0.117.0",
+      "Changes": [
+        "Optional AI procurement for missing construction and recruitment goods, including market offers for mod goods."
+      ]
+    },
+    {
+      "Version": "0.115.0",
+      "Changes": [
+        "Mods can adjust the rate of regular melee strikes by unit, player, variant or category."
+      ]
+    },
+    {
+      "Version": "0.114.0",
+      "Changes": [
+        "Mods can adjust reload, aim and firing together or independently for six ranged unit types and their variants."
+      ]
+    },
+    {
+      "Version": "0.113.0",
+      "Changes": [
+        "Mods can change firing animation intervals for supported ranged units and variants."
+      ]
+    },
+    {
+      "Version": "0.112.0",
+      "Changes": [
+        "Custom goods on stockpile pads support multiplayer purchases, saving, loading and resynchronization."
+      ]
+    },
+    {
+      "Version": "0.111.0",
+      "Changes": [
+        "Mods can scale Bedouin demolisher shields independently of body health."
+      ]
+    },
+    {
+      "Version": "0.110.0",
+      "Changes": [
+        "Mods can use registered goods for building and unit prices and temporary discounts automatically."
+      ]
+    },
+    {
+      "Version": "0.109.0",
+      "Changes": [
+        "Mods can adjust healing by Bedouin healers and healing received by individual units."
+      ]
+    },
+    {
+      "Version": "0.108.0",
+      "Changes": [
+        "Mods can change stone costs and ammunition per reload for individual catapults and trebuchets."
+      ]
+    },
+    {
+      "Version": "0.107.0",
+      "Changes": [
+        "Set construction prices and recruitment materials by player and variant. Mods can offer custom inventory goods as payment."
+      ]
+    },
+    {
+      "Version": "0.106.0",
+      "Changes": [
+        "Mods can set recruitment gold per player, troop type and variant. Temporary bonuses apply to that price.",
+        "Recruitment menus, affordability checks and payment use the same price."
+      ]
+    },
+    {
+      "Version": "0.105.0",
+      "Changes": [
+        "Mods can now narrow a troop selection by player and troop type without issuing orders."
+      ]
+    },
+    {
+      "Version": "0.104.0",
+      "Changes": [
+        "Mods can let further foot soldiers use ladders. They walk up the ladder and fall correctly when it is removed.",
+        "Troop variants can be allowed or forbidden to use ladders on their own."
+      ]
+    },
     {
       "Version": "0.102.6.1",
       "Changes": [

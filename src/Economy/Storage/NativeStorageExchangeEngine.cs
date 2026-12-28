@@ -20,6 +20,18 @@ namespace APIShared.Economy
             this.reserveCapacity = reserveCapacity;
         }
 
+        // A paid native recruit/build, its rollback or demolition can run outside
+        // managed tick callbacks. Never lend its authority to public exchanges,
+        // nested callbacks or another world. Native purchases handle gold separately.
+        private readonly object purchaseWorld;
+        private NativeStorageExchangeEngine(NativeStorageExchangeEngine source, object world)
+            : this(source.backend, source.reserveCapacity)
+        {
+            purchaseWorld = world ?? throw new ArgumentNullException(nameof(world));
+        }
+        internal NativeStorageExchangeEngine ForPurchase(object world) =>
+            new NativeStorageExchangeEngine(this, world);
+
         private bool TryReserveCapacity(out StockpileCapacityPublication.Lease lease, out string reason)
         {
             lease = default;
@@ -34,7 +46,8 @@ namespace APIShared.Economy
             world = null;
             if (!backend.IsReady) { reason = "The verified native wallet/storage boundary is unavailable."; return false; }
             object gate = backend.EngineMonitor;
-            if (gate == null || !Monitor.IsEntered(gate) || !backend.HasAuthorityContext)
+            if (gate == null || !Monitor.IsEntered(gate) ||
+                (purchaseWorld == null ? !backend.HasAuthorityContext : !ReferenceEquals(purchaseWorld, backend.World)))
             { reason = "The engine monitor and a known offline/editor or native-tick/authenticated-Chore multiplayer context are required."; return false; }
             world = backend.World;
             reason = world == null ? "No confirmed native world is available." : string.Empty;

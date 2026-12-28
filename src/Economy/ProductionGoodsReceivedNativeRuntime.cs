@@ -22,9 +22,14 @@ namespace APIShared.Economy
         private static ProductionGoodsReceivedNativeRuntime tannerOwner;
         private static string diagnostic="Production receipt native sources have not initialized.";
         private static int externalTannerReady;
-        // The Tanner source is decided at the first mission initialization, when every plugin has
-        // loaded: ImprovedHunters' confirmed adapter owns it, otherwise APIShared installs it. During
-        // APIShared's own startup later plugins are not yet in Chainloader.PluginInfos.
+        // New consumers register before the first mission. The delayed default still
+        // recognizes the confirmed external route of previously released consumers.
+        private ProductionGoodsReceived.TannerDeliveryEmitter delivery;
+        // Freeze the route at publication. The stockpile call is independently validated
+        // against the displaced call instruction even when another worker site failed.
+        private bool directDelivery;
+        internal static bool UseDirectDelivery(bool custom, bool rootReady, ulong relay) =>
+            custom && (!rootReady || relay == 0);
         private const int TannerPending=0, TannerExternal=1, TannerOwned=2, TannerFailed=3;
         private static int tannerState;
         private static int tannerDecided;
@@ -72,7 +77,7 @@ namespace APIShared.Economy
         {
             var root = owner;
             var current = Volatile.Read(ref tannerOwner);
-            if (Volatile.Read(ref tannerState) != TannerOwned || root == null || current == null ||
+            if (Volatile.Read(ref tannerState) != TannerOwned || root == null || current == null || current.delivery != null ||
                 module == IntPtr.Zero || current.image != unchecked((ulong)module.ToInt64()) ||
                 !ReferenceEquals(current.adapterOwner, root) || !root.publication.IsReady ||
                 root.adapter == null || !root.adapter.IsPublished || !current.publication.IsReady)
@@ -147,7 +152,12 @@ namespace APIShared.Economy
                 !string.Equals(hash,WorkerProductionBonusNativeDefinition.ReferenceHash,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Production receipts require the audited native image.");
             var candidate=new ProductionGoodsReceivedNativeRuntime(context,log,false,null);owner=candidate;
-            try { candidate.Install();diagnostic=string.Empty; }
+            try
+            {
+                ProductionGoodsReceivedRuntime.Initialize(context,hash,log);
+                candidate.Install();
+                diagnostic=string.Empty;
+            }
             catch(Exception error)
             {
                 diagnostic=error.Message;
@@ -177,9 +187,36 @@ namespace APIShared.Economy
             }
             if(notification.Phase!=MissionInitializationPhase.BeforeLoad && notification.Phase!=MissionInitializationPhase.BeforeNativeStart)
             { FailTanner(log,"the first mission notification ("+notification.Phase+") came after native loading began"); return; }
-            var tanner=new ProductionGoodsReceivedNativeRuntime(context,log,true,owner);
+            InstallTanner(context, log, null);
+        }
+
+        internal static bool TryInstallTannerDelivery(string guid, string id,
+            ProductionGoodsReceived.TannerDeliveryEmitter emit, out string reason)
+        {
+            if (string.IsNullOrWhiteSpace(guid) || string.IsNullOrWhiteSpace(id) || emit == null)
+            { reason = "Missing Tanner policy identity or generator."; return false; }
+            if (!UnityMainThreadDispatch.IsMainThread || !NativeInlinePatchWindow.IsOpen ||
+                owner == null ||
+                Volatile.Read(ref externalTannerReady) != 0 || Volatile.Read(ref tannerState) != TannerPending ||
+                Interlocked.CompareExchange(ref tannerDecided, 1, 0) != 0)
+            { reason = "Tanner delivery is unavailable, already owned or past startup."; return false; }
+            InstallTanner(owner.context, owner.log, emit);
+            bool ready = Volatile.Read(ref tannerState) == TannerOwned;
+            reason = ready ? string.Empty : tannerDiagnostic;
+            if (ready) NativeApiLog.Info(owner.log, "Tanner delivery policy: " + guid + "/" + id);
+            return ready;
+        }
+
+        private static void InstallTanner(CrusaderLibraryLoadContext context, ManualLogSource log,
+            ProductionGoodsReceived.TannerDeliveryEmitter emit)
+        {
+            var tanner=new ProductionGoodsReceivedNativeRuntime(context,log,true,owner)
+            {
+                delivery = emit,
+                directDelivery = UseDirectDelivery(emit != null, owner.publication.IsReady, AdapterAddress)
+            };
             // Retain the exact source owner, including a failed/partial publication. Its
-            // source embeds the startup owner's process-lifetime shared relay.
+            // source embeds either the permanent relay or the audited stockpile entry.
             Volatile.Write(ref tannerOwner,tanner);
             try { tanner.Install(); Volatile.Write(ref tannerState,TannerOwned); }
             catch(Exception error)
@@ -220,13 +257,13 @@ namespace APIShared.Economy
             {
                 var site=sites[i];handles[i]=new HookHandle<X64InlineHook>();
                 group.Add(handles[i],image+(uint)site.Rva,
-                    (a,original,back)=>ProductionGoodsReceivedNativeAssembly.Source(a,original,back,image,PreparedAdapterAddress),site.Bytes.Length);
+                    EmitSource,site.Bytes.Length);
             }
             var result=group.Commit("Production receipt source preparation incomplete.");
             for(int i=0;i<sites.Length;i++)
             {
                 Verify(i,false);
-                if (sites[i].Name == ProductionGoodsReceivedNativeDefinition.TannerSiteName) PrepareTannerSource(i);
+                if (!directDelivery && sites[i].Name == ProductionGoodsReceivedNativeDefinition.TannerSiteName) PrepareTannerSource(i);
             }
             if(adapterOwner==this) adapter.Publish();
             group.Publish(result,this,()=> {
@@ -237,9 +274,21 @@ namespace APIShared.Economy
             foreach(var site in sites)
                 NativeApiLog.Info(log,$"Production receipt source {site.Name}: reference-rva=0x{site.Rva:X}, length={site.Bytes.Length}.");
         }
+        internal void EmitSource(Iced.Intel.Assembler a, ReadOnlySpan<Iced.Intel.Instruction> original, ulong back)
+        {
+            if (delivery == null)
+                ProductionGoodsReceivedNativeAssembly.Source(a, original, back, image, PreparedAdapterAddress);
+            else
+            {
+                ulong target = directDelivery ? image + WeaponProductionNativeDefinition.AddGoodRva : PreparedAdapterAddress;
+                ProductionGoodsReceivedNativeAssembly.ValidateSource(original, back, image, target);
+                delivery(a, original, target);
+            }
+        }
+
         private byte[] Expected(ProductionGoodsReceivedNativeDefinition.Site site,ulong stub) =>
             NativeInlineStub.ExpectedStub(image+(uint)site.Rva,site.Bytes,site.Bytes.Length,
-                (a,original,back)=>ProductionGoodsReceivedNativeAssembly.Source(a,original,back,image,PreparedAdapterAddress),stub,
+                EmitSource,stub,
                 "Production receipt source boundary differs.");
         private void Verify(int index,bool installed)
         {

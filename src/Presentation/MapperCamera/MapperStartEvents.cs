@@ -44,7 +44,7 @@ namespace APIShared.Presentation
             broker.AttachCamera(camera);
         }
 
-        private static void Install()
+        internal static void Install()
         {
             lock (installGate)
             {
@@ -74,7 +74,8 @@ namespace APIShared.Presentation
             }
         }
 
-        private static int Dispatch(int mapper) => broker.Invoke(mapper, original);
+        private static int Dispatch(int mapper) => GameHooks.InvokeMapperStart(mapper);
+        internal static int InvokeCore(int mapper) => broker.Invoke(mapper, original);
     }
 
     // Shares the production invocation and snapshot logic with managed camera/lifecycle tests.

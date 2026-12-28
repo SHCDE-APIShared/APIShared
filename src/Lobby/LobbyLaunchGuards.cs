@@ -52,8 +52,6 @@ namespace APIShared.Lobby
     /// present it to the player itself.</remarks>
     public static class LobbyLaunchGuards
     {
-        private delegate void Click(FRONT_Multiplayer self, string command);
-        private static readonly ManagedInterceptionHook<Click> Hook = new ManagedInterceptionHook<Click>();
         private static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("APIShared.LobbyLaunchGuards");
         private static readonly LobbyLaunchGuardRegistry Registry = new LobbyLaunchGuardRegistry(Install,
             () => UiText.Get("LobbyLaunch.GuardFailure"));
@@ -101,8 +99,7 @@ namespace APIShared.Lobby
             // whose dispatch contains the direct references.
             RequireBooleanField("skirmishGame", true, true);
             RequireBooleanField("singlePlayerCoop", false, true);
-            Hook.Install(typeof(FRONT_Multiplayer), nameof(FRONT_Multiplayer.ButtonClicked), typeof(void),
-                new[] { typeof(string) }, Dispatch, "LobbyLaunchGuards");
+            LobbyHooks.RegisterStage(LobbyHooks.ButtonStage.Admit, Dispatch);
             installed = true;
         }
 
@@ -116,20 +113,20 @@ namespace APIShared.Lobby
             return field;
         }
 
-        private static void Dispatch(FRONT_Multiplayer self, string command)
+        private static void Dispatch(Action<FRONT_Multiplayer, string> next, FRONT_Multiplayer self, string command)
         {
             // Preserve the dormant path and its ordering; observe the existing hook rather
             // than installing a competing ButtonClicked detour in another consumer.
-            if (!LobbyActionEvents.HasObservers) { DispatchCore(self, command); return; }
-            DispatchObserved(self, command);
+            if (!LobbyActionEvents.HasObservers) { DispatchCore(next, self, command); return; }
+            DispatchObserved(next, self, command);
         }
 
-        private static void DispatchObserved(FRONT_Multiplayer self, string command)
+        private static void DispatchObserved(Action<FRONT_Multiplayer, string> next, FRONT_Multiplayer self, string command)
         {
             bool before = !ReferenceEquals(self, null) && (bool)readyField.GetValue(self);
             ulong lobbyId = self?.currentLobby?.identifier ?? 0;
             bool invoked = false;
-            try { DispatchCore(self, command, () => invoked = true); }
+            try { DispatchCore(next, self, command, () => invoked = true); }
             finally
             {
                 bool after = !ReferenceEquals(self, null) && (bool)readyField.GetValue(self);
@@ -137,15 +134,15 @@ namespace APIShared.Lobby
             }
         }
 
-        private static void DispatchCore(FRONT_Multiplayer self, string command, Action invoking = null)
+        private static void DispatchCore(Action<FRONT_Multiplayer, string> next, FRONT_Multiplayer self, string command, Action invoking = null)
         {
             if (!LobbyLaunchGuardRegistry.TryGetOperation(command, out LobbyLaunchOperation operation))
-            { invoking?.Invoke(); Hook.Original(self, command); return; }
+            { invoking?.Invoke(); next(self, command); return; }
             // Ready/ReadyLock are toggles: never trap a player in an already-ready/locked state.
             // These private fields are resolved and type-checked against the real loaded assembly at install.
             if (!LobbyLaunchGuardRegistry.ShouldCheck(command, (bool)readyField.GetValue(self),
                 (bool)lockedField.GetValue(self), (bool)closingField.GetValue(self)))
-            { invoking?.Invoke(); Hook.Original(self, command); return; }
+            { invoking?.Invoke(); next(self, command); return; }
             bool agreement = LobbyLaunchGuardRegistry.RequiresPeerAgreement(command,
                 !ReferenceEquals(self, null), FRONT_Multiplayer.skirmishGame,
                 !ReferenceEquals(self, null) && self.singlePlayerCoop);
@@ -169,7 +166,7 @@ namespace APIShared.Lobby
             var decision = Registry.Evaluate(new LobbyLaunchGuardContext(self, command, operation, agreement));
             if (decision.Blocked)
             { Report(decision.Owner, operation, decision.Reason, decision.Detail, decision.Waiting); return; }
-            invoking?.Invoke(); Hook.Original(self, command);
+            invoking?.Invoke(); next(self, command);
         }
 
         // Called only by the existing save-readiness coordinator, after its fresh roster,

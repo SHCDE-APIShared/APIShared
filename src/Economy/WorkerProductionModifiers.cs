@@ -30,6 +30,7 @@ namespace APIShared.Economy
     /// An optional activation profile is evaluated against the prepared mission mode by the shared service.</remarks>
     public sealed class WorkerProductionProfile
     {
+        internal bool RuntimeEffects { get; set; }
         /// <summary>Copies caller-owned inputs. Null baseAmounts means no base contribution; activation null permits every mode.</summary>
         public WorkerProductionProfile(IDictionary<eChimps, WorkerProductionValues> baseAmounts = null,
             ValueModifierContribution fixedBonusPercent = default, GameplayModActivationProfile? activation = null)
@@ -278,8 +279,8 @@ namespace APIShared.Economy
 
     /// <summary>Shared owner of exact output-base and fixed-bonus channels, with explicit mission admission.</summary>
     /// <remarks>Registering desired state is allowed before native initialization. Preparation composes immutable rules;
-    /// the mission coordinator activates exactly that prepared revision after availability/save/peer checks. No per-worker
-    /// managed callback, configuration lock, decimal arithmetic or UI work is added to production. Status observers run
+    /// the mission coordinator activates exactly that prepared revision after availability/save/peer checks. Permanent profiles add no per-worker
+    /// managed callback. Opting into GameplayEffects production adds a scoped lookup before native yield. Status observers run
     /// outside registry locks on the caller thread, are exception-isolated, and must dispatch their own UI updates.</remarks>
     public static class WorkerProductionModifiers
     {

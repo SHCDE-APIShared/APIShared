@@ -77,9 +77,6 @@ namespace ExtendedData
                 bool trailMaker,
                 int customiseTrailType,
                 int customiseTrailId);
-            private delegate void StartSkirmishGameDelegate(
-                FRONT_Multiplayer self,
-                HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo);
             private delegate void FrontendOpenCustomTrailDelegate(FrontendMenus self, string trailName, int level);
             private delegate void FrontendButtonDelegate(FrontendMenus self, string command);
             private delegate void TrailSelectionDelegate(FrontendMenus self, int missionId, bool fromRealClick);
@@ -105,12 +102,14 @@ namespace ExtendedData
             private Dictionary<string, Dictionary<string, byte[]>> customizeDraftSnapshots;
             private object coopPacketEpoch = new object();
             private object coopPacketLobby;
+            private Platform_Multiplayer.MPLobbyMember customizedPartner;
 
             internal void ObserveCoopLobby(FRONT_Multiplayer self)
             {
                 object lobby = self?.currentLobby;
                 if (ReferenceEquals(coopPacketLobby, lobby)) return;
                 coopPacketLobby = lobby;
+                customizedPartner = null;
                 // A new partner must receive a fresh snapshot even for the same package.
                 coopSettingsDraft.Reset();
                 System.Threading.Volatile.Write(ref coopPacketEpoch, new object());
@@ -131,7 +130,6 @@ namespace ExtendedData
             private LaunchCustomTrailDelegate launchCustomTrailOriginal;
             internal LordDataSyncCoordinator LordDataCoordinator { get; set; }
             private MultiplayerOpenDelegate multiplayerOpenOriginal;
-            private StartSkirmishGameDelegate startSkirmishGameOriginal;
             private FrontendOpenCustomTrailDelegate frontendOpenCustomTrailOriginal;
             private FrontendButtonDelegate frontendButtonOriginal;
             private TrailSelectionDelegate trailSelectionOriginal;
@@ -485,14 +483,7 @@ namespace ExtendedData
                         },
                         null),
                     (MultiplayerOpenDelegate)MultiplayerOpenHook);
-                startSkirmishGameOriginal = InstallHook(
-                    typeof(FRONT_Multiplayer).GetMethod(
-                        "StartSkirmishGame",
-                        BindingFlags.Instance | BindingFlags.NonPublic,
-                        null,
-                        new[] { typeof(HUD_IngameMenu.RestartSkirmishMapInfo) },
-                        null),
-                    (StartSkirmishGameDelegate)StartSkirmishGameHook);
+                APIShared.Events.LobbyHooks.RegisterSkirmish("APIShared_Serp", "trail-settings", StartSkirmishGameHook, 500);
                 frontendOpenCustomTrailOriginal = InstallHook(
                     typeof(FrontendMenus).GetMethod(nameof(FrontendMenus.OpenCustomTrail), new[] { typeof(string), typeof(int) }),
                     (FrontendOpenCustomTrailDelegate)FrontendOpenCustomTrailHook);
@@ -606,6 +597,7 @@ namespace ExtendedData
             internal bool WasLaunchedThroughCustomize() => launchedThroughCustomize;
             internal void ResetCustomizeForNewCoopSelection()
             {
+                customizedPartner = null;
                 launchedThroughCustomize = false;
                 coopSettingsDraft.SelectionChanged();
                 customizeDraftSnapshots = null;
@@ -2771,6 +2763,7 @@ namespace ExtendedData
             }
 
             private void StartSkirmishGameHook(
+                Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> startSkirmishGameOriginal,
                 FRONT_Multiplayer self,
                 HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo)
             {
@@ -3566,6 +3559,7 @@ namespace ExtendedData
                             APIShared.Localization.UiText.Get("ExtendedData.CustomizeRetry"));
                         return;
                     }
+                    customizedPartner = notifyClients ? CoopPartner(self.currentLobby) : null;
                     launchedThroughCustomize = true;
                     MethodInfo showSetup = typeof(FRONT_Multiplayer).GetMethod("ShowSetupScreen", BindingFlags.Instance | BindingFlags.NonPublic);
                     if (self.singlePlayerCoop)
@@ -3651,6 +3645,36 @@ namespace ExtendedData
                         "Could not broadcast Built-in Customize launch origin: " + sent.Reason);
                 APIShared.Internal.DevDiag.Log(() => $"Broadcast Built-in Customize launch origin: trailType={packet.TrailType}, " +
                         $"missionIndex={packet.MissionId}, submitted={sent.Submitted}.");
+            }
+
+            private static Platform_Multiplayer.MPLobbyMember CoopPartner(Platform_Multiplayer.MPLobby lobby)
+            {
+                foreach (var member in lobby.members)
+                    if (member != null && !member.dummyToBeKicked &&
+                        (!member.SkirmishMember || member.SkirmishHumanMember) && !member.IsSelf())
+                        return member;
+                return null;
+            }
+
+            // Vanilla retains a member across roster refreshes, but replaces it on rejoin.
+            // Steam restores the map and slots, not the original Customize transition.
+            internal bool EnsureCoopPartnerSetup(FRONT_Multiplayer self)
+            {
+                var room = self?.currentLobby;
+                if (!packetDeliveryEnabled || !launchedThroughCustomize || room?.isHost != true ||
+                    !FRONT_Multiplayer.coopGame || self.singlePlayerCoop || !room.coopTrailGame ||
+                    !ReferenceEquals(room, coopPacketLobby) ||
+                    ExtendedDataLaunchOriginApi.Origin != ExtendedDataLaunchOriginKind.CustomizedCoopTrail ||
+                    ExtendedDataLaunchOriginApi.TrailId != room.coopTrailID ||
+                    ExtendedDataLaunchOriginApi.MissionId != room.coopSelectedMission)
+                    return true;
+
+                var current = CoopPartner(room);
+                if (current == null || ReferenceEquals(customizedPartner, current)) return true;
+                if (!BroadcastCoopTransition(room.coopTrailID, room.coopSelectedMission, launch: false))
+                    return false;
+                customizedPartner = current;
+                return true;
             }
 
             internal bool BroadcastCoopLaunch(int trailId, int missionId) =>

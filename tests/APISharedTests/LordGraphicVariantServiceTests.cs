@@ -23,7 +23,7 @@ namespace APISharedTests
         private const string Service = "APIShared_Serp";
         private static FakeWorld current;
 
-        private static T Fake<T>() where T : class => (T)FormatterServices.GetUninitializedObject(typeof(T));
+        internal static T Fake<T>() where T : class => (T)FormatterServices.GetUninitializedObject(typeof(T));
         private static MethodInfo Target(string name) =>
             typeof(LordGraphicVariantServiceTests).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
 
@@ -1016,7 +1016,7 @@ namespace APISharedTests
             new WorldWallCorner(new WorldWallCornerTile(x + 1, y, firstOwner),
                 new WorldWallCornerTile(x, y + 1, secondOwner), 1, 47);
 
-        private sealed class FakeWorld : ILordVariantWorld
+        internal sealed class FakeWorld : ILordVariantWorld
         {
             internal PaintRegistry<TileGraphicPaint> Tile;
             internal PaintRegistry<ChevronPaint> Chevron;
@@ -1155,7 +1155,8 @@ namespace APISharedTests
             public bool IsUnitFile(int file) => UnitFiles.Contains(file);
             public bool UsesTeamColour(int file) => TeamColourFiles.Contains(file);
             public bool IsTileFile(int file) => !UnitFiles.Contains(file) && file != 54 && file != 40;
-            public IReadOnlyDictionary<string, int> GroupFiles() => new Dictionary<string, int>();
+            public IReadOnlyDictionary<string, int> GroupFiles() => Groups;
+            internal readonly Dictionary<string, int> Groups = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             public Sprite GetSprite(SpriteRenderer renderer) => SpriteOf(renderer);
             public void SetSprite(SpriteRenderer renderer, Sprite sprite) => sprites[renderer] = sprite;
             public void SetMaterial(SpriteRenderer renderer, Material material) => materials[renderer] = material;

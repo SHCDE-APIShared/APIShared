@@ -451,6 +451,14 @@ this repository is sufficient; no maintainer workspace or AI assistant is requir
 
 ## Declaring native hook sites
 
+For movement timing, use APIShared.Units.MovementCadence.TryRegisterPreparation during
+LibraryLoaded on the Unity thread. APIShared alone owns the movement deadline. Pathfinding
+occupies its single preparation slot when present. A second writer must leave the feature
+disabled and report the returned reason. Never patch the same instructions independently.
+The emitter runs once and produces a trusted x64 leaf under the register contract in the XML
+remarks. Keep its data alive for the process, toggle effects through that data and synchronize
+all gameplay changes across peers. A native fault cannot be recovered as a managed exception.
+
 For an audited free function entry matching a supported signature, use
 [shared function entries](NATIVE_SITES.md#shared-function-entries). Import
 `APIShared.NativeSites` and call `ApiShared.ForMod(guid).TryRegisterGroup(...)`
@@ -633,6 +641,17 @@ The hook covers the audited melee contact, candidate and ranged revalidation
 paths reaching the native pair predicate. It does not cover all attack orders,
 damage sources or the Hunter bypass. A nonmatch preserves the original result.
 This API does not negotiate treaties or synchronize consumer settings itself.
+
+## Filtering local unit marks
+
+Use `MarkedUnitSelectionAPI.TryCapture` to obtain the mission's current marked IDs.
+As you render, copy a `MarkedUnitReference` for each displayed unit in ascending
+game ID order. Keep the snapshot and all pages together. On a main-thread click,
+pass that snapshot, the displayed array, controller ID and type to
+`MarkedUnitSelectionAPI.TryFilterMarkedGroup`. Pass `keepGroup: true` to remove
+the other displayed groups. Check your current perspective before calling.
+This only clears local marks. No order or replacement selection is queued.
+Refresh from the latest snapshot on failure and never replay a stale click.
 
 ## Troop-command observation
 
@@ -1956,6 +1975,10 @@ ceiling/reservation arithmetic, including the distinction between an untouched C
 sentinel and an explicitly assigned amount. RecruitmentMaterialUi combines stock
 display bypass predicates without changing native costs or other button gates.
 
+Register permanent per-player gold rules with `RecruitmentGold.TryRegister` and use
+`RecruitmentGold.Quote` for a custom menu. See [recruitment prices](EFFECTS.md#recruitment-prices)
+for variant identity, charge ownership and temporary effects.
+
 For a custom HUD button action, assign Presentation Pre Replacement rather than
 executing effects inside Pre. It runs once after all Pre callbacks with the final
 parameter; a later veto suppresses both it and Vanilla. Presentation Post also runs
@@ -2098,6 +2121,11 @@ meaning, including the absolute coefficient in fear `SetMultiplier`. Read the
 [numeric contract and economy APIs](VALUE_MODIFIERS.md) before mixing policies.
 
 For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+Use [atomic batches and value breakdowns](EFFECTS.md#groups-and-inspection) for
+coordinated edits and inspection. [Transaction filters](EFFECTS.md#transaction-filters)
+describe supported coordinates and save compatibility.
+[GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
+recruitment gold, movement rate and individual damage families to the same session.
 
 For maximum HP, register `HealthModifiers` after `LibraryLoaded` and enable
 immutable contributions at synchronized mission boundaries. APIShared captures
@@ -2106,6 +2134,9 @@ Policies used in real multiplayer should opt into the shared repair ledger via
 `HealthModifiers.TryEnableMultiplayerResync` during `LibraryLoaded`.
 See [the health contract](HEALTH.md) for save migration, category ownership,
 limits, linked siege towers and the [compiled example](../examples/ThirdPartyMod/HealthExample.cs).
+
+For synchronized temporary discounts or surcharges per player, side and good,
+see [temporary market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots).
 
 For market prices use [MarketPriceModifiers](MARKET_PRICE_MODIFIERS.md) to compose
 per-lot base prices across manual trade, AI, autotrade, HUD and valuation. Existing
@@ -2146,6 +2177,7 @@ art. Keep your own hook only as the fallback when registration returns false (an
 APIShared, or a refused installation). Use `CallOriginalBodySprite` to restore a pooled
 renderer's native frame. The broker is presentation only and does not resolve unit identity.
 See [Shared paint sites](PAINT.md) and the [example](../examples/ThirdPartyMod/PaintExample.cs).
+For unit graphics that depend on a unit's state see [Unit pictures by state](PAINT.md#unit-pictures-by-state).
 For per-lord building, wall, ground and unit graphics see [Lord graphic variants](LORD_GRAPHIC_VARIANTS.md).
 
 ## Sharing native market price queries
@@ -3508,3 +3540,26 @@ reports unavailable support; features depending on the scope can stay dormant.
 Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
 mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
 for grouping and the optional ITrailRuleMigration converter.
+
+## Shared game hooks (0.127.0)
+
+Register on Unity after APIShared startup. Use `APIShared.Events.GameHooks` for
+placement, mapper start, primary input, editor player, camera, building HUD and
+panel, and engine run. Prefer presentation and paint events for observation.
+Lower order wraps higher order, then owner GUID and registration ID break ties.
+Call the supplied continuation synchronously once unless vetoing admission.
+Never retry after an exception. Release scopes in finally and disable through
+state. Registrations last for the process. Keep simulation rules identical on peers.
+
+Use `APIShared.Patching.GameEdits.AfterMapper` for prepared coordinates. Only
+use `GameEdits.Install` for edits of supported original method bodies requiring
+Harmony. Preserve priority and support repeated transpilation. Never install a
+second private detour on a shared target. For Tanner delivery see
+[worker production](WORKER_PRODUCTION_BONUS.md).
+
+Use `APIShared.Events.LobbyHooks` for lobby Update, lobby and AI settings buttons,
+and skirmish start. Forward through the supplied continuation synchronously. An
+outer policy can consume a command before map and trail preparation. All public
+button wrappers run before internal validation and launch guards. Only admitted
+starts enter the Coop transition. Mission lifecycle runs inside skirmish wrappers. Dispose a subscription
+to disable it permanently without detaching the shared hook.

@@ -2,6 +2,127 @@
 
 ## Unreleased
 
+### Launch admission and delivery isolation in 0.127.1
+
+- Validate the effective start command and pass launch guards before freezing or broadcasting a Coop launch.
+- Preserve custom Tanner delivery through the original stockpile entry if other worker sites fail. Receipt availability still fails closed.
+
+### Shared game operations in 0.127.0
+
+- Share lobby update, button, AI settings and skirmish launch hooks across mods and built-in services.
+- Provide ordered placement, editor, camera, HUD and engine wrappers and shared managed edits.
+- Own Tanner delivery for registered alternative production routes. Retain the previous external handshake for older plugins.
+
+### Movement timing in 0.126.0
+
+- Own the movement deadline once. Pathfinding registers its native preparation through MovementCadence.TryRegisterPreparation. Run speed effects apply after preparation.
+
+### Production speed in 0.125.0
+
+- Add opt-in ProductionSpeed for ten active building clocks and include elapsed progress in multiplayer checksums.
+
+### Disease duration in 0.124.0
+
+- DiseaseDuration scales the active lifetime threshold of attributed plague clouds. GameplayEffects.TryRegisterDiseaseDuration supplies one permanent rule and vanilla exemptions. Update ExtraFeatures to 1.0.148 before enabling this effect.
+
+### Firefighting in 0.123.0
+
+- FireProtection scales the cooldown assigned to each burning building extinguished by a fireman. Existing cooldowns continue normally.
+
+### Ground fire in 0.122.0
+
+- FireSpread controls the share of eligible neighbor attempts retained per source player. Ignition and damage remain separate.
+
+### Killing pits in 0.121.0
+
+- Allow outgoing trap effects to select the victim at contact with the Opponent filter. The existing hit adapter and archive format remain in use.
+
+### AI procurement diagnostics in 0.120.1
+
+- Identify unavailable materials in AI payments. Warnings and errors share a ten-minute cooldown per AI player.
+
+### Running in 0.120.0
+
+- Add RunSpeedBonus for active unit movement, including the native speculative step and interpolation interval.
+
+### Ranged aim in 0.119.0
+
+- Add RangedAccuracy and GroundAimScatter for the native elevation roll and ground aim offsets. Both keep the original random draws.
+
+### Direct AI supplies in 0.118.1
+
+- Use existing stock first and charge missing materials at the current market price within the purchase. Release the charge on failure. No new pending orders or storage slots are needed.
+
+### Direct gate damage in 0.118.0
+
+- DrawbridgeProtection and DamageModifiers now share the direct building hit. Protection alone requires no managed damage callbacks.
+
+### AI procurement in 0.117.0
+
+- Offer mod goods for purchase and request missing native goods during real AI payments. See [purchase costs](docs/PURCHASE_COSTS.md).
+
+### Stealth detection in 0.116.0
+
+- [DetectionRange](docs/EFFECTS.md#stealth-detection) scales each eligible observer's reach against assassins and Bedouin ambushers.
+
+### Melee attack rate in 0.115.0
+
+- [MeleeAttackRate](docs/EFFECTS.md#melee-attack-rate) schedules ordinary contact strikes on the native unit clock. Each strike uses the existing damage path.
+
+### Ranged attack cycles in 0.114.0
+
+- Combine a [cycle multiplier](docs/EFFECTS.md#ranged-attack-frame-interval) with individual reload, aim and firing factors before rounding. Includes Arabian slingers.
+
+### Ranged firing steps in 0.113.0
+
+- Apply [ranged firing intervals](docs/EFFECTS.md#ranged-attack-frame-interval) per unit, owner, variant or category. Projectiles already in flight keep their trajectory.
+
+### Physical payments in 0.114.0
+
+- Charge stored goods for synchronized native orders even when the game processes them outside a mod tick. Keep the public inventory permissions unchanged.
+
+### Stockpile sectors in 0.112.0
+
+- Include ordinary stockpile claims and markers in multiplayer saves and synchronized storage repair alongside workshop deliveries. Reject incompatible building identities or native goods before publishing a repair.
+
+### Demolisher shields in 0.111.0
+
+- Adjust [shield capacity](docs/EFFECTS.md#demolisher-shields) and display its remaining share across saves and multiplayer repair.
+
+### Purchase goods in 0.110.0
+
+- Discover registered virtual goods and native storage goods automatically for [building and unit prices](docs/PURCHASE_COSTS.md). Use a stable key from another mod without changing the supplier. Virtual purchases leave the supplier's operation sequence intact.
+
+### Bedouin healing in 0.109.0
+
+- Apply separate multipliers to the healer and the patient in the [same pulse](docs/EFFECTS.md#bedouin-healing).
+
+### Siege ammunition in 0.108.0
+
+- Apply stone price and ammunition multipliers at reload. See [siege ammunition](docs/EFFECTS.md#siege-ammunition).
+
+### Player costs and inventory payments in 0.107.0
+
+- Set construction materials or recruitment goods with `PurchaseCosts.TryRegister`. Owners can allow other mods to spend registered inventory goods. See [purchase prices](docs/PURCHASE_COSTS.md).
+- Add material filters for construction and good filters for recruitment. Native recruitment gold keeps its existing API.
+
+### Recruitment prices in 0.106.0
+
+- Register permanent gold rules per payer, troop type and variant with `RecruitmentGold.TryRegister`. Recruitment effects multiply the resulting price. Preview, quantity limits, admission and payment share the calculation without temporarily changing the player's balance.
+- Use `VariantOrders.TryQuoteRecruitment` and `TryPurchaseRecruitment` for native purchases with a known variant. Existing producer-paid orders retain their contract. See [Recruitment prices](docs/EFFECTS.md#recruitment-prices).
+
+### Local troop marks in 0.105.0
+
+- Mods can use `MarkedUnitSelectionAPI.TryFilterMarkedGroup` to remove or keep one player's marked troop type without issuing orders. See [Filtering local unit marks](docs/THIRD_PARTY_GUIDE.md#filtering-local-unit-marks).
+
+### Ladders for more foot soldiers in 0.104.0
+
+- Add `LadderClimbers.TryAllowType` to let further audited foot soldiers and laddermen use ladders. They show their walking pictures, or your own climbing pictures through `LadderClimbers.GetClimbPicture`, and fall correctly when the ladder is removed.
+- Add `UnitPictures` to draw own unit graphics while a state applies, for example climbing. See [Unit pictures by state](docs/PAINT.md#unit-pictures-by-state).
+- Add `UnitVariantValues.CanClimbLadders` to allow or forbid ladders for one troop variant.
+- Add `UnitPathTraits.CanUnitUseConnection` and a `LadderGeometry.TryGetLeg` overload that answer for one live unit.
+- Arabian archers, slaves and Assassins that climb through `PathfindingAs` no longer stay standing after a fall from a ladder.
+
 ### Workshop updates in 0.102.6.1
 
 - Explain when repeated Script Extender installation failures leave Workshop updates pending and how to resume updates safely.

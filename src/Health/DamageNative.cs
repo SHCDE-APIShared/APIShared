@@ -31,13 +31,17 @@ namespace APIShared.Health
             internal Site(int rva, string bytes, string next)
             { Rva = rva; Bytes = NativeInlineStub.Hex(bytes); Next = NativeInlineStub.Hex(next); }
         }
+        internal const string DirectGroup = "Health.DirectBuildingDamage";
+        private static readonly NativeHookPublicationState DirectPublication = new NativeHookPublicationState();
+        internal static readonly Site[] DirectSites = {
+            new Site(Direct,"66412BD1664189942F680100004183FD01","0F8512010000"),
+        };
         internal static readonly Site[] Sites ={
             new Site(Heavy,"413BDA0F8E7FFDFFFF664289BC0EF8080000","664585DB"),
             new Site(Launch,"4585ED7407668986BA00000085DB","7433"),
             new Site(Melee,"458B8434200A0000452BC745898434200A0000","6683FF51"),
             new Site(Fire,"448B83200A0000442BC1448983200A0000","4183F951"),
             new Site(Body,"428B840E200A000033C92BC3664283BC0EE6060000514289840E200A0000","7509"),
-            new Site(Direct,"66412BD1664189942F680100004183FD01","0F8512010000"),
             new Site(Area,"8D0CB666442BC6448BCA664589842A68010000","8D0C48"),
             new Site(Disease,"4229943E200A0000428B843E200A0000","85C0"),
             new Site(Pit,"85C07F3233C06647899418F88C7E06","B972000000"),
@@ -56,8 +60,14 @@ namespace APIShared.Health
         private static readonly NativeHookPublicationState Publication = new NativeHookPublicationState();
         private static CrusaderLibraryLoadContext context;
         private static ManualLogSource log;
-        // Both groups share a process-lifetime callback gate. The second word enables
-        // relative fire thresholds without enabling managed damage callbacks.
+        // Process lifetime words: callback demand, relative fire, protection requests,
+        // direct entries and suppressed nonlethal gate hits. No managed call for protection alone.
+        internal const int Requests = 8, Entries = 12, Protected = 16, StateSize = 20;
+        internal static bool ProtectionAvailable => DirectPublication.IsReady && !directFailed;
+        private static bool directFailed;
+        internal static int Counter(int offset) => System.Threading.Volatile.Read(ref *(int*)((byte*)flag + offset));
+        internal static void ChangeProtection(int delta) =>
+            System.Threading.Interlocked.Add(ref *(int*)((byte*)flag + Requests), delta);
         private static IntPtr flag;
         private static bool scaledFire;
         private static bool fireFailed;
@@ -91,13 +101,28 @@ namespace APIShared.Health
         private static void Verify(Site[] sites, bool installed)
         {
             foreach (var s in sites)
+            {
+                if (s.Rva == Direct && !NativeInlineStub.ReadLive(context.ModuleHandle,
+                    s.Rva + s.Bytes.Length, s.Next.Length).SequenceEqual(s.Next))
+                    throw new InvalidOperationException("Direct damage bridge branch changed at 7EE6F.");
                 NativeInlineStub.Verify(s.Handle, Address(s), s.Bytes.Length, installed,
                     entry => Expected(s, entry), check => "Damage RVA " + s.Rva.ToString("X") + " differs: " + check);
+            }
         }
         internal static void Recheck()
         {
             try
             {
+                if (DirectPublication.IsReady && !directFailed)
+                {
+                    try { Verify(DirectSites, true); }
+                    catch
+                    {
+                        directFailed = true;
+                        Marshal.WriteInt32(flag, Requests, 0);
+                        throw;
+                    }
+                }
                 if (FirePublication.IsReady) Verify(FireSites, true);
             }
             catch (Exception ex)
@@ -118,10 +143,18 @@ namespace APIShared.Health
                 Marshal.OffsetOf<GameUnit>(nameof(GameUnit.r_DemolisherShieldHealth)).ToInt32() != 0x45A)
                 throw new InvalidOperationException("Damage layout mismatch.");
         }
+        internal static void EnsureDirect()
+        {
+            if (directFailed || !FirePublication.IsReady)
+                throw new InvalidOperationException("Direct building damage unavailable.");
+            if (!DirectPublication.IsReady) Publish(DirectGroup, DirectPublication, DirectSites);
+        }
+
         internal static void Install()
         {
             if (Active) return;
             if (!FirePublication.IsReady) throw new InvalidOperationException("Building fire unavailable.");
+            EnsureDirect();
             Publish(Group, Publication, Sites);
         }
 
@@ -135,10 +168,11 @@ namespace APIShared.Health
                 if (name == FireGroup)
                 {
                     HealthNativeObserver.ValidateLayout();
-                    flag = Marshal.AllocHGlobal(8);
-                    Marshal.WriteInt64(flag, 0);
+                    flag = Marshal.AllocHGlobal(StateSize);
+                    new Span<byte>((void*)flag, StateSize).Clear();
                     thunk = (ulong)Marshal.GetFunctionPointerForDelegate(Callback).ToInt64();
                 }
+                else if (name == DirectGroup) HealthNativeObserver.ValidateLayout();
                 else ValidateLayout();
                 foreach (var s in sites)
                 {
@@ -265,6 +299,25 @@ namespace APIShared.Health
             foreach (var instruction in original) a.AddInstruction(instruction);
             if (site == Area) a.pop(rsi);
             if (site != Shield) Phase(a, site, 1, demand, callback);
+            if (site == Direct) ProtectBridge(a, demand);
+        }
+
+        // The displaced CMP and the blocked-hit callback already chose whether to skip
+        // early bridge removal. Only clear ZF on a surviving gate. Never turn it back on.
+        private static void ProtectBridge(Assembler a, ulong demand)
+        {
+            var done = a.CreateLabel();
+            a.pushfq(); a.push(rax);
+            a.mov(rax, demand);
+            a.cmp(__dword_ptr[rax + Requests], 0); a.je(done);
+            a.inc(__dword_ptr[rax + Entries]);
+            a.test(__byte_ptr[rsp + 8], 0x40); a.je(done);
+            a.cmp(__word_ptr[r15 + rbp + 0x12E], (int)eStructs.STRUCT_GATE_MAIN); a.jb(done);
+            a.cmp(__word_ptr[r15 + rbp + 0x12E], (int)eStructs.STRUCT_GATE_INNER); a.ja(done);
+            a.cmp(__word_ptr[r15 + rbp + 0x168], 0); a.jle(done);
+            a.inc(__dword_ptr[rax + Protected]);
+            a.and(__byte_ptr[rsp + 8], 0xBF);
+            a.Label(ref done); a.pop(rax); a.popfq();
         }
 
         // Save flags and the entire integer frame. Pointer passed to managed code lives only

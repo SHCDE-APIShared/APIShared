@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using APIShared.Internal;
+using APIShared.Modifiers;
 using BepInEx.Logging;
 using RedBird.Abstractions.Hooks;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -15,7 +16,7 @@ namespace APIShared.Units
 {
     // Audited 0x19B260 (manager, unitId, flag): called only from the unit update 0x182B00 (0x184405, 0x18452A, 0x18497A) when a
     // unit enters a tile; it writes the effective step r_CurrentSpeed2 (raw+0x9A2) = r_CurrentSpeed + height + terrain. Callers
-    // ignore its return value. After the Original, a marked variant with its own Speed gets the difference to its carrier's
+    // ignore its return value. Before the Original, a marked variant with its own Speed gets the difference to its carrier's
     // table step (0x3230C0, UInt32[90], low 16 bits) added, minimum 1. The step duration (0x184203, 0x184571) and the
     // interpolation (0x180590) read 0x9A2 afterwards.
     internal static unsafe class UnitVariantSpeedNative
@@ -81,6 +82,20 @@ namespace APIShared.Units
 
         internal static ushort EffectiveDelay(int unitId, uint globalId, ushort delay)
         {
+            ushort permanent = VariantDelay(unitId, globalId, delay);
+            var session = GameEffects.Current;
+            if (session == null || !session.Has(EffectCatalog.MovementSpeed)) return permanent;
+            try
+            {
+                if (GameEffects.TryGet(EffectDomain.Unit, unitId, out var subject) && subject.GlobalId == globalId)
+                    return session.StepDelay(subject, permanent);
+            }
+            catch (Exception error) { Health.HealthRuntime.Report("movement effect", error); }
+            return permanent;
+        }
+
+        private static ushort VariantDelay(int unitId, uint globalId, ushort delay)
+        {
             if (!AnySpeed || !IsReady || !UnitIdentityRuntime.Instance.TryGetLiveAny(unitId, globalId, out var identity) ||
                 identity.IsPendingRecruitment) return delay;
             int? wanted = UnitVariantValuesRuntime.SpeedOf(identity.OwnerGuid, identity.VariantId);
@@ -92,7 +107,7 @@ namespace APIShared.Units
         private static void Invoke(IntPtr manager, int unitId, byte flag)
         {
             var original = Volatile.Read(ref hook).Original;
-            if (!AnySpeed || !IsReady || manager.ToInt64() != module + UnitVariantRangeNative.ManagerRva ||
+            if ((!AnySpeed && GameEffects.Current?.Has(EffectCatalog.MovementSpeed) != true) || !IsReady || manager.ToInt64() != module + UnitVariantRangeNative.ManagerRva ||
                 !UnitAccess.TryGetById(unitId, out GameUnit* unit, out _))
             { original(manager, unitId, flag); return; }
 

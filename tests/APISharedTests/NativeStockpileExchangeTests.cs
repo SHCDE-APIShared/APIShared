@@ -64,6 +64,31 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void NativePurchaseDoesNotAuthorizePublicExchangesAnotherWorldOrGold()
+        {
+            var state = Setup(out var wax);
+            var access = new Access();
+            using (var backend = new Backend { Allowed = false })
+            lock (backend.Gate)
+            {
+                var engine = new NativeStorageExchangeEngine(backend);
+                var purchase = engine.ForPurchase(backend.CurrentWorld);
+                bool Try(NativeStorageExchangeEngine target, int gold) => target.TryPublishStockpile(
+                    Prepare(state, wax, 1, 7, 5), backend.CurrentWorld, 1, gold, access, out _, out _);
+                Assert.IsFalse(Try(engine, 0));
+                Assert.IsFalse(Try(engine.ForPurchase(new object()), 0));
+                Assert.IsFalse(Try(purchase, 1));
+                Assert.IsTrue(state.NextPurchaseSequence(wax.OwnerGuid, out long sequence, out _));
+                Assert.AreEqual(1L, sequence);
+                Assert.IsTrue(Try(purchase, 0));
+                Assert.IsTrue(state.NextPurchaseSequence(wax.OwnerGuid, out sequence, out _));
+                Assert.AreEqual(2L, sequence);
+                Assert.IsTrue(state.IsStockpileClaimed(7));
+                Assert.IsFalse(backend.HasAuthorityContext);
+            }
+        }
+
+        [TestMethod]
         public void CommitStoresMarkersBeforeThePublicationAndPaysGold()
         {
             var state = Setup(out var wax);

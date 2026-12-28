@@ -149,6 +149,8 @@ namespace APIShared.Economy
                             // marker of another look adopts the good's current look.
                             else if (current.VisualCode != code)
                                 writes.Add(StockpileMarkerWrite.For(current, StockpileMarkerOperation.Visual, code));
+                            else if (state == StockpileSectorState.MarkedWithoutReservation)
+                                writes.Add(StockpileMarkerWrite.For(current, StockpileMarkerOperation.Reservation));
                             continue;
                         }
                     }
