@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.ModSettings;
 using APIShared.Internal;
 using System;
@@ -60,7 +61,7 @@ namespace APIShared.ModSettings
             endpoints[id] = endpoint;
 #if API_SHARED_PRESET_TESTS
             if (journalPath == null)
-                journalPath = Path.Combine(Path.GetDirectoryName(assemblyPath), "RestartPreparation.json");
+                journalPath = Path.Combine(RuntimeFile.Parent(assemblyPath), "RestartPreparation.json");
 #endif
             EnsureJournalPath();
         }

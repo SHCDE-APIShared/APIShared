@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -36,7 +38,7 @@ namespace APIShared.Steam
         internal static SteamAssetPackage Read(string wrapper, Action<string> warnLegacy)
         {
             string info = System.IO.Path.Combine(wrapper, "info.json");
-            if (!File.Exists(info) || (File.GetAttributes(wrapper) & FileAttributes.ReparsePoint) != 0)
+            if (!RuntimeFile.Exists(info) || (RuntimeFile.GetAttributes(wrapper) & FileAttributes.ReparsePoint) != 0)
                 return null;
 
             string json = ReadFile(info);
@@ -55,21 +57,21 @@ namespace APIShared.Steam
             if (!(marker is string relative) || !relative.StartsWith("SteamAssets/", StringComparison.Ordinal) || relative.Count(c => c == '/') != 1)
                 throw new InvalidDataException(PayloadProperty + " must identify a direct child of SteamAssets/.");
 
-            foreach (string entry in Directory.EnumerateFileSystemEntries(wrapper))
+            foreach (string entry in RuntimeDirectory.EnumerateFileSystemEntries(wrapper))
             {
                 WorkshopPaths.CheckLinks(entry);
                 string name = System.IO.Path.GetFileName(entry);
-                bool directory = Directory.Exists(entry);
+                bool directory = RuntimeDirectory.Exists(entry);
                 if (directory ? name != "SteamAssets" : IsAssembly(name))
                     throw new InvalidDataException("The Steam asset wrapper may only contain passive files and the SteamAssets directory.");
             }
 
             string path = WorkshopPaths.Inside(wrapper, relative);
-            string[] children = Directory.GetFileSystemEntries(System.IO.Path.GetDirectoryName(path));
+            string[] children = RuntimeDirectory.GetFileSystemEntries(RuntimeFile.Parent(path));
             if (children.Length != 1 || !PathsEqual(children[0], path))
                 throw new InvalidDataException("SteamAssets must contain only the declared payload.");
 
-            bool archive = !Directory.Exists(path) && System.IO.Path.GetExtension(path).Equals(".semod", StringComparison.OrdinalIgnoreCase);
+            bool archive = !RuntimeDirectory.Exists(path) && System.IO.Path.GetExtension(path).Equals(".semod", StringComparison.OrdinalIgnoreCase);
             var inner = ReadClientAsset(archive ? ReadArchive(path) : ReadDirectory(path));
             string guid = ReadGuid(inner);
             if (guid.Equals(outerGuid, StringComparison.OrdinalIgnoreCase) ||
@@ -132,7 +134,7 @@ namespace APIShared.Steam
         }
 
         internal static bool PathsEqual(string left, string right) =>
-            string.Equals(System.IO.Path.GetFullPath(left), System.IO.Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+            string.Equals(RuntimeFile.FullPath(left), RuntimeFile.FullPath(right), StringComparison.OrdinalIgnoreCase);
 
         private static Dictionary<string, object> ReadClientAsset(string json)
         {
@@ -187,7 +189,7 @@ namespace APIShared.Steam
         private static string ReadFile(string path)
         {
             WorkshopPaths.CheckLinks(path);
-            using (FileStream stream = File.OpenRead(path)) return ReadManifest(stream, stream.Length);
+            using (FileStream stream = RuntimeFile.OpenRead(path)) return ReadManifest(stream, stream.Length);
         }
 
         private static string ReadManifest(Stream stream, long length)

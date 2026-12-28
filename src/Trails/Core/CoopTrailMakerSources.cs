@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,8 +13,8 @@ namespace ExtendedData.Core
         {
             PackageRoot = overview.RootPath;
             Manifest = overview.Manifest;
-            Workshop = !string.Equals(Path.GetDirectoryName(PackageRoot),
-                Path.GetFullPath(localRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Workshop = !string.Equals(RuntimeFile.Parent(PackageRoot),
+                RuntimeFile.FullPath(localRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase);
             SelectionName = Workshop ? Manifest.DisplayName + " [Steam Workshop]" : Path.GetFileName(PackageRoot);
             MissionCount = missionCount;
@@ -53,7 +55,7 @@ namespace ExtendedData.Core
                     try
                     {
                         string source = GetSourceDirectory(candidate.RootPath);
-                        int count = Directory.EnumerateFiles(source, "*.trail").Count();
+                        int count = RuntimeDirectory.EnumerateFiles(source, "*.trail").Count();
                         if (count == 0) continue;
                         sources.Add(new CoopTrailMakerSource(candidate, localRoot, count));
                         break;
@@ -71,7 +73,7 @@ namespace ExtendedData.Core
         {
             string nested = Path.Combine(packageRoot, CoopTrailPackagePublication.TrailMakerSourceDirectory);
             // Older packages kept their editable sources at the package root.
-            return Directory.Exists(nested) ? nested : packageRoot;
+            return RuntimeDirectory.Exists(nested) ? nested : packageRoot;
         }
 
         internal static void RequestImport(string packageRoot, Action requestConfirmation, Action<Exception> rejected)
@@ -81,7 +83,7 @@ namespace ExtendedData.Core
                 // Discovery is not a content certificate. Validate only the chosen physical
                 // package before Vanilla can offer its destructive import confirmation.
                 CoopTrailPackageCatalog.Load(packageRoot);
-                if (!Directory.EnumerateFiles(GetSourceDirectory(packageRoot), "*.trail").Any())
+                if (!RuntimeDirectory.EnumerateFiles(GetSourceDirectory(packageRoot), "*.trail").Any())
                     throw new InvalidDataException("The selected Coop Trail has no editable Trail Maker missions.");
             }
             catch (Exception exception)

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -69,7 +70,7 @@ namespace APIShared.Presentation
         public static Texture2D LoadTexture(string pngPath)
         {
             byte[] bytes;
-            try { bytes = File.ReadAllBytes(pngPath); }
+            try { bytes = RuntimeFile.ReadAllBytes(pngPath); }
             catch (Exception) { return null; }
             if (SHCDESE.Extensions.TextureExtensions.IsDds(bytes))
             {

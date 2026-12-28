@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx;
 using BepInEx.Logging;
@@ -126,7 +127,7 @@ namespace APIShared.Workshop
                 string stagedRoot = Path.Combine(staging, "BepInEx", "plugins", guid);
                 string inventoryPath = Path.Combine(installedRoot, WorkshopInventory.FileName);
                 string nextJson = staged ? archive.TryReadTextFile("BepInEx/plugins/" + guid + "/" + WorkshopInventory.FileName, true)
-                    : (File.Exists(inventoryPath) ? File.ReadAllText(inventoryPath) : null);
+                    : (RuntimeFile.Exists(inventoryPath) ? RuntimeFile.ReadAllText(inventoryPath) : null);
                 if (string.IsNullOrWhiteSpace(nextJson)) return staged;
                 if (!WorkshopInventory.IsContainedWithoutLinks(pluginRoot, inventoryPath)) throw new InvalidDataException("Linked package inventory.");
                 // No migration while the installed version differs from the current subscription.
@@ -135,14 +136,14 @@ namespace APIShared.Workshop
                 string installedInfo = Path.Combine(installedRoot, "info.json");
                 if (!staged)
                 {
-                    if (!File.Exists(installedInfo)) return staged;
-                    var info = DependencyFreeJson.Parse(File.ReadAllText(installedInfo)) as Dictionary<string, object>;
+                    if (!RuntimeFile.Exists(installedInfo)) return staged;
+                    var info = DependencyFreeJson.Parse(RuntimeFile.ReadAllText(installedInfo)) as Dictionary<string, object>;
                     if (info == null || WorkshopInventory.Text(info, "GUID") != guid || WorkshopInventory.Text(info, "Version") != version) return staged;
                 }
-                else if (File.Exists(inventoryPath) && File.Exists(installedInfo))
+                else if (RuntimeFile.Exists(inventoryPath) && RuntimeFile.Exists(installedInfo))
                 {
-                    var info = DependencyFreeJson.Parse(File.ReadAllText(installedInfo)) as Dictionary<string, object>;
-                    previous = WorkshopInventory.Read(File.ReadAllText(inventoryPath), guid, WorkshopInventory.Text(info, "Version"));
+                    var info = DependencyFreeJson.Parse(RuntimeFile.ReadAllText(installedInfo)) as Dictionary<string, object>;
+                    previous = WorkshopInventory.Read(RuntimeFile.ReadAllText(inventoryPath), guid, WorkshopInventory.Text(info, "Version"));
                 }
                 var next = WorkshopInventory.Read(nextJson, guid, version);
                 if (staged) WorkshopInventory.VerifyFiles(next, stagedRoot);

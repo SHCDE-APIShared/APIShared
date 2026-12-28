@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -96,8 +99,8 @@ namespace ExtendedData.Core
                 result.Add(FileState(Path.Combine(candidate.RootPath, "cooptrail.json")));
                 // Including the directory's file set detects newly added optional sidecars,
                 // repairs of rejected replicas, removals and renames without reading assets.
-                if (Directory.Exists(missions))
-                    foreach (string file in Directory.GetFiles(missions, "*", SearchOption.AllDirectories)
+                if (RuntimeDirectory.Exists(missions))
+                    foreach (string file in RuntimeDirectory.GetFiles(missions, "*", SearchOption.AllDirectories)
                         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)) result.Add(FileState(file));
                 else result.Add("missing:" + missions);
             }
@@ -106,7 +109,7 @@ namespace ExtendedData.Core
 
         internal static string FileState(string path)
         {
-            var file = new FileInfo(Path.GetFullPath(path));
+            var file = new RuntimeFileInfo(RuntimeFile.FullPath(path));
             return file.FullName + "|" + (file.Exists ? file.Length + "|" + file.LastWriteTimeUtc.Ticks : "missing");
         }
     }

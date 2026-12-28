@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using APIShared.Localization;
 using BepInEx;
@@ -63,8 +64,8 @@ namespace APIShared.ScriptExtenderFixes
                 if (findings.Length == 0) { Finish(); return; }
 
                 var first = findings[0];
-                string relative = Path.GetFullPath(first.Directory).Substring(
-                    Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length + 1);
+                string relative = RuntimeFile.FullPath(first.Directory).Substring(
+                    RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length + 1);
                 message = UiText.Get("NestedModWarning.Message", "Mod", first.Name, "Folder", Path.Combine("BepInEx", "plugins", relative));
                 if (findings.Length > 1)
                     message += "\n\n" + UiText.Get("NestedModWarning.More");

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx.Logging;
 using SHCDESE.API;
@@ -81,8 +82,8 @@ namespace APIShared.ScriptExtenderFixes
 
         private static bool Exists(string path)
         {
-            // File.Exists also returns false on access errors. Those are not proof of absence.
-            try { return (File.GetAttributes(path) & FileAttributes.Directory) == 0; }
+            // RuntimeFile.Exists also returns false on access errors. Those are not proof of absence.
+            try { return (RuntimeFile.GetAttributes(path) & FileAttributes.Directory) == 0; }
             catch (FileNotFoundException) { return false; }
             catch (DirectoryNotFoundException) { return false; }
         }

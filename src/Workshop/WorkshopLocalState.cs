@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +25,7 @@ namespace APIShared.Workshop
         internal static WorkshopLocalState Inspect(string game, WorkshopCatalogItem item)
         {
             if (item.Receipt == null) {
-                bool present = item.Package != null && item.Package.Files.Any(file => File.Exists(WorkshopPaths.Inside(game, file.Path)));
+                bool present = item.Package != null && item.Package.Files.Any(file => RuntimeFile.Exists(WorkshopPaths.Inside(game, file.Path)));
                 return new WorkshopLocalState(present ? WorkshopLocalStatus.Modified : WorkshopLocalStatus.Missing);
             }
             return InspectReceipt(game, item.Receipt);
@@ -34,11 +37,11 @@ namespace APIShared.Workshop
             bool found = false;
             foreach (var file in receipt.Files) {
                 string path = WorkshopPaths.Inside(game, file.Path);
-                bool exists = File.Exists(path);
+                bool exists = RuntimeFile.Exists(path);
                 found |= exists;
                 if (difference == null) {
                     if (!exists) difference = "missing " + file.Path;
-                    else if (new FileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256)
+                    else if (new RuntimeFileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256)
                         difference = "changed " + file.Path;
                 }
                 if (difference != null && found) break;
@@ -55,7 +58,7 @@ namespace APIShared.Workshop
             foreach (string root in package.Roots) {
                 string path = WorkshopPaths.Inside(game, root + "/info.json");
                 Dictionary<string, object> info;
-                try { info = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(path))); }
+                try { info = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path))); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException) { continue; }
                 if (!info.TryGetValue("GUID", out object guid) ||
                     !string.Equals(guid as string, package.PackageId, StringComparison.OrdinalIgnoreCase)) continue;
@@ -131,11 +134,11 @@ namespace APIShared.Workshop
         {
             try {
                 string journal = Path.Combine(transaction, "journal.log"), operations = Path.Combine(transaction, "operations.tsv");
-                if (!File.Exists(journal)) return null;
-                var steps = File.ReadAllLines(journal);
+                if (!RuntimeFile.Exists(journal)) return null;
+                var steps = RuntimeFile.ReadAllLines(journal);
                 if (steps.Contains("committed") || steps.Contains("restored")) return Array.Empty<ulong>();
                 if (!steps.Contains("applying")) return steps.Contains("prepared") ? Array.Empty<ulong>() : null;
-                var ids = File.ReadAllLines(operations).Select(line => line.Split('\t'))
+                var ids = RuntimeFile.ReadAllLines(operations).Select(line => line.Split('\t'))
                     .Where(row => row.Length > 1 && row[0].StartsWith("receipt-", StringComparison.Ordinal))
                     .Select(row => ulong.TryParse(Path.GetFileNameWithoutExtension(row[1]), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong id) ? id : 0)
                     .ToArray();
@@ -149,18 +152,18 @@ namespace APIShared.Workshop
         internal static HashSet<ulong> ReadRepairs(string game)
         {
             string path = RepairPath(game);
-            return File.Exists(path) ? ParseIds(File.ReadAllText(path)) : new HashSet<ulong>();
+            return RuntimeFile.Exists(path) ? ParseIds(RuntimeFile.ReadAllText(path)) : new HashSet<ulong>();
         }
 
         internal static void WriteRepairs(string game, HashSet<ulong> ids)
         {
             string path = RepairPath(game);
             if (ids.Count == 0) { Install.InstallTree.DeleteFileIfExists(path); return; }
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(path));
             string temporary = path + ".tmp";
             Install.InstallTree.WriteDurable(temporary, FormatIds(ids) + "\r\n");
-            if (File.Exists(path)) File.Replace(temporary, path, null);
-            else File.Move(temporary, path);
+            if (RuntimeFile.Exists(path)) RuntimeFile.Replace(temporary, path, null);
+            else RuntimeFile.Move(temporary, path);
         }
 
         internal static IReadOnlyList<string> ReceiptRoots(WorkshopReceipt receipt) =>

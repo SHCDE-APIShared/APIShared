@@ -31,21 +31,21 @@ internal static partial class Program
             if (!ProtonProcess.ConfirmLinuxWine(WinePathInterop.Instance, TimeSpan.FromSeconds(2)))
                 throw new PlatformNotSupportedException("Linux host path input requires confirmed Linux Wine/Proton.");
             string bash = ProtonExecutionContext.FindHostBash(WinePathInterop.Instance, null);
-            var paths = new ProtonPaths(Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory), new ProtonPathOptions(), WinePathInterop.Instance,
+            var paths = new ProtonPaths(RuntimeFile.FullPath(AppDomain.CurrentDomain.BaseDirectory), new ProtonPathOptions(), WinePathInterop.Instance,
                 link => ProtonProcess.ResolveDriveLink(WinePathInterop.Instance, bash, link, ProtonExecutionContext.DriveLinkBudget));
             return paths.ToWindowsExisting(value);
         }
-        return Path.GetFullPath(value);
+        return RuntimeFile.FullPath(value);
     }
     private static string PathInput(string label, string previous = "") => AuthorPath(Input(label, previous));
     private static string ConfigText(Dictionary<string, object> config, string name, string fallback = "") => config.TryGetValue(name, out var value) && value is string text ? text : fallback;
     private static void SaveJson(string path, object value)
     {
         WorkshopPaths.CheckLinks(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(path));
         string temporary = path + ".tmp";
         WorkshopPaths.CheckLinks(temporary);
-        File.WriteAllText(temporary, DependencyFreeJson.Serialize(value), new UTF8Encoding(false));
+        RuntimeFile.WriteAllText(temporary, DependencyFreeJson.Serialize(value), new UTF8Encoding(false));
         AtomicFileReplacement.Replace(temporary, path);
     }
     private static string SourceKey(string source)
@@ -79,15 +79,15 @@ internal static partial class Program
             string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "APIShared", "WorkshopPublisher", "3024040", account, test ? "Test" : "Production");
             WorkshopPaths.CheckLinks(state);
             string last = Path.Combine(state, "last-source.txt");
-            string source = PathInput(APIShared.Localization.UiText.Get("Publisher.PreparedPackageFolder"), File.Exists(last) ? File.ReadAllText(last) : "");
+            string source = PathInput(APIShared.Localization.UiText.Get("Publisher.PreparedPackageFolder"), RuntimeFile.Exists(last) ? RuntimeFile.ReadAllText(last) : "");
             WorkshopPaths.CheckLinks(source);
-            if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
+            if (!RuntimeDirectory.Exists(source)) throw new DirectoryNotFoundException(source);
             string settings = Path.Combine(state, "Settings", SourceKey(source) + ".json");
-            var config = File.Exists(settings) ? WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(settings))) : new Dictionary<string, object>();
+            var config = RuntimeFile.Exists(settings) ? WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(settings))) : new Dictionary<string, object>();
             string manifest = Path.Combine(source, WorkshopPackage.ManifestFileName);
             WorkshopPackageDraft draft = null;
             WorkshopPackage package;
-            if (File.Exists(manifest)) package = WorkshopPackageCodec.Read(File.ReadAllText(manifest));
+            if (RuntimeFile.Exists(manifest)) package = WorkshopPackageCodec.Read(RuntimeFile.ReadAllText(manifest));
             else {
                 string rememberedJson = ConfigText(config, "PreparedManifest");
                 var remembered = rememberedJson.Length == 0 ? null : WorkshopPackageCodec.Read(rememberedJson);
@@ -113,8 +113,8 @@ internal static partial class Program
             }
             string id = ConfigText(config, "WorkshopId");
             string history = WorkshopPublishing.HistoryPath(state, package.PackageId);
-            if (File.Exists(history)) {
-                string remembered = WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history))), "WorkshopId");
+            if (RuntimeFile.Exists(history)) {
+                string remembered = WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history))), "WorkshopId");
                 if (id.Length > 0 && id != remembered) throw new InvalidDataException("Settings and saved publishing ID disagree.");
                 id = remembered;
             }
@@ -125,13 +125,13 @@ internal static partial class Program
             }
             id = Input(APIShared.Localization.UiText.Get("Publisher.WorkshopID0NewItem"), id.Length == 0 ? "0" : id);
             ulong selected = id == "0" ? 0 : WorkshopPackageCodec.Id(id);
-            if (File.Exists(history) && WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history))), "WorkshopId") != id)
+            if (RuntimeFile.Exists(history) && WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history))), "WorkshopId") != id)
                 throw new InvalidOperationException(APIShared.Localization.UiText.Get("Publisher.ThisPackageAlreadyHasASaved"));
-            if (test && selected != 0 && (!File.Exists(history) || WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history))), "WorkshopId") != id))
+            if (test && selected != 0 && (!RuntimeFile.Exists(history) || WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history))), "WorkshopId") != id))
                 throw new InvalidOperationException("Test updates require an ID created in this account's Test publishing state.");
             string title = Input(APIShared.Localization.UiText.Get("Publisher.Title"), ConfigText(config, "Title", package.PackageId));
             string description = Input(APIShared.Localization.UiText.Get("Publisher.DescriptionOrTextFile"), ConfigText(config, "Description", title));
-            if (description.StartsWith("@", StringComparison.Ordinal)) description = File.ReadAllText(AuthorPath(description.Substring(1)));
+            if (description.StartsWith("@", StringComparison.Ordinal)) description = RuntimeFile.ReadAllText(AuthorPath(description.Substring(1)));
             string preview = PathInput(APIShared.Localization.UiText.Get("Publisher.PreviewImage"), ConfigText(config, "PreviewFile", Path.Combine(source, "preview.png")));
             string visibility = test ? "Private" : Input(APIShared.Localization.UiText.Get("Publisher.Input.Private"), ConfigText(config, "Visibility", "Private"));
             string note = Input(APIShared.Localization.UiText.Get("Publisher.ChangeNote"), "", false);
@@ -152,8 +152,8 @@ internal static partial class Program
             Console.WriteLine(APIShared.Localization.UiText.Get("Publisher.Terms"));
             if (Input(APIShared.Localization.UiText.Get("Publisher.TypeUPLOADToPublish"), "", false) != "UPLOAD") return 2;
             SaveJson(settings, new { WorkshopId = plan.WorkshopId == 0 ? "" : plan.WorkshopId.ToString(), Title = title, Description = description, PreviewFile = preview, Visibility = visibility,
-                PreparedManifest = File.ReadAllText(Path.Combine(plan.Snapshot, WorkshopPackage.ManifestFileName)) });
-            Directory.CreateDirectory(state); WorkshopPaths.CheckLinks(last); File.WriteAllText(last, source, new UTF8Encoding(false));
+                PreparedManifest = RuntimeFile.ReadAllText(Path.Combine(plan.Snapshot, WorkshopPackage.ManifestFileName)) });
+            RuntimeDirectory.CreateDirectory(state); WorkshopPaths.CheckLinks(last); RuntimeFile.WriteAllText(last, source, new UTF8Encoding(false));
             return PublishPlan(plan);
         } catch (OperationCanceledException) { Console.WriteLine(APIShared.Localization.UiText.Get("Publisher.CancelledNothingSubmitted")); return 2; }
     }

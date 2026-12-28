@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,8 +27,8 @@ namespace APIShared.Automation
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A save path is required.", nameof(path));
             yield return AutomationWait.Until("ready main menu", MainMenuReady);
-            path = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(ConfigSettings.GetSavesPath(), path));
-            if (!string.Equals(Path.GetExtension(path), ".sav", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            path = RuntimeFile.FullPath(Path.IsPathRooted(path) ? path : Path.Combine(ConfigSettings.GetSavesPath(), path));
+            if (!string.Equals(Path.GetExtension(path), ".sav", StringComparison.OrdinalIgnoreCase) || !RuntimeFile.Exists(path))
                 throw new FileNotFoundException("Expected an existing single-player .sav.", path);
             var header = MapFileManager.Instance.GetFileInfoFromFileName(path, path, 0, true);
             if (header == null) throw new InvalidDataException("Vanilla rejected the save header: " + path);
@@ -147,7 +148,7 @@ namespace APIShared.Automation
             if (current == null || current.SessionId == previous) return false;
             if (current.IsSave != save || current.Mode.IsRealMultiplayer ||
                 (!save && !current.Mode.IsSingleplayerSkirmish) || string.IsNullOrEmpty(current.FilePath) ||
-                !string.Equals(Path.GetFullPath(current.FilePath), path, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(RuntimeFile.FullPath(current.FilePath), path, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("An unexpected mission started: " + current.FilePath);
             return true;
         }

@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using ExtendedData.Core;
 using CrusaderDE;
 using System;
@@ -42,8 +44,8 @@ namespace ExtendedData
 
             public void Dispose()
             {
-                if (Directory.Exists(stagingRoot))
-                    Directory.Delete(stagingRoot, true);
+                if (RuntimeDirectory.Exists(stagingRoot))
+                    RuntimeDirectory.Delete(stagingRoot, true);
             }
         }
 
@@ -55,13 +57,13 @@ namespace ExtendedData
         {
             if (resolveLordRequirements == null)
                 throw new ArgumentNullException(nameof(resolveLordRequirements));
-            string customTrailsRoot = Path.GetDirectoryName(Path.GetFullPath(destination));
+            string customTrailsRoot = RuntimeFile.Parent(RuntimeFile.FullPath(destination));
             string stagingRoot = Path.Combine(customTrailsRoot, ".cooptrail-build-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(stagingRoot);
+            RuntimeDirectory.CreateDirectory(stagingRoot);
             try
             {
                 string missionsRoot = Path.Combine(stagingRoot, CoopTrailPackagePublication.MissionsDirectory);
-                Directory.CreateDirectory(missionsRoot);
+                RuntimeDirectory.CreateDirectory(missionsRoot);
                 var jsonPaths = new List<string>();
                 var trailPathsByOrdinal = new Dictionary<int, string>();
                 int ordinal = 0;
@@ -69,7 +71,7 @@ namespace ExtendedData
                 {
                     string makerName = FRONT_ManageTrail.GetMakerFileName(sourceIndex);
                     string trailPath = Path.Combine(makerRoot, makerName + ".trail");
-                    if (!File.Exists(trailPath))
+                    if (!RuntimeFile.Exists(trailPath))
                         continue;
                     ordinal++;
                     trailPathsByOrdinal[ordinal] = trailPath;
@@ -119,7 +121,7 @@ namespace ExtendedData
                 {
                     SchemaVersion = CoopTrailPackageManifestJson.CurrentSchemaVersion,
                     PackageId = packageId,
-                    DisplayName = Path.GetFileName(Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    DisplayName = Path.GetFileName(RuntimeFile.FullPath(destination).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
                     MissionCount = ordinal,
                     ContentFingerprint = CoopTrailPackageFingerprint.Compute(stagingRoot, fingerprintFiles),
                 };
@@ -145,8 +147,8 @@ namespace ExtendedData
             }
             catch
             {
-                if (Directory.Exists(stagingRoot))
-                    Directory.Delete(stagingRoot, true);
+                if (RuntimeDirectory.Exists(stagingRoot))
+                    RuntimeDirectory.Delete(stagingRoot, true);
                 throw;
             }
         }
@@ -159,7 +161,7 @@ namespace ExtendedData
             out IReadOnlyList<TrailLordSlot> lordSlots)
         {
             string assetRoot = Path.Combine(missionsRoot, "Assets", ordinal.ToString("00"));
-            Directory.CreateDirectory(assetRoot);
+            RuntimeDirectory.CreateDirectory(assetRoot);
             string bundledTrail = Path.Combine(assetRoot, BundledTrailFileName);
             string bundledMap = Path.Combine(assetRoot, BundledMapFileName);
             byte[] restartBytes = TrailAuthoringSetup.StageCoopMissionAssets(
@@ -332,13 +334,13 @@ namespace ExtendedData
         private static ModSettingsDefinition ReadModSettings(string trailPath)
         {
             string sidecar = MissionLoader.GetTrailModSettingsPath(trailPath);
-            return File.Exists(sidecar) ? ModSettingsJson.Read(sidecar) : ModSettingsDefinition.CreateModDefaults();
+            return RuntimeFile.Exists(sidecar) ? ModSettingsJson.Read(sidecar) : ModSettingsDefinition.CreateModDefaults();
         }
 
         private static string ReadExistingPackageId(string destination)
         {
             string manifestPath = Path.Combine(destination, "cooptrail.json");
-            if (!File.Exists(manifestPath))
+            if (!RuntimeFile.Exists(manifestPath))
                 return null;
             try
             {
@@ -354,9 +356,9 @@ namespace ExtendedData
 
         private static string ToMissionRelative(string path, string missionsRoot)
         {
-            string root = Path.GetFullPath(missionsRoot).TrimEnd(Path.DirectorySeparatorChar,
+            string root = RuntimeFile.FullPath(missionsRoot).TrimEnd(Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
-            string full = Path.GetFullPath(path);
+            string full = RuntimeFile.FullPath(path);
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("A bundled mission asset lies outside the missions directory.");
             return full.Substring(root.Length + 1)

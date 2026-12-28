@@ -26,7 +26,9 @@ namespace APIShared.Internal
         // The one MoveFileExW declaration. Returns false with the Win32 error left for
         // Marshal.GetLastWin32Error; the move is write-through.
         internal static bool TryMove(string sourcePath, string destinationPath, bool replaceExisting) =>
-            MoveFileExW(sourcePath, destinationPath, MoveFileWriteThrough | (replaceExisting ? MoveFileReplaceExisting : 0));
+            MoveFileExW(RuntimeFile.Long(sourcePath) ? RuntimeFile.Native(sourcePath) : sourcePath,
+                RuntimeFile.Long(destinationPath) ? RuntimeFile.Native(destinationPath) : destinationPath,
+                MoveFileWriteThrough | (replaceExisting ? MoveFileReplaceExisting : 0));
 
         [DllImport(
             "kernel32.dll",

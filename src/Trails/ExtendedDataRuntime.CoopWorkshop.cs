@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -71,7 +72,7 @@ namespace ExtendedData
             try
             {
                 var workshopRoots = new HashSet<string>(roots.Select(NormalizeWorkshopRoot), StringComparer.OrdinalIgnoreCase);
-                var packagesByRoot = packageOverviews.ToLookup(item => NormalizeWorkshopRoot(Path.GetDirectoryName(item.RootPath)),
+                var packagesByRoot = packageOverviews.ToLookup(item => NormalizeWorkshopRoot(RuntimeFile.Parent(item.RootPath)),
                     StringComparer.OrdinalIgnoreCase);
                 workshopRoots.IntersectWith(packagesByRoot.Select(group => group.Key));
                 if (workshopRoots.Count == 0 && coopWorkshopSources.Count == 0) return;
@@ -162,7 +163,7 @@ namespace ExtendedData
         private static bool ShowCoopWorkshopNotice(ulong lobbyId, string messageKey) =>
             APIShared.Lobby.LobbyLaunchStatus.TryShowLocalSystemMessage(lobbyId, APIShared.Localization.UiText.Get(messageKey));
 
-        private bool IsLocalCoopSource(string packageRoot) => string.Equals(NormalizeWorkshopRoot(Path.GetDirectoryName(packageRoot)),
+        private bool IsLocalCoopSource(string packageRoot) => string.Equals(NormalizeWorkshopRoot(RuntimeFile.Parent(packageRoot)),
             NormalizeWorkshopRoot(customTrailsRoot), StringComparison.OrdinalIgnoreCase);
 
         private string DescribeCoopWorkshopCandidate(string packageRoot, string fingerprint)
@@ -171,13 +172,13 @@ namespace ExtendedData
                 "; contentFingerprint=" + fingerprint;
             if (!APIShared.Internal.UnityMainThreadDispatch.IsMainThread || !APIShared.Internal.WorkshopContentPaths.IsSteamworksReady()) return source;
             var ids = coopWorkshopSources.Where(item => string.Equals(item.Value.Root,
-                NormalizeWorkshopRoot(Path.GetDirectoryName(packageRoot)), StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+                NormalizeWorkshopRoot(RuntimeFile.Parent(packageRoot)), StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
             if (ids.Length != 1) return source;
             try { return source + "; workshopId=" + ids[0].Key + "; steamState=" + ReadWorkshopState(new PublishedFileId_t(ids[0].Key)); }
             catch (Exception exception) { return source + "; workshopId=" + ids[0].Key + "; steamState=unavailable (" + exception.Message + ")"; }
         }
 
-        private static string NormalizeWorkshopRoot(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        private static string NormalizeWorkshopRoot(string path) => RuntimeFile.FullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         private static EItemState ReadWorkshopState(PublishedFileId_t id) => (EItemState)SteamUGC.GetItemState(id);
 
         private static PublishedFileId_t[] GetCoopWorkshopSubscriptions()

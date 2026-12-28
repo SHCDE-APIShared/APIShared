@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using BepInEx;
 using SHCDESE.API;
 using SHCDESE.API.LowLevel;
@@ -290,7 +291,7 @@ namespace APIShared
                 "Plugins",
                 "x86_64",
                 "CrusaderDE.dll");
-            using (FileStream stream = File.OpenRead(path))
+            using (FileStream stream = RuntimeFile.OpenRead(path))
                 return Sha256Hex.Of(stream);
         }
     }

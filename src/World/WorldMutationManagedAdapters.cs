@@ -119,7 +119,8 @@ namespace APIShared.WorldMutations
 
             // The newer brush wrappers hand the effective native call to a delegate. Inspect
             // the actual loaded module's local call/delegate graph, including nested closures.
-            using (var module = ModuleDefinition.ReadModule(wrapper.Module.FullyQualifiedName))
+            using (var imageStream = global::APIShared.Internal.RuntimeFile.OpenRead(wrapper.Module.FullyQualifiedName))
+            using (var module = ModuleDefinition.ReadModule(imageStream))
             {
                 if (module.Mvid != wrapper.Module.ModuleVersionId ||
                     !(module.LookupToken(new MetadataToken((uint)wrapper.MetadataToken)) is MethodDefinition entry))

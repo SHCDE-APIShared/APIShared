@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,17 +45,17 @@ namespace APIShared.Workshop
         internal static string Inside(string root, string relative)
         {
             Relative(relative);
-            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string target = Path.GetFullPath(Path.Combine(fullRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string fullRoot = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string target = RuntimeFile.FullPath(Path.Combine(fullRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
             if (!target.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Escaping path.");
             CheckLinks(fullRoot); CheckLinks(target); return target;
         }
         internal static void CheckLinks(string path)
         {
-            for (string current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+            for (string current = RuntimeFile.FullPath(path); !string.IsNullOrEmpty(current); current = RuntimeFile.Parent(current))
             {
                 try {
-                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) {
+                    if ((RuntimeFile.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) {
                         var exception = new InvalidDataException("Linked path: " + current + ". Use the canonical installation path or update manually.");
                         WorkshopDiagnostics.MarkBlocked(exception);
                         throw exception;
@@ -65,8 +68,8 @@ namespace APIShared.Workshop
         internal static IEnumerable<string> Enumerate(string root)
         {
             CheckLinks(root);
-            foreach (string file in Directory.EnumerateFiles(root)) { CheckLinks(file); yield return file; }
-            foreach (string directory in Directory.EnumerateDirectories(root))
+            foreach (string file in RuntimeDirectory.EnumerateFiles(root)) { CheckLinks(file); yield return file; }
+            foreach (string directory in RuntimeDirectory.EnumerateDirectories(root))
                 foreach (string file in Enumerate(directory)) yield return file;
         }
         // Previously published packages can establish ownership even when they use
@@ -85,19 +88,19 @@ namespace APIShared.Workshop
             foreach (var file in package.Files)
             {
                 string path = Inside(payload, file.Path);
-                if (!actualPaths.Contains(file.Path) || new FileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256)
+                if (!actualPaths.Contains(file.Path) || new RuntimeFileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256)
                     throw new InvalidDataException("Payload hash/size mismatch: " + file.Path);
             }
             var versions = ReadModVersions(package, payload, false, allowLegacySteamLayout);
             foreach (var migration in package.NestedRootMigrations)
             {
-                var info = WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(File.ReadAllText(Inside(payload, migration.Target + "/info.json"))));
+                var info = WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(RuntimeFile.ReadAllText(Inside(payload, migration.Target + "/info.json"))));
                 if (WorkshopPackageCodec.Text(info, "GUID") != migration.Target.Substring(migration.Target.LastIndexOf('/') + 1))
                     throw new InvalidDataException("A nested migration target must be named after the delivered mod GUID: " + migration.Target);
             }
             package.ModGuids = versions.Keys.OrderBy(g => g, StringComparer.Ordinal).ToList().AsReadOnly();
             package.ModVersions = new System.Collections.ObjectModel.ReadOnlyDictionary<string, Version>(versions);
-            string[] maps = Directory.GetFiles(source).Where(f => Path.GetExtension(f).Equals(".map", StringComparison.OrdinalIgnoreCase)).ToArray();
+            string[] maps = RuntimeDirectory.GetFiles(source).Where(f => Path.GetExtension(f).Equals(".map", StringComparison.OrdinalIgnoreCase)).ToArray();
             if (package.Bootstrap == null && maps.Length != 0 || package.Bootstrap != null && (maps.Length != 1 || Path.GetFileName(maps[0]) != package.Bootstrap.MapFile))
                 throw new InvalidDataException("Mixed packages require exactly their declared bootstrap map.");
         }
@@ -113,7 +116,7 @@ namespace APIShared.Workshop
             var steamManifests = new List<string>();
             foreach (var file in package.Files.Where(f => Path.GetFileName(f.Path).Equals("info.json", StringComparison.OrdinalIgnoreCase))) {
                 string path = MetadataPath(payload, file, verifyMetadata);
-                var info = WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(File.ReadAllText(path)));
+                var info = WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path)));
                 string guid = WorkshopPackageCodec.Text(info, "GUID");
                 WorkshopInventory.CheckGuid(guid);
                 AddModVersion(package, versions, guid, WorkshopPackageCodec.Text(info, "Version"));
@@ -157,7 +160,7 @@ namespace APIShared.Workshop
         private static string MetadataPath(string payload, WorkshopFile file, bool verify)
         {
             string path = Inside(payload, file.Path);
-            if (verify && (!File.Exists(path) || new FileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256))
+            if (verify && (!RuntimeFile.Exists(path) || new RuntimeFileInfo(path).Length != file.Size || WorkshopInventory.Hash(path) != file.Sha256))
                 throw new InvalidDataException("Payload hash/size mismatch: " + file.Path);
             return path;
         }

@@ -25,4 +25,7 @@
     <Compile Include="../../src/Savegames/SavegameLoadPacket.cs" Link="Production/SavegameLoadPacket.cs"/>
     <Compile Include="../../src/Savegames/SavegameRecordComparison.cs" Link="Production/SavegameRecordComparison.cs"/>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

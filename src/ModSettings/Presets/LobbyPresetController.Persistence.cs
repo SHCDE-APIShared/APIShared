@@ -111,8 +111,7 @@ namespace APIShared.ModSettings
                     NativeApiLog.Error(
                         log,
                         $"[{modName}] Preset metadata is invalid: {exception}");
-                    storage.BackupCorruptFile();
-                    if (needsRelocation) legacyMigrationPending = true;
+                    if (!storage.BackupCorruptFile() || needsRelocation) legacyMigrationPending = true;
                     payload = null;
                 }
             }

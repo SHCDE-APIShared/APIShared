@@ -57,7 +57,8 @@ namespace APIShared.Presentation
             var extender = typeof(GameAIManagerAPI).Assembly;
             // The emitter references Cecil directly. Read its IL without loading the Extender's
             // Cecil version, and resolve the delegate against the same loaded module afterwards.
-            using (var module = ModuleDefinition.ReadModule(extender.Location))
+            using (var imageStream = global::APIShared.Internal.RuntimeFile.OpenRead(extender.Location))
+            using (var module = ModuleDefinition.ReadModule(imageStream))
             {
                 if (module.Mvid != extender.ManifestModule.ModuleVersionId)
                     throw new InvalidOperationException("Loaded Extender differs from the assembly used to inspect the subtitle delegate.");

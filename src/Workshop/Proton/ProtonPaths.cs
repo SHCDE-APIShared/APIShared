@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +24,7 @@ namespace APIShared.Workshop.Proton
         internal bool HasGameOverride => hostOverride != null;
 
         internal ProtonPaths(string windowsGameRoot, ProtonPathOptions options, IWinePathApi api, Func<string, string> resolveDriveLink = null)
-            : this(windowsGameRoot, options, api, p => File.Exists(p) || Directory.Exists(p), resolveDriveLink) { }
+            : this(windowsGameRoot, options, api, p => RuntimeFile.Exists(p) || RuntimeDirectory.Exists(p), resolveDriveLink) { }
 
         // Existence is the filesystem boundary, injectable for portable translation tests.
         // resolveDriveLink receives "<prefix>/dosdevices/<x>:" and returns the host target of
@@ -143,8 +145,8 @@ namespace APIShared.Workshop.Proton
         }
         internal static void CheckUnlinked(string path)
         {
-            for (string current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current)) {
-                try { if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked path is not supported for automatic installation: " + current); }
+            for (string current = RuntimeFile.FullPath(path); !string.IsNullOrEmpty(current); current = RuntimeFile.Parent(current)) {
+                try { if ((RuntimeFile.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked path is not supported for automatic installation: " + current); }
                 catch (FileNotFoundException) { }
                 catch (DirectoryNotFoundException) { }
             }

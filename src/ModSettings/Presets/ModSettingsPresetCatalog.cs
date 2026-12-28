@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using BepInEx.Logging;
 using SHCDESE.API.Components.ModManager;
@@ -23,14 +25,14 @@ namespace APIShared.ModSettings
             string personalDirectory,
             string path)
         {
-            string root = Path.GetFullPath(providerRoot);
-            string directory = Path.GetFullPath(personalDirectory);
-            string fullPath = Path.GetFullPath(path);
+            string root = RuntimeFile.FullPath(providerRoot);
+            string directory = RuntimeFile.FullPath(personalDirectory);
+            string fullPath = RuntimeFile.FullPath(path);
             if (!IsAtOrBelow(root, directory) || !IsBelow(directory, fullPath))
                 throw new InvalidDataException("Personal preset path leaves its target directory.");
             EnsureExistingPathSegmentsNoReparse(root, directory);
-            if (File.Exists(fullPath) &&
-                (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            if (PersonalDataIO.Exists(fullPath) &&
+                (PersonalDataIO.Attributes(fullPath) & FileAttributes.ReparsePoint) != 0)
             {
                 throw new InvalidDataException("Personal preset paths may not use reparse points.");
             }
@@ -80,7 +82,7 @@ namespace APIShared.ModSettings
                 directoryIsTarget: false);
             foreach (KeyValuePair<ModInfo, string> provider in GameAssetModManager.Instance.GetRegisteredAssetDirectories())
             {
-                if (!Directory.Exists(provider.Value))
+                if (!PersonalDataIO.Exists(provider.Value, directory: true))
                 {
                     if (string.Equals(Path.GetExtension(provider.Value), ".semod", StringComparison.OrdinalIgnoreCase))
                         NativeApiLog.Warning(log, "Preset provider [" + provider.Key.Name + "] is a .semod archive and is skipped; published presets currently require a loose folder.");
@@ -105,13 +107,13 @@ namespace APIShared.ModSettings
                 try
                 {
                 var providerPresets = new List<PublishedModSettingsPreset>();
-                string root = Path.GetFullPath(provider.Root);
+                string root = RuntimeFile.FullPath(provider.Root);
                 string presetDirectory = provider.DirectoryIsTarget
                     ? root
-                    : Path.GetFullPath(Path.Combine(root, "Override", targetGuid));
-                if (!IsAtOrBelow(root, presetDirectory) || !Directory.Exists(presetDirectory)) continue;
+                    : RuntimeFile.FullPath(Path.Combine(root, "Override", targetGuid));
+                if (!IsAtOrBelow(root, presetDirectory) || !PersonalDataIO.Exists(presetDirectory, directory: true)) continue;
                 EnsureNoReparsePoints(root, presetDirectory);
-                string[] files = Directory.GetFiles(presetDirectory, "preset_*.json", SearchOption.TopDirectoryOnly)
+                string[] files = RuntimeDirectory.GetFiles(presetDirectory, "preset_*.json", SearchOption.TopDirectoryOnly)
                     .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
                     .Take(MaximumFilesPerProvider + 1).ToArray();
                 if (files.Length > MaximumFilesPerProvider)
@@ -123,11 +125,10 @@ namespace APIShared.ModSettings
                 {
                     try
                     {
-                        string fullPath = Path.GetFullPath(file);
+                        string fullPath = RuntimeFile.FullPath(file);
                         if (!IsBelow(presetDirectory, fullPath)) throw new InvalidDataException("Preset path leaves its provider directory.");
                         EnsureNoReparsePoints(root, fullPath);
-                        var info = new FileInfo(fullPath);
-                        if (info.Length <= 0 || info.Length > MaximumFileBytes) throw new InvalidDataException("Preset file size is outside the supported range.");
+                        // ReadPresetText checks the length on the open handle, including on long Mono paths.
                         PublishedModSettingsPreset preset = ModSettingsPresetJson.Parse(
                             ReadPresetText(fullPath), provider.Guid, provider.Name, targetGuid, fullPath);
                         preset.SourceKind = provider.SourceKind;
@@ -192,8 +193,9 @@ namespace APIShared.ModSettings
             bool directoryIsTarget)
         {
             if (string.IsNullOrWhiteSpace(guid) || guid.Any(char.IsControl) ||
-                string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
-            string full = Path.GetFullPath(path);
+                // A missing or unreadable optional provider must not suppress all other catalogs.
+                string.IsNullOrWhiteSpace(path) || !RuntimeDirectory.Exists(path)) return;
+            string full = RuntimeFile.FullPath(path);
             if (seen.Add(full))
             {
                 providers.Add(new PresetProvider
@@ -218,7 +220,7 @@ namespace APIShared.ModSettings
 
         private static string ReadPresetText(string path)
         {
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var stream = PersonalDataIO.OpenRead(path))
             {
                 if (stream.Length <= 0 || stream.Length > MaximumFileBytes)
                     throw new InvalidDataException("Preset file size is outside the supported range.");
@@ -233,16 +235,16 @@ namespace APIShared.ModSettings
         }
         private static bool IsBelow(string root, string path)
         {
-            string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string full = Path.GetFullPath(path);
+            string prefix = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = RuntimeFile.FullPath(path);
             return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsAtOrBelow(string root, string path)
         {
-            string canonicalRoot = Path.GetFullPath(root)
+            string canonicalRoot = RuntimeFile.FullPath(root)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string canonicalPath = Path.GetFullPath(path)
+            string canonicalPath = RuntimeFile.FullPath(path)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return string.Equals(canonicalRoot, canonicalPath, StringComparison.OrdinalIgnoreCase) ||
                 IsBelow(canonicalRoot, canonicalPath);
@@ -250,8 +252,8 @@ namespace APIShared.ModSettings
 
         private static void EnsureNoReparsePoints(string root, string path)
         {
-            string canonicalRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string canonicalPath = Path.GetFullPath(path);
+            string canonicalRoot = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string canonicalPath = RuntimeFile.FullPath(path);
             if (!IsAtOrBelow(canonicalRoot, canonicalPath))
                 throw new InvalidDataException("Preset path leaves its provider directory.");
             string relative = canonicalPath.Substring(canonicalRoot.Length)
@@ -260,16 +262,16 @@ namespace APIShared.ModSettings
             foreach (string segment in relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
             {
                 current = Path.Combine(current, segment);
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                if ((PersonalDataIO.Attributes(current) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("Preset paths may not traverse reparse points.");
             }
         }
 
         private static void EnsureExistingPathSegmentsNoReparse(string root, string path)
         {
-            string canonicalRoot = Path.GetFullPath(root)
+            string canonicalRoot = RuntimeFile.FullPath(root)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string canonicalPath = Path.GetFullPath(path);
+            string canonicalPath = RuntimeFile.FullPath(path);
             if (!IsAtOrBelow(canonicalRoot, canonicalPath))
                 throw new InvalidDataException("Preset path leaves its provider directory.");
             string relative = canonicalPath.Substring(canonicalRoot.Length)
@@ -280,9 +282,9 @@ namespace APIShared.ModSettings
                 StringSplitOptions.RemoveEmptyEntries))
             {
                 current = Path.Combine(current, segment);
-                if (!Directory.Exists(current) && !File.Exists(current))
+                if (!PersonalDataIO.Exists(current, directory: true) && !PersonalDataIO.Exists(current))
                     break;
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                if ((PersonalDataIO.Attributes(current) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("Preset paths may not traverse reparse points.");
             }
         }

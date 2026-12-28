@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,7 +40,7 @@ namespace APIShared.Workshop.Install
             var snapshot = Read(paths, id, expectedTransaction, expectedInventory);
             string receipt = paths.Receipt(id);
             InstallTree.CheckUnlinked(receipt);
-            if (Directory.Exists(receipt) || InstallTree.FileHash(receipt) != snapshot.PreviousReceipt)
+            if (RuntimeDirectory.Exists(receipt) || InstallTree.FileHash(receipt) != snapshot.PreviousReceipt)
                 throw new InvalidDataException("Installed receipt changed for item " + id + ". Confirm the package again.");
             for (int index = 0; index < snapshot.Roots.Length; index++)
                 VerifyRoot(Path.Combine(paths.Container(id), Number(index)), snapshot.Plan.Targets[index], snapshot.Plan.TransactionId, snapshot.Roots[index]);
@@ -50,15 +53,15 @@ namespace APIShared.Workshop.Install
             string inventory = Path.Combine(container, Name);
             foreach (string name in new[] { Name, InstallPlanFile.Name, InstallPlanFile.ReceiptName, InstallTree.CompleteName })
                 InstallTree.CheckUnlinked(Path.Combine(container, name));
-            if (!File.Exists(inventory))
+            if (!RuntimeFile.Exists(inventory))
                 throw new InvalidDataException("Prepared files lack a verification inventory. Confirm the package again.");
             if (expectedInventory != null && InstallTree.Sha256(inventory) != expectedInventory)
                 throw new InvalidDataException("Prepared verification inventory changed for item " + id + ".");
-            string[] lines = File.ReadAllLines(inventory);
+            string[] lines = RuntimeFile.ReadAllLines(inventory);
             var plan = InstallPlanFile.Read(container);
             if (lines.Length < 4 || lines[0] != Protocol || plan.WorkshopId != id ||
                 expectedTransaction != null && expectedTransaction != plan.TransactionId ||
-                File.ReadAllText(Path.Combine(container, InstallTree.CompleteName)).Trim() != plan.TransactionId ||
+                RuntimeFile.ReadAllText(Path.Combine(container, InstallTree.CompleteName)).Trim() != plan.TransactionId ||
                 InstallTree.Sha256(Path.Combine(container, InstallPlanFile.Name)) != lines[1] ||
                 InstallTree.FileHash(Path.Combine(container, InstallPlanFile.ReceiptName)) != lines[2] ||
                 (plan.Action == "install") != Hash(lines[2]))
@@ -82,7 +85,7 @@ namespace APIShared.Workshop.Install
         internal static void VerifyLegacyRecovery(InstallPaths paths, InstallPlanFile plan, IList<string> roots)
         {
             string container = paths.Container(plan.WorkshopId);
-            if (File.Exists(Path.Combine(container, Name)))
+            if (RuntimeFile.Exists(Path.Combine(container, Name)))
             {
                 var snapshot = Read(paths, plan.WorkshopId, plan.TransactionId, null);
                 for (int index = 0; index < roots.Count; index++)
@@ -93,7 +96,7 @@ namespace APIShared.Workshop.Install
             // payload with no mutable keep entries. Otherwise recovery must use the backups.
             string receipt = Path.Combine(container, InstallPlanFile.ReceiptName);
             InstallTree.CheckUnlinked(receipt);
-            var value = APIShared.Internal.DependencyFreeJson.Parse(File.ReadAllText(receipt)) as Dictionary<string, object>;
+            var value = APIShared.Internal.DependencyFreeJson.Parse(RuntimeFile.ReadAllText(receipt)) as Dictionary<string, object>;
             if (value == null || !value.TryGetValue("Files", out object rows) || !(rows is List<object> entries) || entries.Count == 0)
                 throw new InvalidDataException("Old Workshop journal has no usable file inventory.");
             var files = plan.Targets.Select(_ => new Dictionary<string, InstallFile>(StringComparer.OrdinalIgnoreCase)).ToArray();
@@ -134,7 +137,7 @@ namespace APIShared.Workshop.Install
                 if (allowCarriedFiles && !string.Equals(Path.GetFileName(relative), InstallKeep.ListName, StringComparison.OrdinalIgnoreCase) &&
                     InstallKeep.Covers(kept, relative)) continue;
                 string file = Path.Combine(directory, InstallTree.Native(relative));
-                if (!expected.TryGetValue(relative, out var entry) || new FileInfo(file).Length != entry.Size || InstallTree.Sha256(file) != entry.Sha256)
+                if (!expected.TryGetValue(relative, out var entry) || new RuntimeFileInfo(file).Length != entry.Size || InstallTree.Sha256(file) != entry.Sha256)
                     throw new InvalidDataException("Prepared file changed: " + target + "/" + relative + ".");
             }
         }
@@ -191,7 +194,7 @@ namespace APIShared.Workshop.Install
             var lines = new List<string> { RequestProtocol, batch };
             foreach (ulong id in ids)
             {
-                if (Find(paths, id, out _) || File.Exists(paths.Request(id)) || File.Exists(paths.Journal(id)))
+                if (Find(paths, id, out _) || RuntimeFile.Exists(paths.Request(id)) || RuntimeFile.Exists(paths.Journal(id)))
                     throw new InvalidOperationException("Item already has an installation request: " + id + ".");
                 var plan = InstallInventory.Verify(paths, id).Plan;
                 string inventory = InstallTree.Sha256(Path.Combine(paths.Container(id), InstallInventory.Name));
@@ -199,7 +202,7 @@ namespace APIShared.Workshop.Install
             }
             string request = PendingPath(paths, batch);
             InstallTree.CheckUnlinked(request);
-            Directory.CreateDirectory(Requests(paths));
+            RuntimeDirectory.CreateDirectory(Requests(paths));
             Step("before-publish");
             InstallTree.WriteAtomic(request, string.Join("\r\n", lines) + "\r\n");
             Step("published");
@@ -214,7 +217,7 @@ namespace APIShared.Workshop.Install
 
         internal static bool Withdraw(InstallPaths paths, Request batch)
         {
-            if (Directory.Exists(ActivePath(paths, batch.Id)))
+            if (RuntimeDirectory.Exists(ActivePath(paths, batch.Id)))
                 throw new InvalidOperationException("An interrupted installation of this group must be recovered first.");
             Discard(paths, batch);
             return true;
@@ -223,28 +226,28 @@ namespace APIShared.Workshop.Install
         internal static string[] Pending(InstallPaths paths)
         {
             InstallTree.CheckUnlinked(Requests(paths));
-            return Directory.Exists(Requests(paths)) ? Directory.GetFiles(Requests(paths), "*.batch") : new string[0];
+            return RuntimeDirectory.Exists(Requests(paths)) ? RuntimeDirectory.GetFiles(Requests(paths), "*.batch") : new string[0];
         }
 
         internal static string[] Active(InstallPaths paths, bool permitLinkedInspection = false)
         {
             if (!permitLinkedInspection) InstallTree.CheckUnlinked(Transactions(paths));
-            return Directory.Exists(Transactions(paths))
-                ? Directory.GetDirectories(Transactions(paths)).Where(dir => Guid.TryParseExact(Path.GetFileName(dir), "N", out _)).ToArray()
+            return RuntimeDirectory.Exists(Transactions(paths))
+                ? RuntimeDirectory.GetDirectories(Transactions(paths)).Where(dir => Guid.TryParseExact(Path.GetFileName(dir), "N", out _)).ToArray()
                 : new string[0];
         }
 
         internal static void CleanAbandoned(InstallPaths paths, Action<string> log)
         {
             string directory = Transactions(paths);
-            if (!Directory.Exists(directory)) return;
-            foreach (string path in Directory.GetDirectories(directory))
+            if (!RuntimeDirectory.Exists(directory)) return;
+            foreach (string path in RuntimeDirectory.GetDirectories(directory))
             {
                 string name = Path.GetFileName(path);
                 string extension = Path.GetExtension(name);
                 string id = Path.GetFileNameWithoutExtension(name);
                 if (!Guid.TryParseExact(id, "N", out _) || extension != ".done" && extension != ".tmp") continue;
-                if (extension == ".tmp" && File.Exists(PendingPath(paths, id))) continue;
+                if (extension == ".tmp" && RuntimeFile.Exists(PendingPath(paths, id))) continue;
                 try { InstallTree.Delete(path); }
                 catch (IOException ex) { log("Workshop group staging cleanup deferred: " + ex.Message); }
                 catch (UnauthorizedAccessException ex) { log("Workshop group staging cleanup deferred: " + ex.Message); }
@@ -254,7 +257,7 @@ namespace APIShared.Workshop.Install
         private static Request ReadRequest(string path)
         {
             InstallTree.CheckUnlinked(path);
-            string content = File.ReadAllText(path);
+            string content = RuntimeFile.ReadAllText(path);
             var lines = new List<string>();
             using (var reader = new StringReader(content))
                 for (string line = reader.ReadLine(); line != null; line = reader.ReadLine()) lines.Add(line);
@@ -293,14 +296,14 @@ namespace APIShared.Workshop.Install
                     throw new InvalidDataException("Multiple packages in the group claim the same installation folder.");
                 InstallTree.CheckUnlinked(draft);
                 InstallTree.Delete(draft);
-                Directory.CreateDirectory(Path.Combine(draft, "n"));
-                Directory.CreateDirectory(Path.Combine(draft, "b"));
+                RuntimeDirectory.CreateDirectory(Path.Combine(draft, "n"));
+                RuntimeDirectory.CreateDirectory(Path.Combine(draft, "b"));
                 var changes = new List<Change>();
                 foreach (var plan in plans) Prepare(paths, plan, draft, changes);
                 Step("prepared");
                 WriteJournal(draft, request, changes);
                 Mark(draft, Prepared);
-                Directory.Move(draft, active);
+                RuntimeDirectory.Move(draft, active);
                 Step("journal");
                 changes = ReadJournal(paths, active);
                 foreach (var change in changes) Apply(change);
@@ -312,7 +315,7 @@ namespace APIShared.Workshop.Install
             }
             catch (Exception ex) when (!(ex is InstallCrashSimulation))
             {
-                if (active != null && Directory.Exists(active))
+                if (active != null && RuntimeDirectory.Exists(active))
                 {
                     try
                     {
@@ -345,10 +348,10 @@ namespace APIShared.Workshop.Install
             string directory = Path.Combine(paths.Work, "restart", batch);
             try
             {
-                if (!Directory.Exists(directory)) return;
+                if (!RuntimeDirectory.Exists(directory)) return;
                 string path = Path.Combine(directory, "claimed");
                 InstallTree.CheckUnlinked(path);
-                if (!File.Exists(path)) InstallTree.WriteAtomic(path, batch + "\r\n");
+                if (!RuntimeFile.Exists(path)) InstallTree.WriteAtomic(path, batch + "\r\n");
             }
             catch (IOException ex) { log("Workshop restart claim could not be recorded: " + ex.Message); }
             catch (UnauthorizedAccessException ex) { log("Workshop restart claim could not be recorded: " + ex.Message); }
@@ -367,20 +370,20 @@ namespace APIShared.Workshop.Install
                 string parent = paths.Target(move.ParentRoot);
                 if (!sourceFingerprints.ContainsKey(parent)) sourceFingerprints.Add(parent, Fingerprint(parent));
                 InstallTree.CheckUnlinked(source);
-                if (File.Exists(target) || Directory.Exists(target))
+                if (RuntimeFile.Exists(target) || RuntimeDirectory.Exists(target))
                     throw new IOException("An independent folder appeared at " + move.Target + ". Confirm a new installation plan.");
                 if (move.SourceInfoHash == Missing)
                 {
-                    if (File.Exists(source) || Directory.Exists(source))
+                    if (RuntimeFile.Exists(source) || RuntimeDirectory.Exists(source))
                         throw new IOException("An old plugin folder appeared at " + move.Source + ". Confirm a new installation plan.");
                     // Uninstall parks persist entries under the old root. They still
                     // belong to this package, and the same transaction retires that parking.
                     string parkedParent = paths.Park(plan.PackageId, move.ParentRoot);
                     string parkedSource = Path.Combine(parkedParent, InstallTree.Native(move.SourcePrefix));
                     InstallTree.CheckUnlinked(parkedSource);
-                    if (File.Exists(parkedSource))
+                    if (RuntimeFile.Exists(parkedSource))
                         throw new IOException("A file occupies the parked migration folder: " + move.Source);
-                    if (Directory.Exists(parkedSource))
+                    if (RuntimeDirectory.Exists(parkedSource))
                     {
                         if (!sourceFingerprints.ContainsKey(parkedParent))
                             sourceFingerprints.Add(parkedParent, Fingerprint(parkedParent));
@@ -419,23 +422,23 @@ namespace APIShared.Workshop.Install
                 bool migrate = migrationSources.TryGetValue(relative, out string migrationSource);
                 if (moves.ContainsKey(relative) && (root.Before != Missing || migrate && parking.Before != Missing))
                     throw new IOException("A competing folder appeared during migration: " + relative);
-                if (File.Exists(target) || File.Exists(park)) throw new IOException("Expected an installation folder at " + relative + ".");
+                if (RuntimeFile.Exists(target) || RuntimeFile.Exists(park)) throw new IOException("Expected an installation folder at " + relative + ".");
                 if (install)
                 {
                     string staged = Path.Combine(container, Number(index));
                     InstallTree.CheckUnlinked(staged);
-                    Directory.Move(staged, root.Candidate);
+                    RuntimeDirectory.Move(staged, root.Candidate);
                     var files = snapshot.Roots[index];
                     InstallInventory.VerifyRoot(root.Candidate, relative, plan.TransactionId, files);
-                    if (File.Exists(Path.Combine(root.Candidate, InstallKeep.StateName)) || File.Exists(Path.Combine(root.Candidate, InstallTree.CompleteName)))
+                    if (RuntimeFile.Exists(Path.Combine(root.Candidate, InstallKeep.StateName)) || RuntimeFile.Exists(Path.Combine(root.Candidate, InstallTree.CompleteName)))
                         throw new InvalidDataException("Unexpected installer metadata in " + relative + ".");
-                    string source = migrate ? migrationSource : Directory.Exists(target) ? target : Directory.Exists(park) ? park : null;
+                    string source = migrate ? migrationSource : RuntimeDirectory.Exists(target) ? target : RuntimeDirectory.Exists(park) ? park : null;
                     InstallKeep.CarryOver(source, root.Candidate, null, file => files[file.Path] = file,
                         sourcePrefix: migrate ? moves[relative].SourcePrefix + "/" : "");
                     root.After = Fingerprint(root.Candidate);
                     InstallInventory.VerifyRoot(root.Candidate, relative, plan.TransactionId, files);
                 }
-                else if (Directory.Exists(target))
+                else if (RuntimeDirectory.Exists(target))
                 {
                     InstallKeep.Park(target, parking.Candidate);
                     parking.After = Fingerprint(parking.Candidate);
@@ -451,7 +454,7 @@ namespace APIShared.Workshop.Install
                 throw new IOException("Installed receipt changed for item " + plan.WorkshopId + ".");
             if (plan.Action == "install")
             {
-                File.Move(Path.Combine(container, InstallPlanFile.ReceiptName), receipt.Candidate);
+                RuntimeFile.Move(Path.Combine(container, InstallPlanFile.ReceiptName), receipt.Candidate);
                 receipt.After = "f:" + snapshot.Receipt;
                 AssertFingerprint(receipt.Candidate, receipt.After);
             }
@@ -484,8 +487,8 @@ namespace APIShared.Workshop.Install
         private static string Fingerprint(string path)
         {
             InstallTree.CheckUnlinked(path);
-            if (File.Exists(path)) return "f:" + InstallTree.Sha256(path);
-            if (!Directory.Exists(path)) return Missing;
+            if (RuntimeFile.Exists(path)) return "f:" + InstallTree.Sha256(path);
+            if (!RuntimeDirectory.Exists(path)) return Missing;
             var text = new StringBuilder();
             foreach (string relative in InstallTree.Files(path, includeMetadata: true))
                 text.Append(Number(relative.Length)).Append(':').Append(relative).Append(InstallTree.Sha256(Path.Combine(path, InstallTree.Native(relative))));
@@ -499,7 +502,7 @@ namespace APIShared.Workshop.Install
         private static void WriteJournal(string draft, Request request, List<Change> changes)
         {
             InstallTree.CheckUnlinked(request.Path);
-            if (!string.Equals(File.ReadAllText(request.Path), request.Content, StringComparison.Ordinal))
+            if (!string.Equals(RuntimeFile.ReadAllText(request.Path), request.Content, StringComparison.Ordinal))
                 throw new InvalidDataException("Workshop group request changed during preparation: " + request.Path + ".");
             InstallTree.WriteDurable(Path.Combine(draft, RequestName), request.Content);
             var lines = changes.Select(change => change.Relative + "\t" + change.Before + "\t" + change.After);
@@ -512,7 +515,7 @@ namespace APIShared.Workshop.Install
             string path = Path.Combine(directory, JournalName);
             InstallTree.CheckUnlinked(path);
             if (!HasMark(directory, Prepared)) throw new InvalidDataException("Workshop journal is missing its preparation seal: " + path + ".");
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = RuntimeFile.ReadAllLines(path);
             if (lines.Length < 3 || lines[0] != JournalProtocol || lines[1] != InstallTree.Sha256(Path.Combine(directory, RequestName)))
                 throw new InvalidDataException("Invalid Workshop group journal " + path + ".");
             var changes = new List<Change>();
@@ -561,9 +564,9 @@ namespace APIShared.Workshop.Install
         {
             InstallTree.CheckUnlinked(source);
             InstallTree.CheckUnlinked(destination);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            if (fingerprint.StartsWith("d:", StringComparison.Ordinal)) Directory.Move(source, destination);
-            else File.Move(source, destination);
+            RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(destination));
+            if (fingerprint.StartsWith("d:", StringComparison.Ordinal)) RuntimeDirectory.Move(source, destination);
+            else RuntimeFile.Move(source, destination);
         }
 
         private static void Restore(Change change)
@@ -593,8 +596,8 @@ namespace APIShared.Workshop.Install
         {
             string marker = Path.Combine(directory, phase);
             InstallTree.CheckUnlinked(marker);
-            if (!File.Exists(marker)) return false;
-            if (File.ReadAllText(marker).Trim() != InstallTree.Sha256(Path.Combine(directory, JournalName)))
+            if (!RuntimeFile.Exists(marker)) return false;
+            if (RuntimeFile.ReadAllText(marker).Trim() != InstallTree.Sha256(Path.Combine(directory, JournalName)))
                 throw new InvalidDataException("Damaged Workshop transaction phase marker: " + marker + ".");
             return true;
         }
@@ -630,7 +633,7 @@ namespace APIShared.Workshop.Install
                 Discard(paths, request);
                 string retired = directory + ".done";
                 InstallTree.CheckUnlinked(retired);
-                Directory.Move(directory, retired);
+                RuntimeDirectory.Move(directory, retired);
                 Step("retired");
                 InstallTree.Delete(retired);
             }
@@ -649,7 +652,7 @@ namespace APIShared.Workshop.Install
                 string container = paths.Container(member.Item);
                 string marker = Path.Combine(container, InstallTree.CompleteName);
                 InstallTree.CheckUnlinked(marker);
-                if (File.Exists(marker) && File.ReadAllText(marker).Trim() == member.Plan) InstallTree.Delete(container);
+                if (RuntimeFile.Exists(marker) && RuntimeFile.ReadAllText(marker).Trim() == member.Plan) InstallTree.Delete(container);
             }
         }
     }

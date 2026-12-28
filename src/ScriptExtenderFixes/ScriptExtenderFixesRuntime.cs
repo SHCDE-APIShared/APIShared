@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using MonoMod.RuntimeDetour;
@@ -39,7 +40,7 @@ namespace APIShared.ScriptExtenderFixes
             {
                 Assembly assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a =>
                     a.GetType("UUIMGUI.Core.InitializationManager", false) != null);
-                string nativePath = Path.Combine(Path.GetDirectoryName(assembly.Location), "x86_64", "cimguiaio.dll");
+                string nativePath = Path.Combine(RuntimeFile.Parent(assembly.Location), "x86_64", "cimguiaio.dll");
                 string loadedNative;
                 using (var process = Process.GetCurrentProcess())
                     loadedNative = process.Modules.Cast<ProcessModule>().Single(m =>
@@ -153,9 +154,9 @@ namespace APIShared.ScriptExtenderFixes
         internal static bool SameContent(string expected, string loaded)
         {
             if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(loaded) ||
-                !File.Exists(expected) || !File.Exists(loaded)) return false;
-            using (var left = File.OpenRead(expected))
-            using (var right = File.OpenRead(loaded))
+                !RuntimeFile.Exists(expected) || !RuntimeFile.Exists(loaded)) return false;
+            using (var left = RuntimeFile.OpenRead(expected))
+            using (var right = RuntimeFile.OpenRead(loaded))
             {
                 long remaining = left.Length;
                 if (remaining != right.Length) return false;

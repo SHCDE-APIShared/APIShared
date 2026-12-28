@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using System;
 using System.Collections;
@@ -93,7 +95,7 @@ namespace APIShared.Workshop
             foreach (var file in inventory.Files)
             {
                 string path = Path.Combine(root, file.Key.Replace('/', Path.DirectorySeparatorChar));
-                if (!IsContainedWithoutLinks(root, path) || !File.Exists(path) || Hash(path) != file.Value)
+                if (!IsContainedWithoutLinks(root, path) || !RuntimeFile.Exists(path) || Hash(path) != file.Value)
                     throw new InvalidDataException("Workshop inventory payload mismatch: " + file.Key);
             }
         }
@@ -107,20 +109,20 @@ namespace APIShared.Workshop
 
         internal static string Hash(string path)
         {
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
                 return Sha256Hex.Of(stream).ToLowerInvariant();
         }
 
         internal static bool IsContainedWithoutLinks(string root, string path)
         {
-            root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            path = Path.GetFullPath(path);
+            root = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            path = RuntimeFile.FullPath(path);
             // The Windows SE updater uses -Path, so absolute wildcard paths are unsafe too.
             if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || path.IndexOfAny("*?[]".ToCharArray()) >= 0) return false;
-            for (string current = path; current != null; current = Path.GetDirectoryName(current))
+            for (string current = path; current != null; current = RuntimeFile.Parent(current))
             {
-                if ((File.Exists(current) || Directory.Exists(current)) &&
-                    (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return false;
+                if ((RuntimeFile.Exists(current) || RuntimeDirectory.Exists(current)) &&
+                    (RuntimeFile.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return false;
             }
             return true;
         }
@@ -142,7 +144,7 @@ namespace APIShared.Workshop
                 string staged = Path.Combine(stagedRoot, file.Key.Replace('/', Path.DirectorySeparatorChar));
                 if (!IsContainedWithoutLinks(installedRoot, target) || !IsContainedWithoutLinks(stagedRoot, staged))
                     throw new InvalidDataException("Linked or escaping Workshop path: " + file.Key);
-                if (File.Exists(staged) || !File.Exists(target)) continue;
+                if (RuntimeFile.Exists(staged) || !RuntimeFile.Exists(target)) continue;
                 if (!file.Value.Contains(Hash(target))) { warn("Preserved modified package file: " + target); continue; }
                 yield return target;
             }

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx.Logging;
 using System;
@@ -131,7 +132,8 @@ namespace APIShared.ModSettings
             string path,
             object rootViewModel)
         {
-            XDocument document = XDocument.Load(path, LoadOptions.None);
+            XDocument document;
+            using (var input = RuntimeFile.OpenRead(path)) document = XDocument.Load(input, LoadOptions.None);
             var result = new List<ModSettingsSearchEntry>();
             var keys = new HashSet<string>(StringComparer.Ordinal);
             var identities = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);

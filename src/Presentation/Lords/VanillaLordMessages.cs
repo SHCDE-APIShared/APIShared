@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using APIShared.Internal;
 using BepInEx.Logging;
 using SHCDESE.API.LowLevel;
@@ -218,8 +221,8 @@ namespace APIShared.Presentation
             anchors = default;
             try
             {
-                if (path == null || !File.Exists(path) || new FileInfo(path).Length != 16) return false;
-                using (var reader = new BinaryReader(File.OpenRead(path)))
+                if (path == null || !RuntimeFile.Exists(path) || new RuntimeFileInfo(path).Length != 16) return false;
+                using (var reader = new BinaryReader(RuntimeFile.OpenRead(path)))
                 {
                     if (reader.ReadInt32() != 0x314D4C41) return false;
                     anchors = new Anchors(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), "cache");
@@ -234,8 +237,8 @@ namespace APIShared.Presentation
             try
             {
                 if (path == null) return;
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (var writer = new BinaryWriter(File.Create(path)))
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(path));
+                using (var writer = new BinaryWriter(RuntimeFile.Create(path)))
                 { writer.Write(0x314D4C41); writer.Write(anchors.Base); writer.Write(anchors.Generic); writer.Write(anchors.BuiltIn); }
             }
             catch { /* A cache is an optional startup optimization, never a prerequisite. */ }

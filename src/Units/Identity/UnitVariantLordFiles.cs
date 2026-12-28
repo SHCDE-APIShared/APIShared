@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -198,12 +200,12 @@ namespace APIShared.Units
                     foreach (string dir in new[] { "CustomLords", "ExtendedLords" })
                     {
                         string folder = Path.Combine(lordFileRoot, dir);
-                        if (!Directory.Exists(folder)) continue;
-                        string file = Directory.GetFiles(folder, lordName + ".lordjson", SearchOption.AllDirectories)
+                        if (!RuntimeDirectory.Exists(folder)) continue;
+                        string file = RuntimeDirectory.GetFiles(folder, lordName + ".lordjson", SearchOption.AllDirectories)
                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
                         if (file == null) continue;
                         plan = new LordPlan();
-                        Translate(File.ReadAllText(file), plan, out _);
+                        Translate(RuntimeFile.ReadAllText(file), plan, out _);
                         if (!plan.HasVariants) plan = null;
                         else { plan.Count(); NativeApiLog.Info(log, "Lord '" + lordName + "' recruits troop variants: " + string.Join(", ",
                             plan.Variants.Where(f => f.Value.Any(v => v.HasValue)).Select(f => f.Key + "[" + string.Join(",",

@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using APIShared.GameModes;
 using APIShared.ModSettings;
 using APIShared.Networking;
@@ -713,7 +716,7 @@ namespace ExtendedData
                     if (!PreflightProviders(document, "map:" + contextId, MissionProviderScope.Map)) return;
                 }
                 mapSourceDocument = CloneDocument(document);
-                if (document != null) ModSettingsApplication.EnterContext(BuildRestartContext("map:" + (contextId ?? ""), document, File.Exists(contextId) ? contextId : null));
+                if (document != null) ModSettingsApplication.EnterContext(BuildRestartContext("map:" + (contextId ?? ""), document, RuntimeFile.Exists(contextId) ? contextId : null));
                 if (!trailSource.IsAvailable)
                     workingSourceContextId = document == null ? string.Empty : "map:" + (contextId ?? string.Empty);
                 SourcesChanged?.Invoke();
@@ -1046,7 +1049,7 @@ namespace ExtendedData
                 {
                     string contentFingerprint = "";
                     if (contentPath != null)
-                        using (var content = File.OpenRead(contentPath))
+                        using (var content = RuntimeFile.OpenRead(contentPath))
                             contentFingerprint = BitConverter.ToString(sha.ComputeHash(content));
                     byte[] digest = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(ModSettingsJson.Serialize(document) + contentFingerprint));
                     return identity + "|" + BitConverter.ToString(digest).Replace("-", "");
@@ -1167,7 +1170,7 @@ namespace ExtendedData
                     MissingModSaveChoice.Merge(document, original, choices);
                     string[] mentionedMods = document.Mods.Keys.ToArray();
                     APIShared.Internal.DevDiag.Log(() => "Captured Trail mod settings before save; mentioned=[" + string.Join(", ", mentionedMods) + "].");
-                    fullTrailPath = IOPath.GetFullPath(trailPath);
+                    fullTrailPath = RuntimeFile.FullPath(trailPath);
                 }
                 catch (Exception exception)
                 {
@@ -1217,12 +1220,12 @@ namespace ExtendedData
                 string sidecar = MissionLoader.GetTrailModSettingsPath(trailPath);
                 try
                 {
-                    if (!File.Exists(trailPath))
+                    if (!RuntimeFile.Exists(trailPath))
                         throw new FileNotFoundException("The game did not create the expected Trail mission.", trailPath);
                     if (include)
                     {
                         originalMakerSettings = CloneDocument(document);
-                        workingSourceContextId = "trail:" + IOPath.GetFullPath(sidecar);
+                        workingSourceContextId = "trail:" + RuntimeFile.FullPath(sidecar);
                         trailSource.Set(document, workingSourceContextId);
                     }
                     else
@@ -1254,7 +1257,7 @@ namespace ExtendedData
                     if (enabled) ApplyDocument(document, editable: true, preserveCurrentValues: true);
                     if (include)
                     {
-                        var info = new FileInfo(sidecar);
+                        var info = new RuntimeFileInfo(sidecar);
                         activeSidecarPath = sidecar;
                         activeSidecarLength = info.Length;
                         activeSidecarWriteTicks = info.LastWriteTimeUtc.Ticks;
@@ -1311,7 +1314,7 @@ namespace ExtendedData
                     foreach (var slot in slots)
                         slot.Presentation = TrailLordMediaStore.SelectMedia(slot.Presentation,
                             slot.Presentation?.SourceRoot != null);
-                    TrailLordMediaStore.Stage(slots.Select(x => x.Presentation), IOPath.GetDirectoryName(IOPath.GetFullPath(trailPath)));
+                    TrailLordMediaStore.Stage(slots.Select(x => x.Presentation), RuntimeFile.Parent(RuntimeFile.FullPath(trailPath)));
                 }
                 catch (Exception exception)
                 {
@@ -1342,7 +1345,7 @@ namespace ExtendedData
                 {
                     bool mapped = coopImportSourceBySelection.TryGetValue(row.Text1, out string source);
                     source = mapped ? source : IOPath.Combine(ConfigSettings.GetUserCustomTrailsPath(), row.Text1);
-                    if (mapped || File.Exists(IOPath.Combine(source, "cooptrail.json")))
+                    if (mapped || RuntimeFile.Exists(IOPath.Combine(source, "cooptrail.json")))
                     {
                         CoopTrailMakerSources.RequestImport(source,
                             () => manageTrailButtonOriginal(self, command),
@@ -1389,7 +1392,7 @@ namespace ExtendedData
                             HUD_IngameMenu.RestartSkirmishMapInfo restart;
                             // Keep both readers on the same source bytes; an external edit or
                             // replacement must not combine one setup with a different map.
-                            using (var sourceLock = File.OpenRead(pendingTrailMakerTrailPath))
+                            using (var sourceLock = RuntimeFile.OpenRead(pendingTrailMakerTrailPath))
                             {
                                 FileHeader container = MapFileManager.Instance.GetFileInfoFromFileName(
                                     pendingTrailMakerTrailPath, pendingTrailMakerTrailPath, 4, loadRestartInfo: true);
@@ -1628,8 +1631,8 @@ namespace ExtendedData
                     // Root-level markers can be remnants of a previous normal export.
                     try
                     {
-                        if (!File.Exists(IOPath.Combine(destination, "cooptrail.json")) ||
-                            !Directory.Exists(IOPath.Combine(destination, CoopTrailMakerSourceDirectory)))
+                        if (!RuntimeFile.Exists(IOPath.Combine(destination, "cooptrail.json")) ||
+                            !RuntimeDirectory.Exists(IOPath.Combine(destination, CoopTrailMakerSourceDirectory)))
                             CopyLordPresentationSources(source, destination);
                     }
                     catch (Exception error)
@@ -1830,7 +1833,7 @@ namespace ExtendedData
                         Name = source.SelectionName,
                         DisplayName = source.Manifest.DisplayName,
                         FullPath = packageRoot,
-                        workshopUploadInfoAvailable = File.Exists(IOPath.Combine(packageRoot, source.SelectionName + ".data")),
+                        workshopUploadInfoAvailable = RuntimeFile.Exists(IOPath.Combine(packageRoot, source.SelectionName + ".data")),
                     };
                     // Vanilla derives Count from the headers dictionary. Placeholder keys retain
                     // its existing length display and Short/Medium/Long Workshop categorisation.
@@ -1853,11 +1856,11 @@ namespace ExtendedData
                 if (string.IsNullOrWhiteSpace(folderName) ||
                     !string.Equals(folderName, IOPath.GetFileName(folderName), StringComparison.Ordinal))
                     return false;
-                string root = IOPath.GetFullPath(ConfigSettings.GetUserCustomTrailsPath());
-                string packageRoot = IOPath.GetFullPath(IOPath.Combine(root, folderName));
+                string root = RuntimeFile.FullPath(ConfigSettings.GetUserCustomTrailsPath());
+                string packageRoot = RuntimeFile.FullPath(IOPath.Combine(root, folderName));
                 string rootPrefix = root.TrimEnd(IOPath.DirectorySeparatorChar, IOPath.AltDirectorySeparatorChar) + IOPath.DirectorySeparatorChar;
                 return packageRoot.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(IOPath.Combine(packageRoot, "cooptrail.json"));
+                    RuntimeFile.Exists(IOPath.Combine(packageRoot, "cooptrail.json"));
             }
 
             private void UploadCoopTrailPackage(
@@ -1865,7 +1868,7 @@ namespace ExtendedData
                 MapFileManager.CustomTrailInfo trail,
                 bool includeModSettings)
             {
-                string source = IOPath.GetFullPath(IOPath.Combine(ConfigSettings.GetUserCustomTrailsPath(), trail.Name));
+                string source = RuntimeFile.FullPath(IOPath.Combine(ConfigSettings.GetUserCustomTrailsPath(), trail.Name));
                 CoopTrailPackage package = CoopTrailPackageCatalog.Load(source);
                 string uploadContent = ConfigSettings.GetWorkshopUploadContentPath();
                 string destination = IOPath.Combine(uploadContent, trail.Name);
@@ -1899,7 +1902,7 @@ namespace ExtendedData
 
                 string previewSource = IOPath.Combine(UnityEngine.Application.streamingAssetsPath, "WorkshopImages", previewName);
                 string uploadImage = IOPath.Combine(ConfigSettings.GetWorkshopUploadRootPath(), "Upload.png");
-                File.Copy(previewSource, uploadImage, true);
+                RuntimeFile.Copy(previewSource, uploadImage, true);
                 TextBox descriptionBox = page.FindName("WorkshopMapDescription") as TextBox;
                 Grid uploadPanel = page.FindName("UploadPanel") as Grid;
                 if (descriptionBox == null || uploadPanel == null)
@@ -1919,7 +1922,7 @@ namespace ExtendedData
                     delegate
                     {
                         ulong publishId = Platform_Workshop.Instance.GetPublishID();
-                        File.WriteAllText(
+                        RuntimeFile.WriteAllText(
                             IOPath.Combine(source, trail.Name + ".data"),
                             publishId + "\n0\n" + description);
                         trail.workshopUploadInfoAvailable = true;
@@ -1984,7 +1987,7 @@ namespace ExtendedData
 
             private IReadOnlyList<CoopTrailMakerSource> GetImportableCoopSources(bool includeWorkshop)
             {
-                string localRoot = IOPath.GetFullPath(ConfigSettings.GetUserCustomTrailsPath());
+                string localRoot = RuntimeFile.FullPath(ConfigSettings.GetUserCustomTrailsPath());
                 var roots = new List<string> { localRoot };
                 if (includeWorkshop)
                     roots.AddRange(APIShared.Internal.WorkshopContentPaths.GetSubscribedItemRoots(message =>
@@ -2026,7 +2029,7 @@ namespace ExtendedData
                 string source = coopImportSourceBySelection.TryGetValue(customFolderName, out string mappedSource)
                     ? mappedSource
                     : IOPath.Combine(ConfigSettings.GetUserCustomTrailsPath(), customFolderName);
-                bool coopPackage = File.Exists(IOPath.Combine(source, "cooptrail.json"));
+                bool coopPackage = RuntimeFile.Exists(IOPath.Combine(source, "cooptrail.json"));
                 string trailSource = GetCoopTrailMakerSource(source, coopPackage);
                 bool mappedImport = coopImportSourceBySelection.ContainsKey(customFolderName);
                 string vanillaImportFolder = mappedImport
@@ -2103,13 +2106,13 @@ namespace ExtendedData
                     if (prepared != null)
                     {
                         string trailMakerSource = prepared.TrailMakerSourceStaging;
-                        Directory.CreateDirectory(trailMakerSource);
+                        RuntimeDirectory.CreateDirectory(trailMakerSource);
                         exportOriginal(self, trailMakerSource);
                         TrailAuthoringSetup.NeutralizeExportCopies(trailMakerSource, ConfigSettings.Default_GameSpeed);
                         ExportSidecars(trailMakerSource);
                         WriteLordRequirements(trailMakerSource, makerRoot, makerRequirements);
                         TrailLordMediaStore.Stage(makerRequirements.Values.SelectMany(x => x).Select(x => x.Presentation), prepared.LordMediaStaging);
-                        if (IsMakerMediaEnabled()) File.WriteAllText(IOPath.Combine(trailMakerSource, MediaExportMarker), "enabled\r\n");
+                        if (IsMakerMediaEnabled()) RuntimeFile.WriteAllText(IOPath.Combine(trailMakerSource, MediaExportMarker), "enabled\r\n");
                         prepared.Publish(destination);
                         RemoveNormalTrailFiles(destination);
                         DebugLogHelper.LogInfo(log, "Published Coop Trail package [" + prepared.Package.Manifest.DisplayName +
@@ -2138,7 +2141,7 @@ namespace ExtendedData
                 IReadOnlyDictionary<string, IReadOnlyList<TrailLordSlot>> makerRequirements)
             {
                 string staging = IOPath.Combine(destination, ".trail-export-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(staging);
+                RuntimeDirectory.CreateDirectory(staging);
                 try
                 {
                     exportOriginal(self, staging);
@@ -2154,8 +2157,8 @@ namespace ExtendedData
                     TryFileOperation("remove temporary Trail export files", () =>
                     {
                         foreach (string trail in TrailAuthoringSetup.ExportFiles(staging))
-                            File.Delete(trail);
-                        Directory.Delete(staging);
+                            RuntimeFile.Delete(trail);
+                        RuntimeDirectory.Delete(staging);
                     });
                 }
             }
@@ -2167,7 +2170,7 @@ namespace ExtendedData
             {
                 IReadOnlyList<TrailLordSlot> slots = TrailLordRequirementSource.ReadForExport(
                     trailPath, restart, includedPlayerIds, IsMakerMediaEnabled(), approvals);
-                resolved[IOPath.GetFullPath(trailPath)] = slots;
+                resolved[RuntimeFile.FullPath(trailPath)] = slots;
                 return slots;
             }
 
@@ -2179,7 +2182,7 @@ namespace ExtendedData
             {
                 foreach (string trail in MakerTrailsInExportOrder(makerRoot))
                 {
-                    if (resolved.ContainsKey(IOPath.GetFullPath(trail)))
+                    if (resolved.ContainsKey(RuntimeFile.FullPath(trail)))
                         continue;
                     FileHeader header = MapFileManager.Instance.GetFileInfoFromFileName(
                         trail, trail, 4, loadRestartInfo: true);
@@ -2199,7 +2202,7 @@ namespace ExtendedData
                 for (int sourceIndex = 0; sourceIndex < 50; sourceIndex++)
                 {
                     string sourceTrail = IOPath.Combine(makerRoot, FRONT_ManageTrail.GetMakerFileName(sourceIndex) + ".trail");
-                    if (File.Exists(sourceTrail))
+                    if (RuntimeFile.Exists(sourceTrail))
                         yield return sourceTrail;
                 }
             }
@@ -2247,10 +2250,10 @@ namespace ExtendedData
 
             private void ExportSidecars(string destination)
             {
-                foreach (string stale in Directory.GetFiles(
+                foreach (string stale in RuntimeDirectory.GetFiles(
                     destination,
                     "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix))
-                    File.Delete(stale);
+                    RuntimeFile.Delete(stale);
 
                 int outputIndex = 0;
                 foreach (string sourceTrail in MakerTrailsInExportOrder(ConfigSettings.GetUserTrailMakerPath()))
@@ -2271,17 +2274,17 @@ namespace ExtendedData
             private static void WriteLordRequirements(string destination, string makerRoot,
                 IReadOnlyDictionary<string, IReadOnlyList<TrailLordSlot>> prepared)
             {
-                foreach (string stale in Directory.GetFiles(destination,
+                foreach (string stale in RuntimeDirectory.GetFiles(destination,
                     "Trail_Mission_*" + TrailLordRequirements.Suffix))
-                    File.Delete(stale);
+                    RuntimeFile.Delete(stale);
                 int outputIndex = 0;
                 foreach (string sourceTrail in MakerTrailsInExportOrder(makerRoot))
                 {
                     string target = IOPath.Combine(destination, FRONT_ManageTrail.GetMakerFileName(outputIndex) + ".trail");
                     outputIndex++;
-                    if (!prepared.TryGetValue(IOPath.GetFullPath(sourceTrail), out IReadOnlyList<TrailLordSlot> slots))
+                    if (!prepared.TryGetValue(RuntimeFile.FullPath(sourceTrail), out IReadOnlyList<TrailLordSlot> slots))
                         continue;
-                    if (!File.Exists(target))
+                    if (!RuntimeFile.Exists(target))
                         throw new FileNotFoundException("The exported Trail mission is missing.", target);
                     TrailLordRequirements.Create(target, slots).Write(target);
                 }
@@ -2296,14 +2299,14 @@ namespace ExtendedData
 
             private bool TryReadModSettingsForExport(string trailPath, out ModSettingsDefinition document)
             {
-                string fullTrailPath = IOPath.GetFullPath(trailPath);
+                string fullTrailPath = RuntimeFile.FullPath(trailPath);
                 if (capturedDocumentsByTrailPath.TryGetValue(fullTrailPath, out document))
                 {
                     APIShared.Internal.DevDiag.Log(() => $"Using synchronously captured Trail mod settings for export [{fullTrailPath}].");
                     return document != null;
                 }
                 string sidecar = MissionLoader.GetTrailModSettingsPath(fullTrailPath);
-                if (File.Exists(sidecar))
+                if (RuntimeFile.Exists(sidecar))
                 {
                     document = ModSettingsJson.Read(sidecar);
                     return true;
@@ -2319,14 +2322,14 @@ namespace ExtendedData
                     return;
                 TryFileOperation("clear Trail sidecars", () =>
                 {
-                    foreach (string sidecar in Directory.GetFiles(
+                    foreach (string sidecar in RuntimeDirectory.GetFiles(
                         ConfigSettings.GetUserTrailMakerPath(),
                         "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix))
-                        File.Delete(sidecar);
-                    foreach (string sidecar in Directory.GetFiles(
+                        RuntimeFile.Delete(sidecar);
+                    foreach (string sidecar in RuntimeDirectory.GetFiles(
                         ConfigSettings.GetUserTrailMakerPath(),
                         "Trail_Mission_*" + TrailLordRequirements.Suffix))
-                        File.Delete(sidecar);
+                        RuntimeFile.Delete(sidecar);
                     SetMakerCoopEnabled(false);
                     SetMakerMediaEnabled(false);
                     RefreshTrailMakerCoopCheckbox();
@@ -2401,15 +2404,15 @@ namespace ExtendedData
             private static string GetCoopMarkerPath(string root) => IOPath.Combine(root, "cooptrail.enabled");
 
             private static bool IsMakerCoopEnabled() =>
-                File.Exists(GetCoopMarkerPath(ConfigSettings.GetUserTrailMakerPath()));
+                RuntimeFile.Exists(GetCoopMarkerPath(ConfigSettings.GetUserTrailMakerPath()));
 
             private static void SetMakerCoopEnabled(bool value)
             {
                 string marker = GetCoopMarkerPath(ConfigSettings.GetUserTrailMakerPath());
                 if (value)
-                    File.WriteAllText(marker, "enabled\r\n", new System.Text.UTF8Encoding(false));
-                else if (File.Exists(marker))
-                    File.Delete(marker);
+                    RuntimeFile.WriteAllText(marker, "enabled\r\n", new System.Text.UTF8Encoding(false));
+                else if (RuntimeFile.Exists(marker))
+                    RuntimeFile.Delete(marker);
             }
 
             private void RefreshTrailMakerCoopCheckbox()
@@ -2422,20 +2425,20 @@ namespace ExtendedData
             private static void CopyCoopMarker(string source, string destination)
             {
                 string marker = GetCoopMarkerPath(source);
-                if (File.Exists(marker))
-                    File.Copy(marker, GetCoopMarkerPath(destination), true);
+                if (RuntimeFile.Exists(marker))
+                    RuntimeFile.Copy(marker, GetCoopMarkerPath(destination), true);
             }
 
             private static void CopyCoopPackage(string source, string destination)
             {
                 string manifest = IOPath.Combine(source, "cooptrail.json");
                 string missions = IOPath.Combine(source, "CoopMissions");
-                if (!File.Exists(manifest) || !Directory.Exists(missions))
+                if (!RuntimeFile.Exists(manifest) || !RuntimeDirectory.Exists(missions))
                     return;
-                File.Copy(manifest, IOPath.Combine(destination, "cooptrail.json"), true);
+                RuntimeFile.Copy(manifest, IOPath.Combine(destination, "cooptrail.json"), true);
                 CopyDirectory(missions, IOPath.Combine(destination, "CoopMissions"));
                 string trailMakerSource = IOPath.Combine(source, CoopTrailMakerSourceDirectory);
-                if (Directory.Exists(trailMakerSource))
+                if (RuntimeDirectory.Exists(trailMakerSource))
                     CopyDirectory(trailMakerSource, IOPath.Combine(destination, CoopTrailMakerSourceDirectory));
             }
 
@@ -2448,16 +2451,16 @@ namespace ExtendedData
 
             private static void RemoveNormalTrailFiles(string destination)
             {
-                foreach (string trail in Directory.GetFiles(destination, "*.trail"))
-                    File.Delete(trail);
-                foreach (string sidecar in Directory.GetFiles(
+                foreach (string trail in RuntimeDirectory.GetFiles(destination, "*.trail"))
+                    RuntimeFile.Delete(trail);
+                foreach (string sidecar in RuntimeDirectory.GetFiles(
                     destination,
                     "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix))
-                    File.Delete(sidecar);
-                foreach (string sidecar in Directory.GetFiles(
+                    RuntimeFile.Delete(sidecar);
+                foreach (string sidecar in RuntimeDirectory.GetFiles(
                     destination,
                     "Trail_Mission_*" + TrailLordRequirements.Suffix))
-                    File.Delete(sidecar);
+                    RuntimeFile.Delete(sidecar);
             }
 
             // A partial sidecar transfer must not look like a complete import or backup.
@@ -2471,25 +2474,25 @@ namespace ExtendedData
 
             private static void CopyDirectory(string source, string destination)
             {
-                Directory.CreateDirectory(destination);
-                foreach (string file in Directory.GetFiles(source))
-                    File.Copy(file, IOPath.Combine(destination, IOPath.GetFileName(file)), true);
-                foreach (string directory in Directory.GetDirectories(source))
+                RuntimeDirectory.CreateDirectory(destination);
+                foreach (string file in RuntimeDirectory.GetFiles(source))
+                    RuntimeFile.Copy(file, IOPath.Combine(destination, IOPath.GetFileName(file)), true);
+                foreach (string directory in RuntimeDirectory.GetDirectories(source))
                     CopyDirectory(directory, IOPath.Combine(destination, IOPath.GetFileName(directory)));
             }
 
             private static void RemoveCoopPackage(string destination)
             {
-                string root = IOPath.GetFullPath(destination);
+                string root = RuntimeFile.FullPath(destination);
                 string manifest = IOPath.Combine(root, "cooptrail.json");
                 string missions = IOPath.Combine(root, "CoopMissions");
                 string trailMakerSource = IOPath.Combine(root, CoopTrailMakerSourceDirectory);
-                if (File.Exists(manifest))
-                    File.Delete(manifest);
-                if (Directory.Exists(missions))
-                    Directory.Delete(missions, true);
-                if (Directory.Exists(trailMakerSource))
-                    Directory.Delete(trailMakerSource, true);
+                if (RuntimeFile.Exists(manifest))
+                    RuntimeFile.Delete(manifest);
+                if (RuntimeDirectory.Exists(missions))
+                    RuntimeDirectory.Delete(missions, true);
+                if (RuntimeDirectory.Exists(trailMakerSource))
+                    RuntimeDirectory.Delete(trailMakerSource, true);
             }
 
             private void ShowExportFailure(Exception exception)
@@ -2529,7 +2532,7 @@ namespace ExtendedData
                     try
                     {
                         var sidecar = MissionLoader.GetTrailModSettingsPath(ResolveCustomTrailHeader(trailName, missionId).filePath);
-                        var missing = File.Exists(sidecar)
+                        var missing = RuntimeFile.Exists(sidecar)
                             ? GetMissingMentionedMods(MissionSettingsMigration.Migrate(ModSettingsJson.Read(sidecar)))
                             : Array.Empty<string>();
                         if (missing.Length != 0)
@@ -3263,9 +3266,9 @@ namespace ExtendedData
                 if (header == null || string.IsNullOrWhiteSpace(header.filePath))
                     throw new InvalidDataException("The Custom Trail mission could not be resolved.");
 
-                string trailPath = IOPath.GetFullPath(header.filePath);
+                string trailPath = RuntimeFile.FullPath(header.filePath);
                 if (!string.Equals(IOPath.GetExtension(trailPath), ".trail", StringComparison.OrdinalIgnoreCase) ||
-                    !File.Exists(trailPath))
+                    !RuntimeFile.Exists(trailPath))
                 {
                     throw new InvalidDataException("The resolved Custom Trail mission has no valid .trail file.");
                 }
@@ -3892,7 +3895,7 @@ namespace ExtendedData
                 trailMakerWorkingSnapshots = CaptureCurrentSnapshots(FindCompatibleViewModels());
                 trailMakerTrailPath = string.IsNullOrWhiteSpace(trailPath)
                     ? null
-                    : IOPath.GetFullPath(trailPath);
+                    : RuntimeFile.FullPath(trailPath);
                 trailMakerAuthoringActive = true;
             }
 
@@ -3914,12 +3917,12 @@ namespace ExtendedData
             private bool EnterSidecar(string trailPath, bool editable, bool previewOnly = false, bool authoring = false)
             {
                 string sidecar = MissionLoader.GetTrailModSettingsPath(trailPath);
-                bool exists = File.Exists(sidecar);
+                bool exists = RuntimeFile.Exists(sidecar);
                 long length = -1;
                 long writeTicks = 0;
                 if (exists)
                 {
-                    var info = new FileInfo(sidecar);
+                    var info = new RuntimeFileInfo(sidecar);
                     length = info.Length;
                     writeTicks = info.LastWriteTimeUtc.Ticks;
                 }
@@ -3943,7 +3946,7 @@ namespace ExtendedData
                     if (authoring) originalMakerSettings = CloneDocument(document);
                     if (!PreflightProviders(document, sidecar)) return exists;
                     trailSource.Clear();
-                    workingSourceContextId = "trail:" + IOPath.GetFullPath(sidecar);
+                    workingSourceContextId = "trail:" + RuntimeFile.FullPath(sidecar);
                     return trailSource.Activate(exists ? document : null, workingSourceContextId, () =>
                     {
                         ModSettingsApplication.EnterContext(BuildRestartContext(workingSourceContextId, document, trailPath));
@@ -4125,13 +4128,13 @@ namespace ExtendedData
             private List<string> CopySidecars(string source, string destination, bool overwrite)
             {
                 var skipped = new List<string>();
-                if (!Directory.Exists(source) || !Directory.Exists(destination))
+                if (!RuntimeDirectory.Exists(source) || !RuntimeDirectory.Exists(destination))
                     return skipped;
-                foreach (string trail in Directory.GetFiles(source, "*.trail"))
+                foreach (string trail in RuntimeDirectory.GetFiles(source, "*.trail"))
                 {
                     var sidecars = new List<string> { MissionLoader.GetTrailModSettingsPath(trail) };
                     string requirements = TrailLordRequirements.SidecarPath(trail);
-                    if (File.Exists(requirements))
+                    if (RuntimeFile.Exists(requirements))
                     {
                         string problem = null;
                         try
@@ -4152,16 +4155,16 @@ namespace ExtendedData
                     }
                     foreach (string sidecar in sidecars)
                     {
-                        if (!File.Exists(sidecar))
+                        if (!RuntimeFile.Exists(sidecar))
                             continue;
                         string target = IOPath.Combine(destination, IOPath.GetFileName(sidecar));
-                        if (!overwrite && File.Exists(target))
+                        if (!overwrite && RuntimeFile.Exists(target))
                         {
                             skipped.Add(IOPath.GetFileName(sidecar));
                             TrailLog.Warning(log, "ExtendedData/TrailMissionSettingsCoordinator/CopySidecars.kept-existing-sidecar-instead", $"Kept existing sidecar [{target}] instead of importing [{sidecar}].");
                             continue;
                         }
-                        File.Copy(sidecar, target, overwrite);
+                        RuntimeFile.Copy(sidecar, target, overwrite);
                     }
                 }
                 return skipped;
@@ -4170,18 +4173,18 @@ namespace ExtendedData
             private void DeleteOrphanMakerSidecars()
             {
                 string root = ConfigSettings.GetUserTrailMakerPath();
-                foreach (string sidecar in Directory.GetFiles(
+                foreach (string sidecar in RuntimeDirectory.GetFiles(
                     root,
                     "Trail_Mission_*" + MissionLoader.ModSettingsFileSuffix))
                 {
-                    if (!File.Exists(MissionLoader.GetTrailPathFromModSettingsPath(sidecar)))
-                        File.Delete(sidecar);
+                    if (!RuntimeFile.Exists(MissionLoader.GetTrailPathFromModSettingsPath(sidecar)))
+                        RuntimeFile.Delete(sidecar);
                 }
-                foreach (string sidecar in Directory.GetFiles(root, "Trail_Mission_*" + TrailLordRequirements.Suffix))
+                foreach (string sidecar in RuntimeDirectory.GetFiles(root, "Trail_Mission_*" + TrailLordRequirements.Suffix))
                 {
                     string trail = sidecar.Substring(0, sidecar.Length - TrailLordRequirements.Suffix.Length) + ".trail";
-                    if (!File.Exists(trail))
-                        File.Delete(sidecar);
+                    if (!RuntimeFile.Exists(trail))
+                        RuntimeFile.Delete(sidecar);
                 }
             }
 
@@ -4234,7 +4237,7 @@ namespace ExtendedData
 
                 private static string Normalize(string value)
                 {
-                    try { return IOPath.GetFullPath(value ?? string.Empty); }
+                    try { return RuntimeFile.FullPath(value ?? string.Empty); }
                     catch { return value ?? string.Empty; }
                 }
             }

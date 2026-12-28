@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,10 +27,11 @@ namespace APIShared.DependencyBootstrap
                 var own = typeof(PairActivation).Assembly;
                 var assemblies = AppDomain.CurrentDomain.GetAssemblies();
                 bool probe = assemblies.Any(a => a.GetName().Name == "DependencyBootstrapProbe.Patcher") ||
-                    File.Exists(Path.Combine(BepInEx.Paths.PatcherPluginPath, "DependencyBootstrapProbe.Patcher.dll"));
+                    RuntimeFile.Exists(Path.Combine(BepInEx.Paths.PatcherPluginPath, "DependencyBootstrapProbe.Patcher.dll"));
                 int instances = assemblies.Count(a => a.GetName().Name == "APIShared.DependencyBootstrap");
                 pair.VerifyBootstrap(own.Location, instances, probe);
-                using (var diskModule = ModuleDefinition.ReadModule(own.Location))
+                using (var input = RuntimeFile.OpenRead(own.Location))
+                using (var diskModule = ModuleDefinition.ReadModule(input))
                     if (diskModule.Mvid != own.ManifestModule.ModuleVersionId)
                         throw new InvalidOperationException("Loaded bootstrap differs from current file");
                 // Inspect metadata only. Renamed copies must not evade the ownership gate.
@@ -52,15 +54,23 @@ namespace APIShared.DependencyBootstrap
                         throw new InvalidDataException("Invalid bootstrap file: " + file);
                     continue;
                 }
-                var name = AssemblyName.GetAssemblyName(file).Name;
+                string name;
+                if (!RuntimeFile.Long(file)) name = AssemblyName.GetAssemblyName(file).Name;
+                else
+                {
+                    // Inspect the same path through a stream when the CLR metadata reader cannot open it.
+                    using (var input = RuntimeFile.OpenRead(file))
+                    using (var metadata = AssemblyDefinition.ReadAssembly(input))
+                        name = metadata.Name.Name;
+                }
                 if (name == "DependencyBootstrapProbe.Patcher" ||
-                    (name == "APIShared.DependencyBootstrap" && !string.Equals(Path.GetFullPath(file), Path.GetFullPath(ownPath), StringComparison.OrdinalIgnoreCase)))
+                    (name == "APIShared.DependencyBootstrap" && !string.Equals(RuntimeFile.FullPath(file), RuntimeFile.FullPath(ownPath), StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Competing bootstrap file: " + file);
             }
         }
         private static bool HasClrDirectory(string path)
         {
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
             using (var reader = new BinaryReader(stream))
             {
                 if (stream.Length < 64 || reader.ReadUInt16() != 0x5a4d) throw new BadImageFormatException(path);
@@ -120,15 +130,15 @@ namespace APIShared.DependencyBootstrap
         }
         private static IEnumerable<string> PatcherFiles(string directory)
         {
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            if ((RuntimeFile.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException("Linked patcher directory; ownership unclear");
-            foreach (string file in Directory.GetFiles(directory, "*.dll"))
+            foreach (string file in RuntimeDirectory.GetFiles(directory, "*.dll"))
             {
-                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                if ((RuntimeFile.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException("Linked patcher file; ownership unclear");
                 yield return file;
             }
-            foreach (string child in Directory.GetDirectories(directory))
+            foreach (string child in RuntimeDirectory.GetDirectories(directory))
                 foreach (string file in PatcherFiles(child)) yield return file;
         }
 

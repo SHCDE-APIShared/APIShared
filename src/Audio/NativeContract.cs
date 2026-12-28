@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using Iced.Intel;
 using RedBird.Abstractions.Hooks;
 using RedBird.Backends.NativeX64;
@@ -69,7 +70,7 @@ namespace APIShared.Audio
 
         internal static string HashFile(string path)
         {
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
                 return Sha256Hex.Of(stream);
         }
 

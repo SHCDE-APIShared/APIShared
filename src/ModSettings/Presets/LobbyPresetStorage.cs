@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx.Logging;
 using MessagePack;
@@ -40,7 +41,7 @@ namespace APIShared.ModSettings
         {
             try
             {
-                if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
+                if ((PersonalDataIO.Attributes(path) & FileAttributes.Directory) != 0)
                     throw new IOException("Settings file path is a directory: " + path);
                 return true;
             }
@@ -54,17 +55,17 @@ namespace APIShared.ModSettings
         /// <summary>Atomically replaces the file; failures are logged and counted. Returns whether the payload was published.</summary>
         internal bool Write(Dictionary<string, byte[]> payload)
         {
-            string directory = Path.GetDirectoryName(filePath);
-            string temporaryPath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
+            string directory = RuntimeFile.Parent(filePath);
+            string temporaryPath = Path.Combine(directory, Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
             bool ownsTemporaryFile = false;
             int publishAttempts = 0;
             try
             {
                 ValidateWritePath();
-                Directory.CreateDirectory(directory);
+                PersonalDataIO.EnsureDirectory(directory);
                 ValidateWritePath();
                 byte[] bytes = MessagePackSerializer.Serialize(payload);
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var stream = PersonalDataIO.CreateNew(temporaryPath))
                 {
                     ownsTemporaryFile = true;
                     stream.Write(bytes, 0, bytes.Length);
@@ -110,8 +111,8 @@ namespace APIShared.ModSettings
             {
                 try
                 {
-                    if (ownsTemporaryFile && File.Exists(temporaryPath))
-                        File.Delete(temporaryPath);
+                    if (ownsTemporaryFile && PersonalDataIO.Exists(temporaryPath))
+                        PersonalDataIO.Delete(temporaryPath);
                 }
                 catch (Exception exception)
                 {
@@ -126,7 +127,7 @@ namespace APIShared.ModSettings
         private void ValidateWritePath()
         {
             if (validationRoot != null)
-                ModSettingsPresetCatalog.ValidatePersonalWritePath(validationRoot, Path.GetDirectoryName(filePath), filePath);
+                ModSettingsPresetCatalog.ValidatePersonalWritePath(validationRoot, RuntimeFile.Parent(filePath), filePath);
         }
 
         internal bool TryRead(out Dictionary<string, byte[]> payload)
@@ -139,7 +140,10 @@ namespace APIShared.ModSettings
             try
             {
                 payload = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(
-                    File.ReadAllBytes(readPath));
+                    PersonalDataIO.IsLong(readPath)
+                        ? PersonalDataIO.ReadOptional(PersonalDataIO.Normalize(readPath), int.MaxValue)
+                            ?? throw new FileNotFoundException("Missing settings file.", readPath)
+                        : RuntimeFile.ReadAllBytes(readPath));
                 return payload != null;
             }
             catch (Exception exception)
@@ -151,29 +155,50 @@ namespace APIShared.ModSettings
             }
         }
 
-        internal void BackupCorruptFile()
+        internal bool BackupCorruptFile()
         {
             string readPath = ReadPath;
             if (!ExistsAt(readPath))
-                return;
+                return false;
+            string temporary = Path.Combine(RuntimeFile.Parent(filePath), Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
+            bool created = false;
 
             string backupPath = filePath + ".corrupt-" +
                 DateTime.Now.ToString("yyyyMMdd-HHmmssfff");
             try
             {
                 ValidateWritePath();
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath));
+                PersonalDataIO.EnsureDirectory(RuntimeFile.Parent(filePath));
                 ValidateWritePath();
-                File.Copy(readPath, backupPath, false);
+                // Publish only a complete backup before migration may replace the original.
+                using (var source = PersonalDataIO.OpenRead(readPath))
+                using (var backup = PersonalDataIO.CreateNew(temporary))
+                {
+                    created = true;
+                    source.CopyTo(backup);
+                    backup.Flush(true);
+                }
+                PersonalDataIO.Move(temporary, backupPath, false);
+                created = false;
                 NativeApiLog.Warning(
                     log,
                     $"[{modName}] Preserved invalid preset data at [{backupPath}].");
+                return true;
             }
             catch (Exception exception)
             {
                 NativeApiLog.Error(
                     log,
                     $"[{modName}] Could not preserve invalid preset data: {exception}");
+                return false;
+            }
+            finally
+            {
+                if (created)
+                {
+                    try { PersonalDataIO.Delete(temporary); }
+                    catch (Exception error) { NativeApiLog.Warning(log, $"[{modName}] Could not remove incomplete backup: {error.Message}"); }
+                }
             }
         }
 

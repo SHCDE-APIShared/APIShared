@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using System;
 using System.IO;
@@ -14,20 +16,20 @@ namespace APIShared.Workshop
         internal static string Describe(WorkshopInstallPlan plan, string locale, Version localVersion = null)
         {
             string name = plan.PackageId, oldVersion = null;
-            bool existing = plan.Package != null && plan.Package.Roots.Any(root => Directory.Exists(WorkshopPaths.Inside(plan.GameRoot, root)));
+            bool existing = plan.Package != null && plan.Package.Roots.Any(root => RuntimeDirectory.Exists(WorkshopPaths.Inside(plan.GameRoot, root)));
             bool uncertain = false;
             if (plan.Package != null && plan.Package.Roots.Count == 1) {
                 string root = plan.Package.Roots[0];
                 try {
                     string relative = root + "/info.json";
-                    var delivered = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(WorkshopPaths.Inside(plan.Source, "Payload/" + relative))));
+                    var delivered = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(WorkshopPaths.Inside(plan.Source, "Payload/" + relative))));
                     string guid = WorkshopPackageCodec.Text(delivered, "GUID");
                     if (!plan.Package.ModVersions.ContainsKey(guid)) throw new InvalidDataException("Host identity missing from payload.");
                     if (delivered.TryGetValue("Name", out var display) && display is string title && !string.IsNullOrWhiteSpace(title)) name = title;
                     if (existing) {
                         string installed = WorkshopPaths.Inside(plan.GameRoot, relative);
                         WorkshopPaths.CheckLinks(installed);
-                        var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(installed)));
+                        var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(installed)));
                         if (!guid.Equals(WorkshopPackageCodec.Text(row, "GUID"), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Host identity mismatch.");
                         oldVersion = WorkshopPackageCodec.Text(row, "Version");
                         WorkshopPackageCodec.Version(oldVersion);

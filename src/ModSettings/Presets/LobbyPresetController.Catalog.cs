@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using BepInEx.Logging;
 using MessagePack;
@@ -83,7 +85,7 @@ namespace APIShared.ModSettings
                 publishedPresets.Where(item => item.SourceKind == ModSettingsPresetSourceKind.Personal)
                     .Select(item => item.Id),
                 StringComparer.OrdinalIgnoreCase);
-            while (occupied.Contains(candidate) || File.Exists(Path.Combine(personalPresetDirectory, "preset_" + candidate + ".json")))
+            while (occupied.Contains(candidate) || PersonalDataIO.Exists(Path.Combine(personalPresetDirectory, "preset_" + candidate + ".json")))
                 candidate = baseId + "-" + suffix++;
             return candidate;
         }
@@ -122,18 +124,18 @@ namespace APIShared.ModSettings
                 "PresetExports",
                 "Override",
                 targetGuid);
-            if (!Directory.Exists(staged))
+            if (!PersonalDataIO.Exists(staged, directory: true))
                 return true;
             EnsurePersonalDirectory();
             bool succeeded = true;
-            foreach (string source in Directory.GetFiles(staged, "preset_*.json", SearchOption.TopDirectoryOnly))
+            foreach (string source in RuntimeDirectory.GetFiles(staged, "preset_*.json", SearchOption.TopDirectoryOnly))
             {
                 string destination = Path.Combine(personalPresetDirectory, Path.GetFileName(source));
-                if (File.Exists(destination))
+                if (PersonalDataIO.Exists(destination))
                     continue;
                 try
                 {
-                    PublishPresetJson(destination, File.ReadAllText(source), overwrite: false);
+                    PublishPresetJson(destination, PersonalDataIO.ReadAllText(source), overwrite: false);
                     LogRoutine($"[{modName}] Imported staged personal preset [{source}] to [{destination}].");
                 }
                 catch (Exception exception)
@@ -174,9 +176,9 @@ namespace APIShared.ModSettings
                 string.Empty,
                 string.Empty,
                 settings);
-            if (File.Exists(path))
+            if (PersonalDataIO.Exists(path))
             {
-                string existing = File.ReadAllText(path);
+                string existing = PersonalDataIO.ReadAllText(path);
                 if (string.Equals(existing, json, StringComparison.Ordinal))
                     return;
                 throw new InvalidDataException(
@@ -293,7 +295,7 @@ namespace APIShared.ModSettings
 
             EnsurePersonalDirectory();
             if (publishedPresets.Count >= ModSettingsPresetCatalog.MaximumPresetsPerTarget ||
-                Directory.EnumerateFiles(personalPresetDirectory, "preset_*.json")
+                RuntimeDirectory.EnumerateFiles(personalPresetDirectory, "preset_*.json")
                     .Take(ModSettingsPresetCatalog.MaximumFilesPerProvider).Count() >=
                     ModSettingsPresetCatalog.MaximumFilesPerProvider)
                 throw new InvalidDataException("The personal preset catalog is full.");
@@ -335,9 +337,9 @@ namespace APIShared.ModSettings
                 throw new InvalidDataException("Only an available personal preset can be deleted.");
             }
 
-            string path = Path.GetFullPath(preset.SourcePath ?? string.Empty);
+            string path = RuntimeFile.FullPath(preset.SourcePath ?? string.Empty);
             ValidatePersonalSourcePath(path);
-            if (!File.Exists(path))
+            if (!PersonalDataIO.Exists(path))
                 throw new FileNotFoundException("The selected personal preset no longer exists.", path);
 
             string stableId = preset.StableId;
@@ -352,10 +354,10 @@ namespace APIShared.ModSettings
                 {
                     ValidatePersonalSourcePath(copy);
                     PublishedModSettingsPreset current = ModSettingsPresetJson.Parse(
-                        File.ReadAllText(copy), "personal:" + targetGuid, "Personal", targetGuid, copy);
+                        PersonalDataIO.ReadAllText(copy), "personal:" + targetGuid, "Personal", targetGuid, copy);
                     if (!string.Equals(current.StableId, stableId, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("Personal preset identity changed since discovery: " + copy);
-                    File.Delete(copy);
+                    PersonalDataIO.Delete(copy);
                 }
                 catch (FileNotFoundException) { }
                 catch (DirectoryNotFoundException) { }
@@ -394,9 +396,9 @@ namespace APIShared.ModSettings
 
         private void ValidatePersonalSourcePath(string path)
         {
-            string prefix = Path.GetFullPath(personalPresetDirectory)
+            string prefix = RuntimeFile.FullPath(personalPresetDirectory)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            bool isNew = Path.GetFullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            bool isNew = RuntimeFile.FullPath(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
             ModSettingsPresetCatalog.ValidatePersonalWritePath(
                 isNew ? personalStorageRoot : pluginDirectory,
                 isNew ? personalPresetDirectory : legacyPersonalPresetDirectory, path);
@@ -412,26 +414,26 @@ namespace APIShared.ModSettings
         {
             string probe = Path.Combine(personalPresetDirectory, "preset_path-validation.json");
             ModSettingsPresetCatalog.ValidatePersonalWritePath(personalStorageRoot, personalPresetDirectory, probe);
-            Directory.CreateDirectory(personalPresetDirectory);
+            PersonalDataIO.EnsureDirectory(personalPresetDirectory);
             ModSettingsPresetCatalog.ValidatePersonalWritePath(personalStorageRoot, personalPresetDirectory, probe);
         }
 
         private void PublishPresetJson(string path, string json, bool overwrite)
         {
-            string directory = Path.GetDirectoryName(path);
+            string directory = RuntimeFile.Parent(path);
             // Keep staging names independent of preset names and reserve them without overwriting another writer.
-            string temporaryPath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
+            string temporaryPath = Path.Combine(directory, Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
             bool ownsTemporaryFile = false;
             string stage = "validate-target";
             try
             {
                 ModSettingsPresetCatalog.ValidatePersonalWritePath(personalStorageRoot, personalPresetDirectory, path);
                 stage = "create-directory";
-                Directory.CreateDirectory(directory);
+                PersonalDataIO.EnsureDirectory(directory);
                 stage = "validate-created-directory";
                 ModSettingsPresetCatalog.ValidatePersonalWritePath(personalStorageRoot, personalPresetDirectory, path);
                 stage = "write-staging-file";
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var stream = PersonalDataIO.CreateNew(temporaryPath))
                 {
                     ownsTemporaryFile = true;
                     using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
@@ -442,11 +444,11 @@ namespace APIShared.ModSettings
                 {
                     try
                     {
-                        File.Move(temporaryPath, path);
+                        PersonalDataIO.PublishMove(temporaryPath, path, false);
                     }
                     catch (IOException)
                     {
-                        if (File.Exists(path))
+                        if (PersonalDataIO.Exists(path))
                             throw new PresetSaveFileExistsException(path);
                         throw;
                     }
@@ -468,8 +470,8 @@ namespace APIShared.ModSettings
             {
                 try
                 {
-                    if (ownsTemporaryFile && File.Exists(temporaryPath))
-                        File.Delete(temporaryPath);
+                    if (ownsTemporaryFile && PersonalDataIO.Exists(temporaryPath))
+                        PersonalDataIO.Delete(temporaryPath);
                 }
                 catch (Exception exception)
                 {

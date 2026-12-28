@@ -314,8 +314,9 @@ namespace APIShared
                 if (!GetModuleHandleExW(ModuleFromAddress | ModuleUnchangedRefcount, new IntPtr(unchecked((long)address)), out IntPtr module) ||
                     module == IntPtr.Zero)
                     return "memory outside any module (a hook stub of another mod or the Script Extender)";
-                var path = new StringBuilder(1024);
-                return GetModuleFileNameW(module, path, (uint)path.Capacity) == 0 ? "an unnamed module" : path.ToString();
+                var path = new StringBuilder(32768);
+                uint length = GetModuleFileNameW(module, path, (uint)path.Capacity);
+                return length > 0 && length < path.Capacity ? path.ToString() : "an unnamed module";
             }
             catch { return "an unknown module"; }
         }

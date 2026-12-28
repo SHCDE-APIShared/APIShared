@@ -1,4 +1,5 @@
 using APIShared.ModSettings;
+using APIShared.Internal;
 using MessagePack;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -22,6 +23,84 @@ namespace LobbyModSettingsPresetTests
             string path = Path.Combine(directory, "preset_" + id + ".json");
             File.WriteAllText(path, CreateLegacyPresetJson(id, id, true, number));
             return path;
+        }
+
+        [TestMethod]
+        public void RuntimePathsSupportLongUnicodeTreesAndExclusiveFiles()
+        {
+            string root = Path.Combine(testRoot, "runtime");
+            string folder = Path.Combine(root, new string('a', 100), new string('b', 100), new string('c', 100));
+            string file = Path.Combine(folder, "España-地図.map");
+            foreach (Func<string, string> normalize in new Func<string, string>[] { RuntimeFile.FullPath, PersonalDataIO.Normalize })
+            {
+                bool rejected = false;
+                try { normalize(file + "\0ignored"); }
+                catch (ArgumentException) { rejected = true; }
+                Assert(rejected, "Invalid extended path was silently shortened.");
+            }
+            string copy = file + ".copy";
+            try
+            {
+                RuntimeDirectory.CreateDirectory(folder);
+                RuntimeFile.WriteAllText(file, "Español");
+                RuntimeFile.AppendAllText(file, " ✓");
+                RuntimeFile.Copy(file, copy);
+                RuntimeFile.WriteAllText(file, "new");
+                RuntimeFile.Replace(copy, file, null);
+                Assert(RuntimeFile.ReadAllLines(file).Single() == "Español ✓", "Unicode text or replacement lost.");
+                Assert(RuntimeDirectory.EnumerateFiles(root, "*.map", SearchOption.AllDirectories).Single() == file, "Map not found.");
+                Assert(RuntimeDirectory.GetDirectories(RuntimeFile.Parent(folder)).Single() == folder, "Missing folder.");
+                Assert(new RuntimeFileInfo(file).Length == RuntimeFile.ReadAllBytes(file).Length, "Incorrect file size.");
+                var stamp = new DateTime(2020, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+                RuntimeFile.SetLastWriteTimeUtc(file, stamp);
+                Assert(new RuntimeFileInfo(file).LastWriteTimeUtc == stamp, "Timestamp mismatch.");
+                using (var lease = RuntimeFile.Stream(copy, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose))
+                {
+                    lease.WriteByte(7);
+                    lease.Flush(true);
+                    bool locked = false;
+                    try { using (RuntimeFile.OpenRead(copy)) { } }
+                    catch (IOException) { locked = true; }
+                    Assert(locked, "Exclusive file was readable.");
+                }
+                Assert(!RuntimeFile.Exists(copy), "DeleteOnClose failed.");
+                RuntimeFile.Move(file, copy);
+                RuntimeDirectory.Move(folder, folder + "-moved");
+                Assert(RuntimeDirectory.GetFileSystemEntries(folder + "-moved").Length == 1, "Move failed.");
+            }
+            finally { if (RuntimeDirectory.Exists(root)) RuntimeDirectory.Delete(root, true); }
+            Assert(!RuntimeDirectory.Exists(root), "Long descendants prevented cleanup.");
+        }
+
+        [TestMethod]
+        public void LongDocumentsPathSurvivesPresetSaveReloadAndDelete()
+        {
+            var previous = PersonalSettingsPaths.TestDocumentsDirectory;
+            try
+            {
+                string documents = Path.Combine(testRoot, new string('a', 92), new string('b', 92));
+                PersonalSettingsPaths.TestDocumentsDirectory = _ => documents;
+                var settings = StartDocuments();
+                settings.Number = 47;
+                string id = new string('p', 96);
+                var selection = new[] {
+                    new PresetSaveSelection { PropertyName = nameof(FakeSettings.Number), Mode = PublishedPresetValueMode.Fixed }
+                };
+                string path = settings.System_SavePersonalPreset(id, id, "", selection, false);
+                Assert(path.Length > 260, "Expected a long personal preset path.");
+                settings.Number = 52;
+                settings.System_SavePersonalPreset(id, id, "", selection, true);
+                settings.Number = 73;
+                var restarted = StartDocuments();
+                Assert(restarted.Number == 73, "Working state lost on restart.");
+                var copy = restarted.System_TestPublishedPresets.Single(p => p.Id == id);
+                restarted.System_TestLoadPreset(copy.StableId);
+                Assert(restarted.Number == 52, "Long preset replacement did not load.");
+                restarted.System_TestDeletePreset(copy.StableId);
+                Assert(!File.Exists(path) && StartDocuments().System_TestPublishedPresets.All(p => p.Id != id),
+                    "Deleted preset returned on restart.");
+            }
+            finally { PersonalSettingsPaths.TestDocumentsDirectory = previous; }
         }
 
         [TestMethod]
@@ -52,6 +131,33 @@ namespace LobbyModSettingsPresetTests
             byte[] original = File.ReadAllBytes(LegacyFile);
             Assert(StartDocuments().Number == 62 && File.Exists(NewFile), "Schema 3 was not relocated.");
             CollectionAssert.AreEqual(original, File.ReadAllBytes(LegacyFile));
+        }
+
+        [TestMethod]
+        public void FailedBackupKeepsInvalidMetadataForRetry()
+        {
+            StartDocuments().Number = 62;
+            CorruptMetadata(LegacyFile);
+            byte[] original = File.ReadAllBytes(NewFile);
+            bool attempted = false;
+            var previous = PersonalDataIO.TestBeforeOperation;
+            try
+            {
+                PersonalDataIO.TestBeforeOperation = (operation, path) =>
+                {
+                    if (operation != "rename" || !path.Contains(".corrupt-")) return;
+                    attempted = true;
+                    throw new IOException("Backup publication unavailable");
+                };
+                StartDocuments().Number = 81;
+                Assert(attempted, "Expected backup publication.");
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(NewFile));
+                string folder = Path.GetDirectoryName(NewFile);
+                Assert(!Directory.EnumerateFiles(folder, "*.tmp").Any(), "Incomplete backup left behind.");
+                Assert(!Directory.EnumerateFiles(folder, "*.corrupt-*").Any(), "Incomplete backup was published.");
+            }
+            finally { PersonalDataIO.TestBeforeOperation = previous; }
+            Assert(StartDocuments().Number == 62, "Retry lost the working setting.");
         }
 
         [TestMethod]

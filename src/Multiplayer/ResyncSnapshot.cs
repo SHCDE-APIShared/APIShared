@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -62,7 +63,7 @@ namespace APIShared.Multiplayer
         private void ReserveScratch()
         {
             if (spill != null) return;
-            spill = new FileStream(Path.Combine(Path.GetTempPath(), "APIShared-resync-" + Guid.NewGuid().ToString("N") + ".tmp"),
+            spill = RuntimeFile.Stream(Path.Combine(Path.GetTempPath(), "APIShared-resync-" + Guid.NewGuid().ToString("N") + ".tmp"),
                 FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, Window * ChunkBytes, FileOptions.DeleteOnClose);
             foreach (var entry in entries)
             {

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx.Logging;
 using SHCDESE.API;
@@ -88,8 +89,8 @@ namespace APIShared.ScriptExtenderFixes
         {
             try
             {
-                if (!File.Exists(path)) return "missing";
-                return Sha256Hex.Of(File.ReadAllBytes(path)).Substring(0, 16);
+                if (!RuntimeFile.Exists(path)) return "missing";
+                return Sha256Hex.Of(RuntimeFile.ReadAllBytes(path)).Substring(0, 16);
             }
             catch (Exception exception)
             {

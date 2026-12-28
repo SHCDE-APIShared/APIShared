@@ -1,3 +1,6 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -90,7 +93,7 @@ namespace APIShared.Workshop.Install
 
         internal static string Sha256(string file)
         {
-            using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
+            using (var stream = RuntimeFile.Stream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
             using (var sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         }
@@ -102,21 +105,21 @@ namespace APIShared.Workshop.Install
         internal static List<string> Files(string root, bool includeMetadata = false)
         {
             var result = new List<string>();
-            if (!Directory.Exists(root)) return result;
+            if (!RuntimeDirectory.Exists(root)) return result;
             CheckUnlinked(root);
             var pending = new Stack<string>();
             pending.Push(root);
             while (pending.Count > 0)
             {
                 string directory = pending.Pop();
-                foreach (string sub in Directory.GetDirectories(directory))
+                foreach (string sub in RuntimeDirectory.GetDirectories(directory))
                 {
-                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link inside a package folder: " + sub);
+                    if ((RuntimeFile.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link inside a package folder: " + sub);
                     pending.Push(sub);
                 }
-                foreach (string file in Directory.GetFiles(directory))
+                foreach (string file in RuntimeDirectory.GetFiles(directory))
                 {
-                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link inside a package folder: " + file);
+                    if ((RuntimeFile.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link inside a package folder: " + file);
                     string relative = file.Substring(root.Length + 1).Replace('\\', '/');
                     if (includeMetadata || relative != CompleteName && relative != MarkerName && relative != InstallKeep.StateName) result.Add(relative);
                 }
@@ -128,7 +131,7 @@ namespace APIShared.Workshop.Install
         internal static void WriteDurable(string path, string text)
         {
             byte[] bytes = new UTF8Encoding(false).GetBytes(text);
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var stream = RuntimeFile.Stream(path, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush(true);
@@ -140,41 +143,41 @@ namespace APIShared.Workshop.Install
             string temporary = path + ".tmp";
             CheckUnlinked(temporary);
             WriteDurable(temporary, text);
-            File.Move(temporary, path);
+            RuntimeFile.Move(temporary, path);
         }
 
         internal static void CheckUnlinked(string path)
         {
-            for (string part = Path.GetFullPath(path); part != null; part = Path.GetDirectoryName(part))
+            for (string part = RuntimeFile.FullPath(path); part != null; part = RuntimeFile.Parent(part))
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(part); }
+                try { attributes = RuntimeFile.GetAttributes(part); }
                 catch (FileNotFoundException) { continue; }
                 catch (DirectoryNotFoundException) { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked installation path: " + part);
             }
         }
 
-        internal static string FileHash(string path) => File.Exists(path) ? Sha256(path) : "missing";
+        internal static string FileHash(string path) => RuntimeFile.Exists(path) ? Sha256(path) : "missing";
 
         internal static void CopyDurable(string source, string target, bool overwrite)
         {
             CheckUnlinked(source);
             CheckUnlinked(target);
-            using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (var output = new FileStream(target, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var input = RuntimeFile.Stream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var output = RuntimeFile.Stream(target, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 input.CopyTo(output);
                 output.Flush(true);
             }
-            File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source));
-            File.SetAttributes(target, File.GetAttributes(source));
+            RuntimeFile.SetLastWriteTimeUtc(target, RuntimeFile.GetLastWriteTimeUtc(source));
+            RuntimeFile.SetAttributes(target, RuntimeFile.GetAttributes(source));
         }
 
         internal static string ReadMarker(string root)
         {
             string path = Path.Combine(root, MarkerName);
-            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+            return RuntimeFile.Exists(path) ? RuntimeFile.ReadAllText(path).Trim() : null;
         }
 
         internal static int CopyOver(string source, string target)
@@ -183,7 +186,7 @@ namespace APIShared.Workshop.Install
             foreach (string relative in Files(source))
             {
                 string to = Path.Combine(target, Native(relative));
-                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(to));
                 CopyDurable(Path.Combine(source, Native(relative)), to, true);
                 count++;
             }
@@ -193,24 +196,24 @@ namespace APIShared.Workshop.Install
         // Deletes a tree without following links. Read-only attributes are cleared first.
         internal static void Delete(string root)
         {
-            if (!Directory.Exists(root)) return;
-            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) { Directory.Delete(root, false); return; }
-            foreach (string sub in Directory.GetDirectories(root))
+            if (!RuntimeDirectory.Exists(root)) return;
+            if ((RuntimeFile.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) { RuntimeDirectory.Delete(root, false); return; }
+            foreach (string sub in RuntimeDirectory.GetDirectories(root))
             {
-                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) Directory.Delete(sub, false);
+                if ((RuntimeFile.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) RuntimeDirectory.Delete(sub, false);
                 else Delete(sub);
             }
-            foreach (string file in Directory.GetFiles(root))
+            foreach (string file in RuntimeDirectory.GetFiles(root))
             {
-                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) File.SetAttributes(file, FileAttributes.Normal);
-                File.Delete(file);
+                if ((RuntimeFile.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) RuntimeFile.SetAttributes(file, FileAttributes.Normal);
+                RuntimeFile.Delete(file);
             }
-            Directory.Delete(root, false);
+            RuntimeDirectory.Delete(root, false);
         }
 
         internal static void DeleteFileIfExists(string path)
         {
-            if (File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+            if (RuntimeFile.Exists(path)) { RuntimeFile.SetAttributes(path, FileAttributes.Normal); RuntimeFile.Delete(path); }
         }
     }
 
@@ -241,7 +244,7 @@ namespace APIShared.Workshop.Install
             {
                 string prefix = list.Length == ListName.Length ? "" : list.Substring(0, list.Length - ListName.Length);
                 int number = 0;
-                foreach (string raw in File.ReadAllLines(Path.Combine(root, InstallTree.Native(list))))
+                foreach (string raw in RuntimeFile.ReadAllLines(Path.Combine(root, InstallTree.Native(list))))
                 {
                     number++;
                     string line = raw;
@@ -279,8 +282,8 @@ namespace APIShared.Workshop.Install
         {
             var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             string path = Path.Combine(root, StateName);
-            if (!File.Exists(path)) return state; // first installation with this system: revision 0
-            foreach (string line in File.ReadAllLines(path))
+            if (!RuntimeFile.Exists(path)) return state; // first installation with this system: revision 0
+            foreach (string line in RuntimeFile.ReadAllLines(path))
             {
                 string[] parts = line.Split('\t');
                 if (parts.Length == 2 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int revision)) state[parts[0]] = revision;
@@ -310,16 +313,16 @@ namespace APIShared.Workshop.Install
                 if (source == null) continue;
                 string sourcePath = sourcePrefix + entry.Path;
                 string from = Path.Combine(source, InstallTree.Native(sourcePath));
-                bool present = entry.Folder ? Directory.Exists(from) : File.Exists(from);
+                bool present = entry.Folder ? RuntimeDirectory.Exists(from) : RuntimeFile.Exists(from);
                 if (!present) continue;
                 // The new version ships the other kind (file vs folder) at this path: shipped wins.
                 string shippedPath = Path.Combine(staged, InstallTree.Native(entry.Path));
-                if (entry.Folder ? File.Exists(shippedPath) : Directory.Exists(shippedPath)) continue;
+                if (entry.Folder ? RuntimeFile.Exists(shippedPath) : RuntimeDirectory.Exists(shippedPath)) continue;
                 applied.TryGetValue(sourcePath, out int old);
                 if (entry.Revision > old) { reset++; continue; } // shipped version (or nothing) wins once
                 if (entry.Folder)
                 {
-                    if ((File.GetAttributes(from) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link in kept folder " + from);
+                    if ((RuntimeFile.GetAttributes(from) & FileAttributes.ReparsePoint) != 0) throw new IOException("Link in kept folder " + from);
                     copies.AddRange(InstallTree.Files(from).Select(p => entry.Path + "/" + p));
                 }
                 else copies.Add(entry.Path);
@@ -335,12 +338,12 @@ namespace APIShared.Workshop.Install
                 foreach (string relative in copies)
                 {
                     string shipped = Path.Combine(staged, InstallTree.Native(relative));
-                    if (!File.Exists(shipped)) continue;
+                    if (!RuntimeFile.Exists(shipped)) continue;
                     string save = Path.Combine(undo, "shipped", InstallTree.Native(relative));
-                    Directory.CreateDirectory(Path.GetDirectoryName(save));
+                    RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(save));
                     InstallTree.CopyDurable(shipped, save, true);
                 }
-                Directory.CreateDirectory(undo);
+                RuntimeDirectory.CreateDirectory(undo);
                 // Written before the first overwrite: a crash afterwards is undone completely.
                 InstallTree.WriteAtomic(Path.Combine(undo, "carried.txt"), string.Join("\r\n", copies.ToArray()) + "\r\n");
             }
@@ -348,8 +351,8 @@ namespace APIShared.Workshop.Install
             {
                 string to = Path.Combine(staged, InstallTree.Native(relative));
                 string from = Path.Combine(source, InstallTree.Native(sourcePrefix + relative));
-                Directory.CreateDirectory(Path.GetDirectoryName(to));
-                carried?.Invoke(new InstallFile(relative, new FileInfo(from).Length, InstallTree.Sha256(from)));
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(to));
+                carried?.Invoke(new InstallFile(relative, new RuntimeFileInfo(from).Length, InstallTree.Sha256(from)));
                 InstallTree.CopyDurable(from, to, true);
             }
             if (entries.Count > 0) InstallTree.WriteDurable(Path.Combine(staged, StateName), state.ToString());
@@ -371,36 +374,36 @@ namespace APIShared.Workshop.Install
         private static bool Clashes(string staged, string relative)
         {
             string path = Path.Combine(staged, InstallTree.Native(relative));
-            if (Directory.Exists(path)) return true;
-            for (string dir = Path.GetDirectoryName(path); dir.Length > staged.Length; dir = Path.GetDirectoryName(dir))
-                if (File.Exists(dir)) return true;
+            if (RuntimeDirectory.Exists(path)) return true;
+            for (string dir = RuntimeFile.Parent(path); dir.Length > staged.Length; dir = RuntimeFile.Parent(dir))
+                if (RuntimeFile.Exists(dir)) return true;
             return false;
         }
 
         // Restores the pristine staged root after an interrupted or failed attempt.
         internal static void Undo(string staged, string undo)
         {
-            if (!Directory.Exists(undo)) return;
+            if (!RuntimeDirectory.Exists(undo)) return;
             string carried = Path.Combine(undo, "carried.txt");
-            if (File.Exists(carried))
+            if (RuntimeFile.Exists(carried))
             {
-                foreach (string relative in File.ReadAllLines(carried).Where(l => l.Length > 0))
+                foreach (string relative in RuntimeFile.ReadAllLines(carried).Where(l => l.Length > 0))
                 {
                     if (!relative.Split('/').All(InstallPlanFile.ValidSegment)) throw new InvalidDataException("Invalid Workshop undo path: " + relative);
                     string file = Path.Combine(staged, InstallTree.Native(relative));
                     InstallTree.CheckUnlinked(file);
-                    if (!File.Exists(file)) continue;
+                    if (!RuntimeFile.Exists(file)) continue;
                     InstallTree.DeleteFileIfExists(file);
-                    for (string dir = Path.GetDirectoryName(file);
-                         dir.Length > staged.Length && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any();
-                         dir = Path.GetDirectoryName(dir))
-                        Directory.Delete(dir);
+                    for (string dir = RuntimeFile.Parent(file);
+                         dir.Length > staged.Length && RuntimeDirectory.Exists(dir) && !RuntimeDirectory.EnumerateFileSystemEntries(dir).Any();
+                         dir = RuntimeFile.Parent(dir))
+                        RuntimeDirectory.Delete(dir);
                 }
                 string shipped = Path.Combine(undo, "shipped");
-                if (Directory.Exists(shipped)) InstallTree.CopyOver(shipped, staged);
+                if (RuntimeDirectory.Exists(shipped)) InstallTree.CopyOver(shipped, staged);
                 InstallTree.DeleteFileIfExists(Path.Combine(staged, StateName));
                 // Retire the undo manifest before cleanup can delete any restored original's backup.
-                File.Delete(carried);
+                RuntimeFile.Delete(carried);
                 InstallSwap.Step("undo-restored");
             }
             InstallTree.Delete(undo);
@@ -415,21 +418,21 @@ namespace APIShared.Workshop.Install
             List<Entry> entries;
             try { entries = Read(root).Where(e => e.Persist).ToList(); }
             catch (InvalidDataException) { entries = new List<Entry>(); }
-            if (Directory.Exists(parking)) InstallTree.Delete(parking);
+            if (RuntimeDirectory.Exists(parking)) InstallTree.Delete(parking);
             int count = 0;
             foreach (var entry in entries)
             {
                 string from = Path.Combine(root, InstallTree.Native(entry.Path));
                 string to = Path.Combine(parking, InstallTree.Native(entry.Path));
-                if (entry.Folder && Directory.Exists(from)) count += InstallTree.CopyOver(from, to);
-                else if (!entry.Folder && File.Exists(from))
+                if (entry.Folder && RuntimeDirectory.Exists(from)) count += InstallTree.CopyOver(from, to);
+                else if (!entry.Folder && RuntimeFile.Exists(from))
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(to));
                     InstallTree.CopyDurable(from, to, true);
                     count++;
                 }
             }
-            if (count > 0 && File.Exists(Path.Combine(root, StateName))) InstallTree.CopyDurable(Path.Combine(root, StateName), Path.Combine(parking, StateName), true);
+            if (count > 0 && RuntimeFile.Exists(Path.Combine(root, StateName))) InstallTree.CopyDurable(Path.Combine(root, StateName), Path.Combine(parking, StateName), true);
             return count;
         }
     }
@@ -440,7 +443,7 @@ namespace APIShared.Workshop.Install
         internal readonly string Game, Work, Staging, Backups, Journals, Requests, Parking, Receipts;
         internal InstallPaths(string game)
         {
-            Game = Path.GetFullPath(game);
+            Game = RuntimeFile.FullPath(game);
             Work = Path.Combine(Game, "_APIShared", "I");
             Staging = Path.Combine(Work, "s");
             Backups = Path.Combine(Work, "b");
@@ -493,7 +496,7 @@ namespace APIShared.Workshop.Install
 
         internal static InstallPlanFile Read(string container)
         {
-            string[] lines = File.ReadAllLines(Path.Combine(container, Name));
+            string[] lines = RuntimeFile.ReadAllLines(Path.Combine(container, Name));
             if (lines.Length < 5 || lines[0] != Protocol) throw new InvalidDataException("Unknown installation plan in " + container);
             var plan = new InstallPlanFile
             {
@@ -554,8 +557,8 @@ namespace APIShared.Workshop.Install
             string container = paths.Container(id);
             string temporary = container + ".tmp";
             PrepareSlot(paths, id);
-            if (Directory.Exists(temporary)) InstallTree.Delete(temporary);
-            Directory.CreateDirectory(temporary);
+            if (RuntimeDirectory.Exists(temporary)) InstallTree.Delete(temporary);
+            RuntimeDirectory.CreateDirectory(temporary);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             string transaction = Guid.NewGuid().ToString("N");
             long bytes = 0;
@@ -575,13 +578,13 @@ namespace APIShared.Workshop.Install
                     var root = roots[index];
                     if (!InstallPlanFile.IsPluginRoot(root.Target)) throw new InvalidDataException("Installation target outside BepInEx/plugins: " + root.Target);
                     string staged = Path.Combine(temporary, index.ToString(CultureInfo.InvariantCulture));
-                    Directory.CreateDirectory(staged);
+                    RuntimeDirectory.CreateDirectory(staged);
                     foreach (var file in root.Files)
                     {
                         string target = Path.Combine(staged, InstallTree.Native(file.Path));
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        using (var input = new FileStream(Path.Combine(root.Source, InstallTree.Native(file.Path)), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
-                        using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
+                        RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(target));
+                        using (var input = RuntimeFile.Stream(Path.Combine(root.Source, InstallTree.Native(file.Path)), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
+                        using (var output = RuntimeFile.Stream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
                         {
                             input.CopyTo(output, 1 << 16);
                             output.Flush(true);
@@ -596,7 +599,7 @@ namespace APIShared.Workshop.Install
                     foreach (var file in root.Files)
                     {
                         string copy = Path.Combine(staged, InstallTree.Native(file.Path));
-                        if (new FileInfo(copy).Length != file.Size || InstallTree.Sha256(copy) != file.Sha256)
+                        if (new RuntimeFileInfo(copy).Length != file.Size || InstallTree.Sha256(copy) != file.Sha256)
                             throw new InvalidDataException("Workshop file changed while staging: " + root.Target + "/" + file.Path);
                     }
                     InstallKeep.Read(staged); // a malformed keep list is rejected here, never at the swap
@@ -607,7 +610,7 @@ namespace APIShared.Workshop.Install
                 InstallTree.WriteDurable(Path.Combine(temporary, InstallPlanFile.Name), InstallPlanFile.Format(plan));
                 InstallInventory.Write(temporary, roots, expectedReceipt ?? InstallTree.FileHash(paths.Receipt(id)));
                 InstallTree.WriteDurable(Path.Combine(temporary, InstallTree.CompleteName), transaction + "\r\n");
-                Directory.Move(temporary, container);
+                RuntimeDirectory.Move(temporary, container);
                 if (request) WriteRequest(paths, id);
             }
             catch
@@ -628,13 +631,13 @@ namespace APIShared.Workshop.Install
             foreach (string target in targets)
                 if (!InstallPlanFile.IsPluginRoot(target)) throw new InvalidDataException("Removal target outside BepInEx/plugins: " + target);
             PrepareSlot(paths, id);
-            if (Directory.Exists(temporary)) InstallTree.Delete(temporary);
-            Directory.CreateDirectory(temporary);
+            if (RuntimeDirectory.Exists(temporary)) InstallTree.Delete(temporary);
+            RuntimeDirectory.CreateDirectory(temporary);
             var plan = new InstallPlanFile { WorkshopId = id, Action = "remove", PackageId = packageId, TransactionId = Guid.NewGuid().ToString("N"), Targets = targets.ToList() };
             InstallTree.WriteDurable(Path.Combine(temporary, InstallPlanFile.Name), InstallPlanFile.Format(plan));
             InstallInventory.Write(temporary, new InstallRoot[0], expectedReceipt ?? InstallTree.FileHash(paths.Receipt(id)));
             InstallTree.WriteDurable(Path.Combine(temporary, InstallTree.CompleteName), plan.TransactionId + "\r\n");
-            Directory.Move(temporary, container);
+            RuntimeDirectory.Move(temporary, container);
             if (request) WriteRequest(paths, id);
             log("STAGED_REMOVAL " + id + " roots=" + targets.Count);
             return container;
@@ -646,7 +649,7 @@ namespace APIShared.Workshop.Install
         // ignored by the preloader and replaced by the next staging of its item.
         internal static void Publish(InstallPaths paths, ulong id)
         {
-            if (!File.Exists(Path.Combine(paths.Container(id), InstallTree.CompleteName))) throw new InvalidOperationException("Staged installation incomplete: " + paths.Container(id));
+            if (!RuntimeFile.Exists(Path.Combine(paths.Container(id), InstallTree.CompleteName))) throw new InvalidOperationException("Staged installation incomplete: " + paths.Container(id));
             WriteRequest(paths, id);
         }
 
@@ -654,7 +657,7 @@ namespace APIShared.Workshop.Install
 
         private static void WriteRequest(InstallPaths paths, ulong id)
         {
-            Directory.CreateDirectory(paths.Requests);
+            RuntimeDirectory.CreateDirectory(paths.Requests);
             InstallTree.WriteAtomic(paths.Request(id), InstallPlanFile.Protocol + "\r\n");
         }
 
@@ -662,7 +665,7 @@ namespace APIShared.Workshop.Install
         // open journal: an interrupted swap belongs to the preloader.
         internal static bool Withdraw(InstallPaths paths, ulong id)
         {
-            if (File.Exists(paths.Journal(id))) throw new InvalidOperationException("An interrupted installation of this item is completed at the next game start.");
+            if (RuntimeFile.Exists(paths.Journal(id))) throw new InvalidOperationException("An interrupted installation of this item is completed at the next game start.");
             if (InstallBatch.Find(paths, id, out var batch)) return InstallBatch.Withdraw(paths, batch);
             return WithdrawContainer(paths, id);
         }
@@ -681,15 +684,15 @@ namespace APIShared.Workshop.Install
 
         internal static bool WithdrawContainer(InstallPaths paths, ulong id)
         {
-            bool had = File.Exists(paths.Request(id)) || Directory.Exists(paths.Container(id));
+            bool had = RuntimeFile.Exists(paths.Request(id)) || RuntimeDirectory.Exists(paths.Container(id));
             InstallTree.DeleteFileIfExists(paths.Request(id));
-            if (Directory.Exists(paths.Container(id))) InstallTree.Delete(paths.Container(id));
+            if (RuntimeDirectory.Exists(paths.Container(id))) InstallTree.Delete(paths.Container(id));
             return had;
         }
 
         internal static bool Pending(InstallPaths paths, ulong id) =>
             InstallBatch.Find(paths, id, out _) ||
-            File.Exists(paths.Request(id)) && File.Exists(Path.Combine(paths.Container(id), InstallTree.CompleteName));
+            RuntimeFile.Exists(paths.Request(id)) && RuntimeFile.Exists(Path.Combine(paths.Container(id), InstallTree.CompleteName));
     }
 
     internal static class InstallSwap
@@ -713,9 +716,9 @@ namespace APIShared.Workshop.Install
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             string journal = paths.Journal(id);
-            if (File.Exists(journal)) Recover(paths, journal, log);
+            if (RuntimeFile.Exists(journal)) Recover(paths, journal, log);
             string container = paths.Container(id);
-            if (!File.Exists(Path.Combine(container, InstallTree.CompleteName))) throw new InvalidOperationException("Staged installation incomplete: " + container);
+            if (!RuntimeFile.Exists(Path.Combine(container, InstallTree.CompleteName))) throw new InvalidOperationException("Staged installation incomplete: " + container);
             var plan = InstallPlanFile.Read(container);
             if (plan.NestedRoots.Count != 0)
                 throw new InvalidDataException("Nested plugin migrations require a grouped installation request.");
@@ -736,18 +739,18 @@ namespace APIShared.Workshop.Install
             foreach (var root in roots)
             {
                 // A linked plugin folder is never moved: Finish would delete the link's target.
-                if (Directory.Exists(root.Target) && (File.GetAttributes(root.Target) & FileAttributes.ReparsePoint) != 0)
+                if (RuntimeDirectory.Exists(root.Target) && (RuntimeFile.GetAttributes(root.Target) & FileAttributes.ReparsePoint) != 0)
                     throw new IOException("Linked plugin folder is not installed over: " + root.Target);
                 // Without a journal a backup is a finished swap's leftover, never the only copy.
-                if (Directory.Exists(root.Backup)) InstallTree.Delete(root.Backup);
-                Directory.CreateDirectory(Path.GetDirectoryName(root.Backup));
-                Directory.CreateDirectory(Path.GetDirectoryName(root.Target));
+                if (RuntimeDirectory.Exists(root.Backup)) InstallTree.Delete(root.Backup);
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(root.Backup));
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(root.Target));
             }
-            Directory.CreateDirectory(paths.Journals);
+            RuntimeDirectory.CreateDirectory(paths.Journals);
             string temporary = journal + ".tmp";
             InstallTree.WriteDurable(temporary, Protocol + "\r\n" + id.ToString(CultureInfo.InvariantCulture) + "\r\n");
-            if (File.Exists(journal)) File.Delete(journal);
-            File.Move(temporary, journal);
+            if (RuntimeFile.Exists(journal)) RuntimeFile.Delete(journal);
+            RuntimeFile.Move(temporary, journal);
             Step("journal");
 
             string carried = "";
@@ -755,10 +758,10 @@ namespace APIShared.Workshop.Install
             {
                 if (plan.Action == "install" && !root.Drop)
                 {
-                    string source = Directory.Exists(root.Target) ? root.Target : Directory.Exists(root.Park) ? root.Park : null;
+                    string source = RuntimeDirectory.Exists(root.Target) ? root.Target : RuntimeDirectory.Exists(root.Park) ? root.Park : null;
                     carried += InstallKeep.CarryOver(source, root.Staged, root.Undo) + ";";
                 }
-                else if (Directory.Exists(root.Target)) InstallKeep.Park(root.Target, root.Park);
+                else if (RuntimeDirectory.Exists(root.Target)) InstallKeep.Park(root.Target, root.Park);
             }
             Step("carried");
 
@@ -767,8 +770,8 @@ namespace APIShared.Workshop.Install
             {
                 foreach (var root in roots)
                 {
-                    if (!Directory.Exists(root.Target)) continue;
-                    Directory.Move(root.Target, root.Backup);
+                    if (!RuntimeDirectory.Exists(root.Target)) continue;
+                    RuntimeDirectory.Move(root.Target, root.Backup);
                     moved++;
                     Step("old-moved");
                 }
@@ -779,7 +782,7 @@ namespace APIShared.Workshop.Install
                 {
                     // Nothing moved (e.g. a file in an installed folder is held open): drop the
                     // journal so the old version stays as it is; the request is kept.
-                    File.Delete(journal);
+                    RuntimeFile.Delete(journal);
                     throw;
                 }
                 if (RecoverAfterFailure(paths, journal, log)) return plan.Action;
@@ -791,7 +794,7 @@ namespace APIShared.Workshop.Install
                 {
                     foreach (var root in roots.Where(r => !r.Drop))
                     {
-                        Directory.Move(root.Staged, root.Target);
+                        RuntimeDirectory.Move(root.Staged, root.Target);
                         Step("new-moved");
                     }
                     InstallInventory.VerifyLegacyRecovery(paths, plan, roots.Where(root => !root.Drop).Select(root => root.Target).ToArray());
@@ -834,11 +837,11 @@ namespace APIShared.Workshop.Install
             string container = paths.Container(plan.WorkshopId);
             if (plan.Action == "install")
             {
-                Directory.CreateDirectory(paths.Receipts);
+                RuntimeDirectory.CreateDirectory(paths.Receipts);
                 string temporary = receipt + ".tmp";
-                File.Copy(Path.Combine(container, InstallPlanFile.ReceiptName), temporary, true);
-                if (File.Exists(receipt)) File.Delete(receipt);
-                File.Move(temporary, receipt);
+                RuntimeFile.Copy(Path.Combine(container, InstallPlanFile.ReceiptName), temporary, true);
+                if (RuntimeFile.Exists(receipt)) RuntimeFile.Delete(receipt);
+                RuntimeFile.Move(temporary, receipt);
             }
             else InstallTree.DeleteFileIfExists(receipt);
             Step("receipt");
@@ -857,7 +860,7 @@ namespace APIShared.Workshop.Install
                 // order of the remaining files depends on the file system).
                 InstallTree.DeleteFileIfExists(Path.Combine(container, InstallPlanFile.Name));
                 InstallTree.Delete(container);
-                File.Delete(journal);
+                RuntimeFile.Delete(journal);
                 Step("done");
             }
             catch (IOException ex) { log("CLEANUP_DEFERRED " + plan.WorkshopId + " " + ex.Message); }
@@ -870,19 +873,19 @@ namespace APIShared.Workshop.Install
         internal static string Recover(InstallPaths paths, string journal, Action<string> log)
         {
             InstallTree.CheckUnlinked(journal);
-            string[] lines = File.ReadAllLines(journal);
+            string[] lines = RuntimeFile.ReadAllLines(journal);
             if (lines.Length < 2 || lines[0] != Protocol) throw new InvalidDataException("Unknown installation journal " + journal);
             ulong id = ulong.Parse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture);
             string container = paths.Container(id);
-            if (!File.Exists(Path.Combine(container, InstallPlanFile.Name)))
+            if (!RuntimeFile.Exists(Path.Combine(container, InstallPlanFile.Name)))
             {
                 // Finish already removed the plan: only cleanup leftovers and the journal remain. A
                 // request is necessarily this finished one's (staging refuses while a journal exists).
-                if (Directory.Exists(paths.Backups) && Directory.EnumerateDirectories(paths.Backups, id.ToString(CultureInfo.InvariantCulture) + "-*")
+                if (RuntimeDirectory.Exists(paths.Backups) && RuntimeDirectory.EnumerateDirectories(paths.Backups, id.ToString(CultureInfo.InvariantCulture) + "-*")
                     .Any(backup => int.TryParse(Path.GetFileName(backup).Split('-').Last(), NumberStyles.None, CultureInfo.InvariantCulture, out _)))
                     throw new IOException("Cannot recover an old Workshop journal with missing plan and retained backups: " + journal);
                 try { InstallTree.DeleteFileIfExists(paths.Request(id)); InstallTree.Delete(container); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                File.Delete(journal);
+                RuntimeFile.Delete(journal);
                 log("RECOVERED " + id + " completed");
                 return "completed";
             }
@@ -900,10 +903,10 @@ namespace APIShared.Workshop.Install
                     InstallTree.CheckUnlinked(root.Staged);
                 }
                 bool[] placed = shipped.Select(root => InstallTree.ReadMarker(root.Target) == plan.TransactionId).ToArray();
-                bool complete = placed.All(isPlaced => isPlaced) && roots.Where(r => r.Drop).All(r => !Directory.Exists(r.Target));
-                if (!complete && !placed.Any(isPlaced => isPlaced) && !roots.Any(r => Directory.Exists(r.Backup)))
+                bool complete = placed.All(isPlaced => isPlaced) && roots.Where(r => r.Drop).All(r => !RuntimeDirectory.Exists(r.Target));
+                if (!complete && !placed.Any(isPlaced => isPlaced) && !roots.Any(r => RuntimeDirectory.Exists(r.Backup)))
                 {
-                    File.Delete(journal); log("RECOVERED " + id + " not-started"); return "not-started";
+                    RuntimeFile.Delete(journal); log("RECOVERED " + id + " not-started"); return "not-started";
                 }
                 try
                 {
@@ -914,16 +917,16 @@ namespace APIShared.Workshop.Install
                         foreach (var root in roots)
                         {
                             if (!root.Drop && InstallTree.ReadMarker(root.Target) == plan.TransactionId) continue;
-                            if (!root.Drop && !Directory.Exists(root.Staged)) throw new IOException("Staged root missing: " + root.Staged);
-                            if (Directory.Exists(root.Target))
+                            if (!root.Drop && !RuntimeDirectory.Exists(root.Staged)) throw new IOException("Staged root missing: " + root.Staged);
+                            if (RuntimeDirectory.Exists(root.Target))
                             {
-                                if ((File.GetAttributes(root.Target) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked plugin folder is not installed over: " + root.Target);
-                                if (Directory.Exists(root.Backup)) throw new IOException("Old root and backup both present: " + root.Target);
+                                if ((RuntimeFile.GetAttributes(root.Target) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked plugin folder is not installed over: " + root.Target);
+                                if (RuntimeDirectory.Exists(root.Backup)) throw new IOException("Old root and backup both present: " + root.Target);
                                 if (root.Drop) InstallKeep.Park(root.Target, root.Park);
-                                Directory.Move(root.Target, root.Backup);
+                                RuntimeDirectory.Move(root.Target, root.Backup);
                             }
                             if (root.Drop) continue;
-                            Directory.Move(root.Staged, root.Target);
+                            RuntimeDirectory.Move(root.Staged, root.Target);
                             Step("recover-new-moved");
                         }
                         InstallInventory.VerifyLegacyRecovery(paths, plan, shipped.Select(root => root.Target).ToArray());
@@ -934,18 +937,18 @@ namespace APIShared.Workshop.Install
                 {
                     string newReceipt = Path.Combine(container, InstallPlanFile.ReceiptName);
                     string oldReceipt = paths.Receipt(id);
-                    if (File.Exists(newReceipt) && InstallTree.FileHash(newReceipt) == InstallTree.FileHash(oldReceipt) ||
-                        !File.Exists(oldReceipt) && File.Exists(oldReceipt + ".tmp"))
+                    if (RuntimeFile.Exists(newReceipt) && InstallTree.FileHash(newReceipt) == InstallTree.FileHash(oldReceipt) ||
+                        !RuntimeFile.Exists(oldReceipt) && RuntimeFile.Exists(oldReceipt + ".tmp"))
                         throw new IOException("Workshop installation receipt replacement already started; retained journal and backups for item " + id + ".", forward);
                     // A conflicting destination retains the backup and journal for a later start.
                     foreach (var root in roots)
                     {
                         if (!root.Drop && InstallTree.ReadMarker(root.Target) == plan.TransactionId)
                         {
-                            if (Directory.Exists(root.Staged)) throw new IOException("Both staged and installed Workshop roots are present: " + root.Target, forward);
-                            Directory.Move(root.Target, root.Staged);
+                            if (RuntimeDirectory.Exists(root.Staged)) throw new IOException("Both staged and installed Workshop roots are present: " + root.Target, forward);
+                            RuntimeDirectory.Move(root.Target, root.Staged);
                         }
-                        if (!Directory.Exists(root.Target) && Directory.Exists(root.Backup)) Directory.Move(root.Backup, root.Target);
+                        if (!RuntimeDirectory.Exists(root.Target) && RuntimeDirectory.Exists(root.Backup)) RuntimeDirectory.Move(root.Backup, root.Target);
                     }
                     return RolledBack(id, plan, roots, journal, forward, log);
                 }
@@ -956,10 +959,10 @@ namespace APIShared.Workshop.Install
                 {
                     foreach (var root in roots)
                     {
-                        if (!Directory.Exists(root.Target)) continue;
-                        if (Directory.Exists(root.Backup)) throw new IOException("Old root and backup both present: " + root.Target);
+                        if (!RuntimeDirectory.Exists(root.Target)) continue;
+                        if (RuntimeDirectory.Exists(root.Backup)) throw new IOException("Old root and backup both present: " + root.Target);
                         InstallKeep.Park(root.Target, root.Park);
-                        Directory.Move(root.Target, root.Backup);
+                        RuntimeDirectory.Move(root.Target, root.Backup);
                     }
                     outcome = "removed";
                 }
@@ -968,7 +971,7 @@ namespace APIShared.Workshop.Install
                     // A root that cannot be removed (e.g. a locked file) undoes the removal, so this
                     // start never loads a package with some of its roots missing.
                     foreach (var root in roots)
-                        if (!Directory.Exists(root.Target) && Directory.Exists(root.Backup)) Directory.Move(root.Backup, root.Target);
+                        if (!RuntimeDirectory.Exists(root.Target) && RuntimeDirectory.Exists(root.Backup)) RuntimeDirectory.Move(root.Backup, root.Target);
                     return RolledBack(id, plan, roots, journal, forward, log);
                 }
             }
@@ -980,10 +983,10 @@ namespace APIShared.Workshop.Install
         // The old roots are back; the request stays and is retried at the next start.
         private static string RolledBack(ulong id, InstallPlanFile plan, List<RootState> roots, string journal, Exception reason, Action<string> log)
         {
-            var blocked = roots.FirstOrDefault(r => Directory.Exists(r.Backup));
+            var blocked = roots.FirstOrDefault(r => RuntimeDirectory.Exists(r.Backup));
             if (blocked != null)
                 throw new IOException("Cannot restore " + blocked.Target + "; retained backup " + blocked.Backup + ".", reason);
-            File.Delete(journal);
+            RuntimeFile.Delete(journal);
             log("RECOVERED " + id + " rolled-back (" + reason.Message + ")");
             return "rolled-back";
         }
@@ -1012,21 +1015,21 @@ namespace APIShared.Workshop.Install
             var paths = new InstallPaths(game);
             if (!permitLinkedInspection) InstallTree.CheckUnlinked(paths.Journals);
             return InstallBatch.Active(paths, permitLinkedInspection).Length != 0 ||
-                Directory.Exists(paths.Journals) && Directory.EnumerateFiles(paths.Journals, "*.journal").Any();
+                RuntimeDirectory.Exists(paths.Journals) && RuntimeDirectory.EnumerateFiles(paths.Journals, "*.journal").Any();
         }
 
         internal static bool Run(string game, Action<string> info, Action<string> error, Func<ulong, bool> managed = null, bool allowPending = true)
         {
             var paths = new InstallPaths(game);
             InstallTree.CheckUnlinked(paths.Work);
-            if (!Directory.Exists(paths.Work)) return true;
+            if (!RuntimeDirectory.Exists(paths.Work)) return true;
             var batches = InstallBatch.Active(paths);
             InstallBatch.CleanAbandoned(paths, info);
             InstallTree.CheckUnlinked(paths.Journals);
             InstallTree.CheckUnlinked(paths.Requests);
-            var oldJournals = Directory.Exists(paths.Journals) ? Directory.GetFiles(paths.Journals, "*.journal") : new string[0];
+            var oldJournals = RuntimeDirectory.Exists(paths.Journals) ? RuntimeDirectory.GetFiles(paths.Journals, "*.journal") : new string[0];
             var pendingBatches = allowPending ? InstallBatch.Pending(paths) : new string[0];
-            var pendingLegacy = allowPending && Directory.Exists(paths.Requests) ? Directory.GetFiles(paths.Requests, "*.request") : new string[0];
+            var pendingLegacy = allowPending && RuntimeDirectory.Exists(paths.Requests) ? RuntimeDirectory.GetFiles(paths.Requests, "*.request") : new string[0];
             if (batches.Length == 0 && oldJournals.Length == 0 && pendingBatches.Length == 0 && pendingLegacy.Length == 0) return true;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var result = new StringBuilder();
@@ -1057,11 +1060,11 @@ namespace APIShared.Workshop.Install
                     }
                 }
                 foreach (string batch in pendingBatches)
-                    if (File.Exists(batch) && !Directory.Exists(Path.Combine(paths.Work, "x", Path.GetFileNameWithoutExtension(batch))) &&
+                    if (RuntimeFile.Exists(batch) && !RuntimeDirectory.Exists(Path.Combine(paths.Work, "x", Path.GetFileNameWithoutExtension(batch))) &&
                         !InstallBatch.Apply(paths, batch, ok, fail, managed)) return false;
                 foreach (string request in pendingLegacy)
                 {
-                    if (!File.Exists(request)) continue;
+                    if (!RuntimeFile.Exists(request)) continue;
                     if (!ulong.TryParse(Path.GetFileNameWithoutExtension(request), NumberStyles.None, CultureInfo.InvariantCulture, out ulong id) || id == 0) continue;
                     if (managed != null && managed(id))
                     {
@@ -1073,8 +1076,8 @@ namespace APIShared.Workshop.Install
                     catch (Exception ex) when (!(ex is InstallCrashSimulation))
                     {
                         // A kept request is retried; a discarded one (damaged container) is offered anew.
-                        fail("item " + id + " not installed" + (File.Exists(request) ? ", retried at the next start: " : ": ") + ex.Message);
-                        if (File.Exists(paths.Journal(id))) return false;
+                        fail("item " + id + " not installed" + (RuntimeFile.Exists(request) ? ", retried at the next start: " : ": ") + ex.Message);
+                        if (RuntimeFile.Exists(paths.Journal(id))) return false;
                     }
                 }
                 return true;
@@ -1086,7 +1089,7 @@ namespace APIShared.Workshop.Install
                 {
                     string path = Path.Combine(paths.Work, ResultName);
                     InstallTree.CheckUnlinked(path);
-                    File.AppendAllText(path, result.ToString(), new UTF8Encoding(false));
+                    RuntimeFile.AppendAllText(path, result.ToString(), new UTF8Encoding(false));
                 }
                 catch (Exception ex) { error("Workshop installation result not recorded: " + ex.Message); }
             }
@@ -1097,13 +1100,13 @@ namespace APIShared.Workshop.Install
         {
             var lines = new List<ResultLine>();
             string path = Path.Combine(paths.Work, ResultName);
-            if (!File.Exists(path)) return lines;
-            foreach (string line in File.ReadAllLines(path))
+            if (!RuntimeFile.Exists(path)) return lines;
+            foreach (string line in RuntimeFile.ReadAllLines(path))
             {
                 if (line.Length < 3 || line[1] != '\t') continue;
                 lines.Add(new ResultLine { Error = line[0] == 'E', Text = line.Substring(2) });
             }
-            File.Delete(path);
+            RuntimeFile.Delete(path);
             return lines;
         }
     }

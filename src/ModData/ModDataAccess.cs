@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.IO;
 using System.Text;
@@ -110,8 +111,8 @@ namespace APIShared.ModData
             string source = lordJsonPath.Substring(0, lordJsonPath.Length - LordExtension.Length) + ".modlord.json";
             try
             {
-                if (!File.Exists(source)) return Failure(ModDataReadStatus.FileNotFound, modGuid, source, "The mod-data file does not exist.");
-                using (var stream = File.OpenRead(source))
+                if (!RuntimeFile.Exists(source)) return Failure(ModDataReadStatus.FileNotFound, modGuid, source, "The mod-data file does not exist.");
+                using (var stream = RuntimeFile.OpenRead(source))
                     return ModDataNamespaceReader.Read(ModDataDocumentJson.ReadUtf8(stream), modGuid, source);
             }
             catch (Exception error) when (error is InvalidDataException || error is DecoderFallbackException || error is FormatException)

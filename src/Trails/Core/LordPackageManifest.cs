@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,10 +37,10 @@ namespace ExtendedData
 
         public static LordPackageFileState Capture(string root, string configName)
         {
-            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) ||
+            if (string.IsNullOrWhiteSpace(root) || !RuntimeDirectory.Exists(root) ||
                 string.IsNullOrWhiteSpace(configName))
                 throw new InvalidDataException("The selected Lord directory or configuration is unavailable.");
-            string normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar,
+            string normalizedRoot = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
             IReadOnlyList<LordPackageFile> paths = Inventory(normalizedRoot);
             var gameplay = new List<string>();
@@ -65,7 +67,7 @@ namespace ExtendedData
                 gameplay.Add(relative);
                 if (!IsSupported(relative, configName))
                     unsupported.Add(relative);
-                byte[] bytes = File.ReadAllBytes(file.FullPath);
+                byte[] bytes = RuntimeFile.ReadAllBytes(file.FullPath);
                 digestSource.Append(relative.ToUpperInvariant()).Append('\n')
                     .Append(bytes.Length).Append('\n').Append(Hash(bytes)).Append('\n');
             }
@@ -82,9 +84,9 @@ namespace ExtendedData
 
         public static IReadOnlyList<LordPackageFile> Inventory(string root)
         {
-            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            if (string.IsNullOrWhiteSpace(root) || !RuntimeDirectory.Exists(root))
                 throw new InvalidDataException("The Lord package directory is unavailable.");
-            string normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar,
+            string normalizedRoot = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
             var files = new List<LordPackageFile>();
             Collect(normalizedRoot, normalizedRoot, files);
@@ -96,11 +98,11 @@ namespace ExtendedData
 
         private static void Collect(string root, string directory, List<LordPackageFile> files)
         {
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            if ((RuntimeFile.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("A Lord package directory is a link: " + directory);
-            foreach (string path in Directory.GetFiles(directory))
+            foreach (string path in RuntimeDirectory.GetFiles(directory))
             {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                if ((RuntimeFile.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("A Lord package file is a link: " + path);
                 files.Add(new LordPackageFile
                 {
@@ -108,7 +110,7 @@ namespace ExtendedData
                     RelativePath = path.Substring(root.Length + 1).Replace('\\', '/'),
                 });
             }
-            foreach (string child in Directory.GetDirectories(directory))
+            foreach (string child in RuntimeDirectory.GetDirectories(directory))
                 Collect(root, child, files);
         }
 

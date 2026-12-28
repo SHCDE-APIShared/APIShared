@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -222,7 +223,7 @@ namespace APIShared
         }
 
         private static bool IsSelectedLocalSave(string path) =>
-            string.Equals(Path.GetFullPath(path), localSavePath, StringComparison.OrdinalIgnoreCase);
+            string.Equals(RuntimeFile.FullPath(path), localSavePath, StringComparison.OrdinalIgnoreCase);
 
         internal static void RejectAutoTradeHostRecord(string reason)
         {

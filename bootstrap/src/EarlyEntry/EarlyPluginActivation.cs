@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -22,7 +23,7 @@ namespace APIShared.DependencyBootstrap
             if(string.IsNullOrWhiteSpace(guid) || string.IsNullOrWhiteSpace(version) ||
                 string.IsNullOrWhiteSpace(assemblyPath) || string.IsNullOrWhiteSpace(entryTypeName))
                 throw new ArgumentException("Incomplete selected plugin identity.");
-            Guid=guid;Version=version;AssemblyPath=Path.GetFullPath(assemblyPath);EntryTypeName=entryTypeName;
+            Guid=guid;Version=version;AssemblyPath=RuntimeFile.FullPath(assemblyPath);EntryTypeName=entryTypeName;
         }
         public string Guid { get; }
         public string Version { get; }
@@ -176,7 +177,7 @@ namespace APIShared.DependencyBootstrap
                 try
                 {
                     if(type==null || failed==null)throw new ArgumentException();
-                    string actual=Path.GetFullPath(type.Assembly.Location);
+                    string actual=RuntimeFile.FullPath(type.Assembly.Location);
                     foreach(var identity in selected.Values)
                         if(identity.EntryTypeName==type.FullName && PathEquals(identity.AssemblyPath,actual))
                         {if(target!=null)throw new ArgumentException();target=identity;}

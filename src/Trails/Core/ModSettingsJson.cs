@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,7 +19,7 @@ namespace ExtendedData.Core
         public const int MaximumSettingsPerMod = ContentCodec.MaximumSettingsPerMod;
         public static ModSettingsDefinition Read(string path)
         {
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var stream = RuntimeFile.Stream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (stream.Length > MaximumBytes) throw new InvalidDataException("Mod settings exceed 8 MiB.");
                 using (var reader = new StreamReader(stream, Encoding.UTF8)) return ParseObject(reader.ReadToEnd());
@@ -132,18 +134,18 @@ namespace ExtendedData.Core
         }
         public static void WriteAtomic(string path, ModSettingsDefinition document)
         {
-            string fullPath = Path.GetFullPath(path);
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+            string fullPath = RuntimeFile.FullPath(path);
+            RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(fullPath));
             string temporary = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllText(temporary, Serialize(document), new UTF8Encoding(false));
-                if (File.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
-                else File.Move(temporary, fullPath);
+                RuntimeFile.WriteAllText(temporary, Serialize(document), new UTF8Encoding(false));
+                if (RuntimeFile.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
+                else RuntimeFile.Move(temporary, fullPath);
             }
             finally
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
+                if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary);
             }
         }
 

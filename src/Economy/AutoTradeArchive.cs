@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Globalization;
 using System.IO;
@@ -96,9 +98,9 @@ namespace APIShared.Economy
                 return;
             try
             {
-                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var file = RuntimeFile.Stream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    var stamp = new FileInfo(path);
+                    var stamp = new RuntimeFileInfo(path);
                     if (file.Length < 35000 || file.Length > MaximumLegacySaveBytes || stamp.Length != file.Length)
                         return;
                     using (var reader = new BinaryReader(file))
@@ -202,7 +204,7 @@ namespace APIShared.Economy
         private static string NormalizePath(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
-            try { return Path.GetFullPath(path); }
+            try { return RuntimeFile.FullPath(path); }
             catch (ArgumentException) { return null; }
             catch (NotSupportedException) { return null; }
             catch (PathTooLongException) { return null; }
@@ -232,7 +234,7 @@ namespace APIShared.Economy
             private readonly long length;
             private readonly DateTime creationTime, lastWriteTime;
 
-            internal LegacyLoad(long sessionId, string path, FileInfo stamp, bool allowed)
+            internal LegacyLoad(long sessionId, string path, RuntimeFileInfo stamp, bool allowed)
             {
                 SessionId = sessionId; Path = path; Allowed = allowed;
                 length = stamp.Length; creationTime = stamp.CreationTimeUtc; lastWriteTime = stamp.LastWriteTimeUtc;
@@ -242,7 +244,7 @@ namespace APIShared.Economy
             {
                 try
                 {
-                    var stamp = new FileInfo(Path);
+                    var stamp = new RuntimeFileInfo(Path);
                     return stamp.Length == length && stamp.LastWriteTimeUtc == lastWriteTime && stamp.CreationTimeUtc == creationTime;
                 }
                 catch (IOException) { return false; }

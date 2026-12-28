@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,24 +13,24 @@ namespace APIShared.Workshop
         internal static string StateRoot(string game) => WorkshopPaths.Inside(game, "_APIShared/Workshop");
 
         internal static string ReceiptPath(string game, ulong id) => WorkshopPaths.Inside(StateRoot(game), "Receipts/" + id.ToString(CultureInfo.InvariantCulture) + ".json");
-        internal static string CurrentHash(string path) => File.Exists(path) ? WorkshopInventory.Hash(path) : "missing";
+        internal static string CurrentHash(string path) => RuntimeFile.Exists(path) ? WorkshopInventory.Hash(path) : "missing";
         internal static WorkshopReceipt ReadReceipt(string game, ulong id)
         {
             string path = ReceiptPath(game, id);
-            if (!File.Exists(path)) return null;
-            var receipt = WorkshopPackageCodec.Receipt(File.ReadAllText(path));
+            if (!RuntimeFile.Exists(path)) return null;
+            var receipt = WorkshopPackageCodec.Receipt(RuntimeFile.ReadAllText(path));
             if (WorkshopPackageCodec.Id(receipt.WorkshopId) != id) throw new InvalidDataException("Receipt ID mismatch.");
             return receipt;
         }
         internal static IEnumerable<WorkshopReceipt> Receipts(string game, ulong exceptId = 0)
         {
             string directory = WorkshopPaths.Inside(StateRoot(game), "Receipts");
-            if (!Directory.Exists(directory)) yield break;
-            foreach (string path in Directory.EnumerateFiles(directory, "*.json"))
+            if (!RuntimeDirectory.Exists(directory)) yield break;
+            foreach (string path in RuntimeDirectory.EnumerateFiles(directory, "*.json"))
             {
                 if (exceptId != 0 && Path.GetFileNameWithoutExtension(path) == exceptId.ToString(CultureInfo.InvariantCulture)) continue;
                 WorkshopPaths.CheckLinks(path);
-                var receipt = WorkshopPackageCodec.Receipt(File.ReadAllText(path));
+                var receipt = WorkshopPackageCodec.Receipt(RuntimeFile.ReadAllText(path));
                 if (Path.GetFileNameWithoutExtension(path) != receipt.WorkshopId) throw new InvalidDataException("Receipt filename mismatch.");
                 yield return receipt;
             }
@@ -37,7 +39,7 @@ namespace APIShared.Workshop
         {
             if (id == 0) throw new ArgumentException("A Steam Workshop ID is required.");
             if (!Enum.IsDefined(typeof(WorkshopAction), action)) throw new ArgumentException("Unknown Workshop action.");
-            game = Path.GetFullPath(game); WorkshopPaths.CheckLinks(game);
+            game = RuntimeFile.FullPath(game); WorkshopPaths.CheckLinks(game);
             var warnings = new List<string>();
             WorkshopReceipt previous = null;
             try { previous = ReadReceipt(game, id); }
@@ -45,9 +47,9 @@ namespace APIShared.Workshop
             WorkshopPackage package = null; string hash = null;
             if (action != WorkshopAction.Remove)
             {
-                source = Path.GetFullPath(source);
+                source = RuntimeFile.FullPath(source);
                 string manifest = WorkshopPaths.Inside(source, WorkshopPackage.ManifestFileName);
-                package = WorkshopPackageCodec.Read(File.ReadAllText(manifest)); WorkshopPaths.Verify(package, source); hash = CurrentHash(manifest);
+                package = WorkshopPackageCodec.Read(RuntimeFile.ReadAllText(manifest)); WorkshopPaths.Verify(package, source); hash = CurrentHash(manifest);
                 if (previous != null && previous.PackageId != package.PackageId) throw new InvalidDataException("Subscribed package identity changed.");
                 if (previous != null)
                 {
@@ -94,11 +96,11 @@ namespace APIShared.Workshop
                     entry.Folder && local.StartsWith(entry.Path + "/", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidDataException("Move keep entries for the old nested folder to its new root: " + migration.Source);
                 string evidenceHash = "";
-                bool sourceExists = Directory.Exists(source);
-                if (File.Exists(source) || sourceExists && ownedRoots.Contains(migration.Target))
+                bool sourceExists = RuntimeDirectory.Exists(source);
+                if (RuntimeFile.Exists(source) || sourceExists && ownedRoots.Contains(migration.Target))
                     throw WorkshopDiagnostics.Blocked("Both layouts exist or the old plugin directory is occupied: " + migration.Source);
                 if (ownedRoots.Contains(migration.Target)) continue;
-                if (Directory.Exists(target) || File.Exists(target))
+                if (RuntimeDirectory.Exists(target) || RuntimeFile.Exists(target))
                     throw WorkshopDiagnostics.Blocked("An independent or unreceipted folder already exists: " + migration.Target);
                 string infoHash = "missing";
                 if (sourceExists)
@@ -108,7 +110,7 @@ namespace APIShared.Workshop
                     string childInfo = migration.Source + "/info.json";
                     string info = WorkshopPaths.Inside(plan.GameRoot, childInfo);
                     infoHash = CurrentHash(info);
-                    var manifest = File.Exists(info) ? WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(File.ReadAllText(info))) : null;
+                    var manifest = RuntimeFile.Exists(info) ? WorkshopPackageCodec.Object(APIShared.Internal.DependencyFreeJson.Parse(RuntimeFile.ReadAllText(info))) : null;
                     string guid = migration.Target.Substring(migration.Target.LastIndexOf('/') + 1);
                     if (manifest == null || WorkshopPackageCodec.Text(manifest, "GUID") != guid)
                         throw WorkshopDiagnostics.Blocked("Unexpected or missing mod identity in " + childInfo + ".");
@@ -176,7 +178,7 @@ namespace APIShared.Workshop
             foreach (string root in roots.OrderBy(x => x, StringComparer.Ordinal))
             {
                 string target = WorkshopPaths.Inside(plan.GameRoot, root);
-                if (!Directory.Exists(target)) continue;
+                if (!RuntimeDirectory.Exists(target)) continue;
                 var keep = plan.Package == null ? new List<Install.InstallKeep.Entry>()
                     : Install.InstallKeep.Read(WorkshopPaths.Inside(WorkshopPaths.Inside(plan.Source, "Payload"), root));
                 foreach (string relative in Install.InstallTree.Files(target))

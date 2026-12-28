@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.ModSettings;
 using APIShared.Networking;
 using APIShared;
@@ -322,10 +323,10 @@ namespace ExtendedData
 
         private void ArmMapEditorSave(string path, bool includeSettings, bool hadEntry)
         {
-            string mapsRoot = IOPath.GetFullPath(ConfigSettings.GetUserMapsPath())
+            string mapsRoot = RuntimeFile.FullPath(ConfigSettings.GetUserMapsPath())
                 .TrimEnd(IOPath.DirectorySeparatorChar, IOPath.AltDirectorySeparatorChar) +
                 IOPath.DirectorySeparatorChar;
-            string fullPath = IOPath.GetFullPath(path);
+            string fullPath = RuntimeFile.FullPath(path);
             if (!fullPath.StartsWith(mapsRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The confirmed Map target is outside the user Maps directory.");
             preserveEntry = editorSaveOptions.PreserveMapSettings;
@@ -411,13 +412,13 @@ namespace ExtendedData
 
             byte[] removedEntry = null;
             string targetBackup = null;
-            bool targetExisted = File.Exists(normalizedPath);
+            bool targetExisted = RuntimeFile.Exists(normalizedPath);
             try
             {
                 if (targetExisted)
                 {
                     targetBackup = normalizedPath + ".extendeddata-backup-" + Guid.NewGuid().ToString("N");
-                    File.Copy(normalizedPath, targetBackup, overwrite: false);
+                    RuntimeFile.Copy(normalizedPath, targetBackup, overwrite: false);
                 }
 
                 if (pendingMapSaveIncludesSettings)
@@ -521,7 +522,7 @@ namespace ExtendedData
 
         private static void VerifySavedMapSettings(string path, bool included, byte[] expectedPayload)
         {
-            if (!File.Exists(path))
+            if (!RuntimeFile.Exists(path))
                 throw new FileNotFoundException("The game did not create the expected Map file.", path);
             if (!MapArchive.TryLoad(path, out MapArchive archive))
                 throw new InvalidDataException("The saved Map archive could not be reopened for verification.");
@@ -561,10 +562,10 @@ namespace ExtendedData
         {
             try
             {
-                if (targetExisted && !string.IsNullOrEmpty(backup) && File.Exists(backup))
-                    File.Copy(backup, path, overwrite: true);
-                else if (!targetExisted && File.Exists(path))
-                    File.Delete(path);
+                if (targetExisted && !string.IsNullOrEmpty(backup) && RuntimeFile.Exists(backup))
+                    RuntimeFile.Copy(backup, path, overwrite: true);
+                else if (!targetExisted && RuntimeFile.Exists(path))
+                    RuntimeFile.Delete(path);
             }
             catch
             {
@@ -579,8 +580,8 @@ namespace ExtendedData
                 return;
             try
             {
-                if (File.Exists(path))
-                    File.Delete(path);
+                if (RuntimeFile.Exists(path))
+                    RuntimeFile.Delete(path);
             }
             catch
             {
@@ -1027,7 +1028,7 @@ namespace ExtendedData
         {
             if (string.IsNullOrWhiteSpace(path))
                 return string.Empty;
-            try { return IOPath.GetFullPath(path); }
+            try { return RuntimeFile.FullPath(path); }
             catch { return path; }
         }
 

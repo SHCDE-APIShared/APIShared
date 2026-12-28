@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -203,12 +205,12 @@ namespace APIShared.Buildings.Variants
                 try
                 {
                     Files.TryGetValue(lord, out Cached cached);
-                    string path = cached != null && File.Exists(cached.Path) ? cached.Path : FindLordFile(lord);
+                    string path = cached != null && RuntimeFile.Exists(cached.Path) ? cached.Path : FindLordFile(lord);
                     if (path == null) { Files.Remove(lord); return new List<Entry>(); }
-                    DateTime stamp = File.GetLastWriteTimeUtc(path);
+                    DateTime stamp = RuntimeFile.GetLastWriteTimeUtc(path);
                     if (cached != null && cached.Path == path && cached.Stamp == stamp) return cached.Entries;
                     var problems = new List<string>();
-                    List<Entry> entries = Parse(File.ReadAllText(path), problems);
+                    List<Entry> entries = Parse(RuntimeFile.ReadAllText(path), problems);
                     foreach (string problem in problems) NativeApiLog.Info(log, "Lord file of '" + lord + "': " + problem);
                     if (entries.Count != 0)
                         NativeApiLog.Info(log, "Lord '" + lord + "' names building variants: " + string.Join("; ", entries.Select(e => e.ToString())) + ".");
@@ -229,8 +231,8 @@ namespace APIShared.Buildings.Variants
             foreach (string folder in LordFolders)
             {
                 string directory = Path.Combine(root, folder);
-                if (!Directory.Exists(directory)) continue;
-                string file = Directory.GetFiles(directory, lord + ".lordjson", SearchOption.AllDirectories)
+                if (!RuntimeDirectory.Exists(directory)) continue;
+                string file = RuntimeDirectory.GetFiles(directory, lord + ".lordjson", SearchOption.AllDirectories)
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
                 if (file != null) return file;
             }

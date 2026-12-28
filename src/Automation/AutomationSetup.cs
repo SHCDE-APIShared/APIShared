@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -91,15 +92,15 @@ namespace APIShared.Automation
             }
             var maps = (ListView)lobby.FindName("MapList");
             bool byName = string.Equals(Path.GetFileName(map), map, StringComparison.Ordinal);
-            string match = byName ? map : Path.GetFullPath(map);
+            string match = byName ? map : RuntimeFile.FullPath(map);
             var matches = ((IEnumerable)maps.ItemsSource).OfType<FileRow>().Where(row =>
                 !string.IsNullOrEmpty(row.fileHeader?.filePath) && string.Equals(byName
-                    ? Path.GetFileName(row.fileHeader.filePath) : Path.GetFullPath(row.fileHeader.filePath),
+                    ? Path.GetFileName(row.fileHeader.filePath) : RuntimeFile.FullPath(row.fileHeader.filePath),
                     match, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1)
                 throw new InvalidOperationException("Expected one lobby map for " + map + ", found " + matches.Length + ".");
             var selected = matches[0];
-            string path = Path.GetFullPath(selected.fileHeader.filePath);
+            string path = RuntimeFile.FullPath(selected.fileHeader.filePath);
             maps.SelectedItem = selected;
             yield return AutomationWait.Until("Vanilla map selection", () =>
                 string.Equals(LobbySelectedMapHeader.Read(RequireLobby(room, spectator))?.filePath,
@@ -147,7 +148,7 @@ namespace APIShared.Automation
             CommitSkirmishLaunch(beforeLaunch, () => {
                 var ready = RequireLobby(room, spectator);
                 string livePath = LobbySelectedMapHeader.Read(ready)?.filePath;
-                if (string.IsNullOrWhiteSpace(livePath) || !string.Equals(Path.GetFullPath(livePath),
+                if (string.IsNullOrWhiteSpace(livePath) || !string.Equals(RuntimeFile.FullPath(livePath),
                     path, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("The selected Skirmish map changed before launch.");
                 requested?.Verify(ready);

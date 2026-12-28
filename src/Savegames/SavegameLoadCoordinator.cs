@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Networking;
 using APIShared.Localization;
 using APIShared.Savegames;
@@ -86,7 +87,7 @@ namespace APIShared
                 packet.SaveName, packet.Checksum, packet.Time);
         private static string HashLocalSave(string path)
         {
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
                 return Sha256Hex.Of(stream);
         }
 
@@ -116,7 +117,7 @@ namespace APIShared
             {
                 var header = MapFileManager.Instance.GetHeaderFromMpSaveFileName(name);
                 if (header == null) throw new InvalidDataException("Selected multiplayer save is unavailable.");
-                localSavePath = Path.GetFullPath(header.filePath);
+                localSavePath = RuntimeFile.FullPath(header.filePath);
                 Economy.WorkerProductionAgreement.SetPreparedSavePath(localSavePath);
                 localSaveHash = HashLocalSave(localSavePath);
                 record = SavegameModSettings.PrepareHostSave(header.filePath);
@@ -281,7 +282,7 @@ namespace APIShared
                 if (!SavegameRecordComparison.IsValid(packet.Records)) throw new InvalidDataException("Invalid host save record list.");
                 var header = MapFileManager.Instance.GetHeaderFromMpSaveFileName(packet.SaveName);
                 if (!Matches(header, packet)) { Abort("Local save does not match host selection."); return; }
-                localSavePath = Path.GetFullPath(header.filePath);
+                localSavePath = RuntimeFile.FullPath(header.filePath);
                 Economy.WorkerProductionAgreement.SetPreparedSavePath(localSavePath);
                 localSaveHash = HashLocalSave(localSavePath);
                 // Taken from this peer's own copy of the selected save, never from earlier in-memory
@@ -591,7 +592,7 @@ namespace APIShared
                 !MultiplayerSavePreparation.State.CanDeliverSynchronously ||
                 owner?.activeLobby?.id.m_SteamID != proposal.Lobby || Roster(owner.activeLobby) != proposal.Roster ||
                 SteamMatchmaking.GetLobbyOwner(owner.activeLobby.id).m_SteamID != hostId ||
-                !string.Equals(Path.GetFullPath(path), localSavePath, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(RuntimeFile.FullPath(path), localSavePath, StringComparison.OrdinalIgnoreCase) ||
                 (owner.activeLobby.isHost ? !released : !acknowledged))
                 throw new InvalidOperationException("Multiplayer save has no confirmed settings preparation.");
             var header = MapFileManager.Instance.GetHeaderFromMpSaveFileName(Path.GetFileNameWithoutExtension(path));

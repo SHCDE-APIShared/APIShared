@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using System;
 using System.Collections.Generic;
@@ -14,16 +16,16 @@ namespace APIShared.Workshop
             string staging = Path.Combine(seRoot, ".staging");
             string manifest = Path.Combine(staging, "delete_list.txt");
             if (!WorkshopInventory.IsContainedWithoutLinks(seRoot, manifest)) throw new InvalidDataException("Linked staging directory.");
-            var paths = new HashSet<string>(File.Exists(manifest) ? File.ReadAllLines(manifest) : new string[0], StringComparer.OrdinalIgnoreCase);
+            var paths = new HashSet<string>(RuntimeFile.Exists(manifest) ? RuntimeFile.ReadAllLines(manifest) : new string[0], StringComparer.OrdinalIgnoreCase);
             paths.UnionWith(victims);
-            Directory.CreateDirectory(staging);
+            RuntimeDirectory.CreateDirectory(staging);
             string temporary = Path.Combine(seRoot, ".cleanup-delete-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                File.WriteAllText(temporary, string.Join("\r\n", paths.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) + "\r\n");
+                RuntimeFile.WriteAllText(temporary, string.Join("\r\n", paths.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) + "\r\n");
                 AtomicFileReplacement.Replace(temporary, manifest);
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            finally { if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary); }
         }
     }
 }

@@ -140,6 +140,7 @@
     <Compile Include="../../src/Units/Settled/UnitSettledTracker.cs" Link="Production/UnitSettledTracker.cs" />
     <Compile Include="../../src/ModSettings/Internal/DependencyFreeJson.cs" Link="Production/DependencyFreeJson.cs" />
     <Compile Include="../../src/ModSettings/Internal/AtomicFileReplacement.cs" Link="Production/AtomicFileReplacement.cs" />
+    <Compile Include="../../src/ModSettings/Internal/PersonalDataIO.cs" Link="Production/PersonalDataIO.cs" />
     <Compile Include="../../src/ModSettings/Presets/PresetAtomicFilePublisher.cs" Link="Production/PresetAtomicFilePublisher.cs" />
     <Compile Include="../../src/Core/Internal/Native/CompiledBytePattern.cs" Link="Production/CompiledBytePattern.cs" />
     <Compile Include="../../src/Core/Internal/Native/NativeOwnershipRegistry.cs" Link="Production/NativeOwnershipRegistry.cs" />
@@ -160,4 +161,7 @@
     <PackageReference Include="SharpZipLib" />
   </ItemGroup>
   <ItemGroup><Content Include="../../Patches/Assets/GUI/XAML/IngameUIScreens.xaml" Link="Fixtures/IngameUIScreens.xaml" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Internal\RuntimeIO.cs" Link="RuntimeIO.cs" />
+  </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using ICSharpCode.SharpZipLib.Zip;
 using System;
@@ -16,7 +17,7 @@ namespace APIShared.Workshop
         internal WorkshopMapArchive(string path)
         {
             WorkshopPaths.CheckLinks(path);
-            byte[] bytes = File.ReadAllBytes(path);
+            byte[] bytes = RuntimeFile.ReadAllBytes(path);
             int offset = -1;
             for (int i = 0; i <= bytes.Length - 4; i++)
                 if (bytes[i] == 80 && bytes[i + 1] == 75 && bytes[i + 2] == 3 && bytes[i + 3] == 4) { offset = i; break; }

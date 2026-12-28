@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -137,7 +138,7 @@ namespace APIShared.Compatibility
             var path = new StringBuilder(32768);
             uint count = GetModuleFileName(module, path, path.Capacity);
             Require(count > 0 && count < path.Capacity, "Native module path unavailable");
-            var disk = new FixesWheatAnalysis.PeImage(File.ReadAllBytes(path.ToString()));
+            var disk = new FixesWheatAnalysis.PeImage(RuntimeFile.ReadAllBytes(path.ToString()));
             Require(site - image < disk.SizeOfImage, "Hook installation/target/displacement contract changed");
 
             ulong stub = (ulong)hook.StubAddress.ToInt64();

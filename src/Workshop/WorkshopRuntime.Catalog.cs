@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.Internal;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -35,12 +36,12 @@ namespace APIShared.Workshop
                 {
                     receipts.TryGetValue(item.Id, out var receipt);
                     string manifest = item.Root == null ? null : WorkshopPaths.Inside(item.Root, WorkshopPackage.ManifestFileName);
-                    if (manifest != null && Stable(item) && !File.Exists(manifest) && receipt == null) continue; // SE-only maps stay outside our catalog.
+                    if (manifest != null && Stable(item) && !RuntimeFile.Exists(manifest) && receipt == null) continue; // SE-only maps stay outside our catalog.
                     var entry = new WorkshopCatalogItem { WorkshopId = item.Id, Title = receipt?.PackageId ?? item.Id.ToString(), ContentRoot = item.Root,
                         InstalledVersion = receipt?.Version, Receipt = receipt, IsSubscribed = true, Status = APIShared.Localization.UiText.Get("Workshop.Catalog.DownloadOrInstallationInformationUnavailable") };
                     try {
-                        if (Stable(item) && manifest != null && File.Exists(manifest)) {
-                            byte[] bytes = File.ReadAllBytes(manifest);
+                        if (Stable(item) && manifest != null && RuntimeFile.Exists(manifest)) {
+                            byte[] bytes = RuntimeFile.ReadAllBytes(manifest);
                             entry.ManifestHash = Sha256Hex.Of(bytes).ToLowerInvariant();
                             using (var reader = new StreamReader(new MemoryStream(bytes))) entry.Package = WorkshopPackageCodec.Read(reader.ReadToEnd());
                             entry.Title = entry.Package.PackageId;
@@ -99,7 +100,7 @@ namespace APIShared.Workshop
             if (bootstrap == null) return "not-declared";
             try {
                 string path = BootstrapReceiptPath(game, bootstrap);
-                if (!File.Exists(path)) return "not-confirmed";
+                if (!RuntimeFile.Exists(path)) return "not-confirmed";
                 return ReadBootstrapVersion(path, bootstrap) ?? "not-confirmed";
             } catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                                          ex is ArgumentException || ex is FormatException) {
@@ -112,7 +113,7 @@ namespace APIShared.Workshop
 
         private static string ReadBootstrapVersion(string path, WorkshopBootstrap bootstrap)
         {
-            var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(path)));
+            var row = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path)));
             if (WorkshopPackageCodec.Text(row, "GUID") != bootstrap.Guid) return null;
             string version = WorkshopPackageCodec.Text(row, "Version");
             WorkshopPackageCodec.Version(version);

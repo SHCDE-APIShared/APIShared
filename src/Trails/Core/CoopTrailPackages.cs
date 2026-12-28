@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +14,7 @@ namespace ExtendedData.Core
         public const int CurrentSchemaVersion = 2;
 
         public static CoopTrailPackageManifest Read(string path)
-            => Parse(File.ReadAllText(path, Encoding.UTF8));
+            => Parse(RuntimeFile.ReadAllText(path, Encoding.UTF8));
 
         internal static CoopTrailPackageManifest Parse(string json)
         {
@@ -60,18 +62,18 @@ namespace ExtendedData.Core
 
         public static void WriteAtomic(string path, CoopTrailPackageManifest manifest)
         {
-            string fullPath = Path.GetFullPath(path);
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+            string fullPath = RuntimeFile.FullPath(path);
+            RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(fullPath));
             string temporary = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllText(temporary, Serialize(manifest), new UTF8Encoding(false));
-                if (File.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
-                else File.Move(temporary, fullPath);
+                RuntimeFile.WriteAllText(temporary, Serialize(manifest), new UTF8Encoding(false));
+                if (RuntimeFile.Exists(fullPath)) APIShared.Internal.AtomicFileReplacement.Replace(temporary, fullPath);
+                else RuntimeFile.Move(temporary, fullPath);
             }
             finally
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
+                if (RuntimeFile.Exists(temporary)) RuntimeFile.Delete(temporary);
             }
         }
 
@@ -100,9 +102,9 @@ namespace ExtendedData.Core
     {
         public static string Compute(string packageRoot, IEnumerable<string> files)
         {
-            string root = Path.GetFullPath(packageRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string root = RuntimeFile.FullPath(packageRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string[] ordered = (files ?? Enumerable.Empty<string>())
-                .Select(Path.GetFullPath)
+                .Select(RuntimeFile.FullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(path => GetRelativePath(root, path), StringComparer.Ordinal)
                 .ToArray();
@@ -114,12 +116,12 @@ namespace ExtendedData.Core
                 {
                     if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Fingerprint file escapes the package root: " + file);
-                    if (!File.Exists(file))
+                    if (!RuntimeFile.Exists(file))
                         throw new FileNotFoundException("Fingerprint file was not found.", file);
                     byte[] name = Encoding.UTF8.GetBytes(GetRelativePath(root, file));
                     hash.TransformBlock(name, 0, name.Length, null, 0);
                     hash.TransformBlock(separator, 0, 1, null, 0);
-                    using (var input = File.OpenRead(file))
+                    using (var input = RuntimeFile.OpenRead(file))
                     {
                         int count;
                         while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
@@ -161,19 +163,19 @@ namespace ExtendedData.Core
             packages.Clear();
             var candidates = new List<CoopTrailPackage>();
             string[] roots = (contentRoots ?? Enumerable.Empty<string>())
-                .Where(path => !string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                .Select(Path.GetFullPath)
+                .Where(path => !string.IsNullOrWhiteSpace(path) && RuntimeDirectory.Exists(path))
+                .Select(RuntimeFile.FullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             var scannedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string directory in roots
-                .SelectMany(root => Directory.GetDirectories(root).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
-                .Select(Path.GetFullPath)
+                .SelectMany(root => RuntimeDirectory.GetDirectories(root).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                .Select(RuntimeFile.FullPath)
                 .Where(path => !Path.GetFileName(path).StartsWith(".cooptrail-build-", StringComparison.OrdinalIgnoreCase))
                 .Where(scannedDirectories.Add))
             {
                 string manifestPath = Path.Combine(directory, "cooptrail.json");
-                if (!File.Exists(manifestPath))
+                if (!RuntimeFile.Exists(manifestPath))
                     continue;
                 try
                 {
@@ -251,7 +253,7 @@ namespace ExtendedData.Core
 
         public static CoopTrailPackage Load(string packageRoot)
         {
-            string root = Path.GetFullPath(packageRoot);
+            string root = RuntimeFile.FullPath(packageRoot);
             string manifestPath = Path.Combine(root, "cooptrail.json");
             CoopTrailPackageManifest manifest = CoopTrailPackageManifestJson.Read(manifestPath);
             CoopTrailPackageManifestJson.Validate(manifest);

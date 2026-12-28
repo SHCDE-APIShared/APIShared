@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -148,9 +150,9 @@ namespace ExtendedData
 
         public static string ReadModLordFile(string path)
         {
-            if (new FileInfo(path).Length > MaxSidecarBytes)
+            if (new RuntimeFileInfo(path).Length > MaxSidecarBytes)
                 throw new InvalidDataException("The .modlord.json exceeds 64 KiB: " + path);
-            using (var stream = File.OpenRead(path))
+            using (var stream = RuntimeFile.OpenRead(path))
                 return APIShared.ModData.ModDataDocumentJson.ReadUtf8(stream);
         }
 

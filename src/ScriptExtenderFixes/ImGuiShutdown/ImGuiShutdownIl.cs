@@ -19,7 +19,8 @@ namespace APIShared.ScriptExtenderFixes
             // Mono's reflected function-pointer Type may lose its Cecil identity.
             // Use the original metadata to identify precisely those slots; the module
             // version ID proves the file on disk is the module that is actually loaded.
-            using (var module = ModuleDefinition.ReadModule(source.Module.Assembly.Location))
+            using (var imageStream = global::APIShared.Internal.RuntimeFile.OpenRead(source.Module.Assembly.Location))
+            using (var module = ModuleDefinition.ReadModule(imageStream))
             {
                 if (module.Mvid != source.Module.ModuleVersionId)
                     throw new InvalidOperationException("Metadata file does not match the loaded module: " + source.Name);

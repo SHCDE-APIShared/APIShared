@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using ExtendedData.Core;
 using CrusaderDE;
 using System;
@@ -236,7 +237,7 @@ namespace ExtendedData
                 lordType = lordType,
                 lordName = name ?? Path.GetFileNameWithoutExtension(path),
                 lordDisplayName = name ?? Path.GetFileNameWithoutExtension(path),
-                customPath = Path.GetDirectoryName(path),
+                customPath = RuntimeFile.Parent(path),
             };
             ProcessLordFileMethod.Invoke(CustomisationFileManager.Instance, new object[] { path.ToLowerInvariant(), path, holder, false });
             return holder;

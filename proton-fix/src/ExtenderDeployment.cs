@@ -1,3 +1,4 @@
+using APIShared.Internal;
 using APIShared.Workshop.Proton;
 using BepInEx;
 using System;
@@ -89,7 +90,7 @@ namespace APIShared.ProtonWorkshopFix
                     try
                     {
                         PatcherFiles.CheckLinks(ready);
-                        if (File.Exists(ready) && File.ReadAllText(ready) == prepared.Hash)
+                        if (RuntimeFile.Exists(ready) && RuntimeFile.ReadAllText(ready) == prepared.Hash)
                         {
                             // Recheck child state after reading readiness; a leftover flag from a
                             // process that already failed cannot authorize the Extender's Kill().
@@ -117,7 +118,7 @@ namespace APIShared.ProtonWorkshopFix
 
         private static string GameRoot()
         {
-            string root = Path.GetFullPath(Paths.GameRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string root = RuntimeFile.FullPath(Paths.GameRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             PatcherFiles.CheckLinks(root);
             return root;
         }
@@ -153,7 +154,7 @@ namespace APIShared.ProtonWorkshopFix
             string root = GameRoot();
             PatcherFiles.CheckLinks(target);
             PatcherFiles.CheckLinks(staging);
-            if (!Directory.Exists(staging)) throw new DirectoryNotFoundException("Extender staging directory is absent.");
+            if (!RuntimeDirectory.Exists(staging)) throw new DirectoryNotFoundException("Extender staging directory is absent.");
             ProtonExecutionContext context = Context(root);
             context.ValidateGameIdentity(TimeSpan.FromSeconds(5));
             string hostRoot = context.Paths.ToHostExisting(root).TrimEnd('/');
@@ -164,7 +165,7 @@ namespace APIShared.ProtonWorkshopFix
             if (!string.IsNullOrEmpty(deleteManifest) &&
                 context.Paths.ToHostTarget(deleteManifest) != hostStaging + "/delete_list.txt")
                 throw new InvalidDataException("Unexpected translated Extender delete manifest.");
-            if (!File.Exists(gameExe) || context.Paths.ToHostExisting(Path.GetDirectoryName(gameExe)).TrimEnd('/') != hostRoot)
+            if (!RuntimeFile.Exists(gameExe) || context.Paths.ToHostExisting(RuntimeFile.Parent(gameExe)).TrimEnd('/') != hostRoot)
                 throw new InvalidDataException("Game executable does not belong to the active game directory.");
             string executable = Path.GetFileName(gameExe);
             CheckValue(executable);
@@ -179,11 +180,11 @@ namespace APIShared.ProtonWorkshopFix
             var elapsed = Stopwatch.StartNew();
             string stagedManifest = Path.Combine(staging, "delete_list.txt");
             var deleteEntries = new List<string>();
-            if (File.Exists(stagedManifest))
+            if (RuntimeFile.Exists(stagedManifest))
             {
                 if (string.IsNullOrEmpty(deleteManifest)) throw new InvalidDataException("Existing delete list was omitted from the Extender context.");
                 PatcherFiles.CheckLinks(stagedManifest);
-                byte[] manifestBytes = File.ReadAllBytes(stagedManifest);
+                byte[] manifestBytes = RuntimeFile.ReadAllBytes(stagedManifest);
                 using (var sha = SHA256.Create())
                     lines.Add("manifest\tdelete_list.txt\t" + BitConverter.ToString(sha.ComputeHash(manifestBytes)).Replace("-", "").ToLowerInvariant());
                 // Parse exactly the bytes bound into the request, rather than reopening
@@ -221,19 +222,19 @@ namespace APIShared.ProtonWorkshopFix
             if (targets.Count == 0) throw new InvalidDataException("Extender deployment request contains no operations.");
             foreach (string value in new[] { hostRoot, hostStaging }) CheckValue(value);
             string cache = PatcherFiles.Inside(root, CacheRelative);
-            Directory.CreateDirectory(cache); PatcherFiles.CheckLinks(cache);
+            RuntimeDirectory.CreateDirectory(cache); PatcherFiles.CheckLinks(cache);
             string directory = PatcherFiles.Inside(cache, "r-" + Guid.NewGuid().ToString("N").Substring(0, 16));
-            if (Directory.Exists(directory)) throw new IOException("Owned deployment run already exists.");
-            Directory.CreateDirectory(directory); PatcherFiles.CheckLinks(directory);
+            if (RuntimeDirectory.Exists(directory)) throw new IOException("Owned deployment run already exists.");
+            RuntimeDirectory.CreateDirectory(directory); PatcherFiles.CheckLinks(directory);
             var prepared = new Prepared { Context = context, Directory = directory,
                 Script = PatcherFiles.Inside(directory, "extender-updater.sh"), Request = PatcherFiles.Inside(directory, "request.tsv") };
             using (var resource = typeof(ExtenderDeployment).Assembly.GetManifestResourceStream(ResourceName))
             {
                 if (resource == null) throw new InvalidDataException("Embedded Linux updater is absent.");
-                using (var output = new FileStream(prepared.Script, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) resource.CopyTo(output);
+                using (var output = RuntimeFile.Stream(prepared.Script, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) resource.CopyTo(output);
             }
             prepared.ScriptHash = PatcherFiles.Hash(prepared.Script);
-            using (var output = new FileStream(prepared.Request, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            using (var output = RuntimeFile.Stream(prepared.Request, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
             using (var writer = new StreamWriter(output, new UTF8Encoding(false)))
             {
                 writer.NewLine = "\n";
@@ -249,15 +250,15 @@ namespace APIShared.ProtonWorkshopFix
             while (pending.Count != 0)
             {
                 string directory = pending.Pop(); PatcherFiles.CheckLinks(directory);
-                foreach (string file in Directory.GetFiles(directory)) { PatcherFiles.CheckLinks(file); yield return file; }
-                foreach (string child in Directory.GetDirectories(directory)) { PatcherFiles.CheckLinks(child); pending.Push(child); }
+                foreach (string file in RuntimeDirectory.GetFiles(directory)) { PatcherFiles.CheckLinks(file); yield return file; }
+                foreach (string child in RuntimeDirectory.GetDirectories(directory)) { PatcherFiles.CheckLinks(child); pending.Push(child); }
             }
         }
 
         private static string Relative(string root, string path)
         {
-            string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string full = Path.GetFullPath(path);
+            string prefix = RuntimeFile.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = RuntimeFile.FullPath(path);
             if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Path escaped game/staging directory: " + path);
             PatcherFiles.CheckLinks(full);
             return full.Substring(prefix.Length).Replace('\\', '/');
@@ -291,7 +292,7 @@ namespace APIShared.ProtonWorkshopFix
             try
             {
                 string file = PatcherFiles.Inside(prepared.Directory, "cancel.flag");
-                using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                using (var output = RuntimeFile.Stream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                 {
                     byte[] bytes = Encoding.ASCII.GetBytes(prepared.Hash); output.Write(bytes, 0, bytes.Length); output.Flush(true);
                 }
@@ -306,10 +307,10 @@ namespace APIShared.ProtonWorkshopFix
             {
                 // Probe mode creates no journal/ready files. Remove only the exact two files
                 // we created; an unexpected file keeps the directory for inspection.
-                if (File.Exists(prepared.Request) && PatcherFiles.Hash(prepared.Request) == prepared.Hash) File.Delete(prepared.Request);
+                if (RuntimeFile.Exists(prepared.Request) && PatcherFiles.Hash(prepared.Request) == prepared.Hash) RuntimeFile.Delete(prepared.Request);
                 PatcherFiles.CheckLinks(prepared.Script);
-                if (File.Exists(prepared.Script) && PatcherFiles.Hash(prepared.Script) == prepared.ScriptHash) File.Delete(prepared.Script);
-                if (!Directory.EnumerateFileSystemEntries(prepared.Directory).Any()) Directory.Delete(prepared.Directory);
+                if (RuntimeFile.Exists(prepared.Script) && PatcherFiles.Hash(prepared.Script) == prepared.ScriptHash) RuntimeFile.Delete(prepared.Script);
+                if (!RuntimeDirectory.EnumerateFileSystemEntries(prepared.Directory).Any()) RuntimeDirectory.Delete(prepared.Directory);
             }
             catch (Exception error) { PatcherLog.Warning("Could not remove owned Linux preflight files: " + error.Message); }
         }

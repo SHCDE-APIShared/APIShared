@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,13 +56,13 @@ namespace APIShared.Presentation
             Func<int, bool> teamColour = null)
         {
             var plans = new List<LordVariantPackagePlan>();
-            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) { note("Folder not found: " + folder); return plans; }
+            if (string.IsNullOrWhiteSpace(folder) || !RuntimeDirectory.Exists(folder)) { note("Folder not found: " + folder); return plans; }
             var candidates = new List<string>();
             bool legacy = false;
             void Classify(string candidate)
             {
-                if (File.Exists(Path.Combine(candidate, Manifest))) candidates.Add(candidate);
-                else if (File.Exists(Path.Combine(candidate, LegacyManifest)))
+                if (RuntimeFile.Exists(Path.Combine(candidate, Manifest))) candidates.Add(candidate);
+                else if (RuntimeFile.Exists(Path.Combine(candidate, LegacyManifest)))
                 {
                     legacy = true;
                     note("[" + NameOf(candidate) + "] " + LegacyManifest + " is no longer read; rename it to " + Manifest +
@@ -71,7 +73,7 @@ namespace APIShared.Presentation
             Classify(folder);
             if (candidates.Count == 0 && !legacy)
             {
-                string[] children = Directory.GetDirectories(folder);
+                string[] children = RuntimeDirectory.GetDirectories(folder);
                 Array.Sort(children, StringComparer.Ordinal);
                 foreach (string child in children) Classify(child);
             }
@@ -85,7 +87,7 @@ namespace APIShared.Presentation
             {
                 string name = NameOf(packageFolder);
                 string json;
-                try { json = File.ReadAllText(Path.Combine(packageFolder, Manifest)); }
+                try { json = RuntimeFile.ReadAllText(Path.Combine(packageFolder, Manifest)); }
                 catch (Exception error) { note("[" + name + "] manifest unreadable: " + error.Message); continue; }
                 if (!LordVariantManifest.TryReadPackage(json, out LordVariantSelector selector, out _, out int? ownerRadius,
                     out int priority, out bool replaceExtenderOverrides, out string error2, message => note("[" + name + "] " + message)))
@@ -102,7 +104,7 @@ namespace APIShared.Presentation
                     Priority = priority,
                     ReplaceExtenderOverrides = replaceExtenderOverrides
                 };
-                string[] groups = Directory.GetDirectories(packageFolder);
+                string[] groups = RuntimeDirectory.GetDirectories(packageFolder);
                 Array.Sort(groups, StringComparer.Ordinal);
                 var groupNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string groupFolder in groups)
@@ -111,7 +113,7 @@ namespace APIShared.Presentation
                     if (groupFiles == null || !groupFiles.TryGetValue(group, out int file))
                     { note("[" + name + "] unknown graphics group \"" + group + "\" skipped."); continue; }
                     string png = Choose(groupFolder, AtlasDds, Atlas, out string pngFallback), atlas = Path.Combine(groupFolder, AtlasManifest);
-                    if (png == null || !File.Exists(atlas))
+                    if (png == null || !RuntimeFile.Exists(atlas))
                     { note("[" + name + "] " + group + ": " + Atlas + " (or " + AtlasDds + ") or " + AtlasManifest + " missing, skipped."); continue; }
                     bool unit = group.StartsWith(UnitGroupPrefix, StringComparison.OrdinalIgnoreCase);
                     string mask = Choose(groupFolder, TeamMaskDds, TeamMask, out string maskFallback);
@@ -144,8 +146,8 @@ namespace APIShared.Presentation
         private static string Choose(string folder, string dds, string png, out string fallback)
         {
             string ddsPath = Path.Combine(folder, dds), pngPath = Path.Combine(folder, png);
-            bool hasPng = File.Exists(pngPath);
-            if (File.Exists(ddsPath)) { fallback = hasPng ? pngPath : null; return ddsPath; }
+            bool hasPng = RuntimeFile.Exists(pngPath);
+            if (RuntimeFile.Exists(ddsPath)) { fallback = hasPng ? pngPath : null; return ddsPath; }
             fallback = null;
             return hasPng ? pngPath : null;
         }
@@ -242,7 +244,7 @@ namespace APIShared.Presentation
                 bool retained = false;
                 try
                 {
-                    string json = File.ReadAllText(group.AtlasJson);
+                    string json = RuntimeFile.ReadAllText(group.AtlasJson);
                     IReadOnlyList<LordVariantFrame> frames = LordVariantManifest.ReadAtlas(json, group.Name, message => note(label + message));
                     var atlasPaths = new List<string> { group.AtlasPng };
                     if (group.AtlasFallback != null) atlasPaths.Add(group.AtlasFallback);

@@ -1,4 +1,7 @@
 // Feature: Safe staging of JSON sidecars for Custom and Extended Lord uploads.
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
+using RuntimeFileInfo = global::APIShared.Internal.RuntimeFileInfo;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -45,7 +48,7 @@ namespace ExtendedData
                 string source = NormalizeExistingDirectory(sourceDirectory, "Lord source directory");
                 string root = NormalizeExistingDirectory(stagingRoot, "Workshop staging root");
                 string destination = ResolveDirectChild(root, stagingChildName);
-                if (!Directory.Exists(destination))
+                if (!RuntimeDirectory.Exists(destination))
                     throw new DirectoryNotFoundException("Vanilla's Lord staging directory does not exist.");
                 RejectReparsePoint(destination, "Workshop Lord staging directory");
                 if (PathsOverlap(source, destination))
@@ -58,15 +61,15 @@ namespace ExtendedData
                 {
                     RejectReparsePoint(sourceFile, "Lord JSON file");
                     string relativePath = sourceFile.Substring(source.Length + 1);
-                    string destinationFile = Path.GetFullPath(Path.Combine(destination, relativePath));
+                    string destinationFile = RuntimeFile.FullPath(Path.Combine(destination, relativePath));
                     if (!destinationFile.StartsWith(destination + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("A Lord JSON path escapes its staging directory.");
-                    string destinationDirectory = Path.GetDirectoryName(destinationFile)
+                    string destinationDirectory = RuntimeFile.Parent(destinationFile)
                         ?? throw new InvalidDataException("A Lord JSON destination has no parent directory.");
                     CreateDirectoryChain(destination, destinationDirectory, createdDirectories);
-                    if (Directory.Exists(destinationFile))
+                    if (RuntimeDirectory.Exists(destinationFile))
                         throw new IOException("A JSON destination is an existing directory: " + relativePath);
-                    if (File.Exists(destinationFile))
+                    if (RuntimeFile.Exists(destinationFile))
                     {
                         RejectReparsePoint(destinationFile, "Existing Workshop JSON file");
                         if (!FilesAreEqual(sourceFile, destinationFile))
@@ -96,15 +99,15 @@ namespace ExtendedData
         private static void CollectJsonFiles(string root, string directory, List<string> files)
         {
             RejectReparsePoint(directory, "Lord source directory");
-            foreach (string file in Directory.GetFiles(directory))
+            foreach (string file in RuntimeDirectory.GetFiles(directory))
             {
                 RejectReparsePoint(file, "Lord source file");
                 if (string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase))
                     files.Add(file);
             }
-            foreach (string child in Directory.GetDirectories(directory))
+            foreach (string child in RuntimeDirectory.GetDirectories(directory))
             {
-                string fullPath = Path.GetFullPath(child);
+                string fullPath = RuntimeFile.FullPath(child);
                 if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("A Lord source path escapes its root directory.");
                 CollectJsonFiles(root, fullPath, files);
@@ -117,15 +120,15 @@ namespace ExtendedData
                 return;
             if (!directory.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("A Lord JSON destination escapes its staging directory.");
-            string parent = Path.GetDirectoryName(directory)
+            string parent = RuntimeFile.Parent(directory)
                 ?? throw new InvalidDataException("A Lord JSON destination has no parent directory.");
             CreateDirectoryChain(root, parent, created);
-            if (Directory.Exists(directory))
+            if (RuntimeDirectory.Exists(directory))
             {
                 RejectReparsePoint(directory, "Workshop staging directory");
                 return;
             }
-            Directory.CreateDirectory(directory);
+            RuntimeDirectory.CreateDirectory(directory);
             created.Add(directory);
         }
 
@@ -145,9 +148,9 @@ namespace ExtendedData
         {
             if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
                 throw new InvalidDataException(description + " is invalid.");
-            string normalized = Path.GetFullPath(path)
+            string normalized = RuntimeFile.FullPath(path)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (!Directory.Exists(normalized))
+            if (!RuntimeDirectory.Exists(normalized))
                 throw new DirectoryNotFoundException(description + " does not exist.");
             RejectReparsePoint(normalized, description);
             return normalized;
@@ -162,7 +165,7 @@ namespace ExtendedData
                 throw new InvalidDataException("The Workshop Lord folder name is invalid.");
             }
 
-            string destination = Path.GetFullPath(Path.Combine(root, childName));
+            string destination = RuntimeFile.FullPath(Path.Combine(root, childName));
             string prefix = root + Path.DirectorySeparatorChar;
             if (!destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
                 destination.Length <= prefix.Length ||
@@ -176,8 +179,8 @@ namespace ExtendedData
 
         private static void CopyNewFile(string source, string destination, List<string> ownedDestinations)
         {
-            using (var sourceStream = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (var destinationStream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var sourceStream = RuntimeFile.Stream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var destinationStream = RuntimeFile.Stream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 // CreateNew establishes ownership, so a failed partial copy can be rolled back safely.
                 ownedDestinations.Add(destination);
@@ -187,16 +190,16 @@ namespace ExtendedData
 
         private static bool FilesAreEqual(string leftPath, string rightPath)
         {
-            var left = new FileInfo(leftPath);
-            var right = new FileInfo(rightPath);
+            var left = new RuntimeFileInfo(leftPath);
+            var right = new RuntimeFileInfo(rightPath);
             if (left.Length != right.Length)
                 return false;
 
             const int BufferSize = 81920;
             byte[] leftBuffer = new byte[BufferSize];
             byte[] rightBuffer = new byte[BufferSize];
-            using (FileStream leftStream = File.OpenRead(leftPath))
-            using (FileStream rightStream = File.OpenRead(rightPath))
+            using (FileStream leftStream = RuntimeFile.OpenRead(leftPath))
+            using (FileStream rightStream = RuntimeFile.OpenRead(rightPath))
             {
                 while (true)
                 {
@@ -234,8 +237,8 @@ namespace ExtendedData
             {
                 try
                 {
-                    if (File.Exists(copiedFiles[index]))
-                        File.Delete(copiedFiles[index]);
+                    if (RuntimeFile.Exists(copiedFiles[index]))
+                        RuntimeFile.Delete(copiedFiles[index]);
                 }
                 catch
                 {
@@ -249,9 +252,9 @@ namespace ExtendedData
             {
                 try
                 {
-                    if (Directory.Exists(createdDirectories[index]) &&
-                        Directory.GetFileSystemEntries(createdDirectories[index]).Length == 0)
-                        Directory.Delete(createdDirectories[index]);
+                    if (RuntimeDirectory.Exists(createdDirectories[index]) &&
+                        RuntimeDirectory.GetFileSystemEntries(createdDirectories[index]).Length == 0)
+                        RuntimeDirectory.Delete(createdDirectories[index]);
                 }
                 catch
                 {
@@ -268,7 +271,7 @@ namespace ExtendedData
 
         private static void RejectReparsePoint(string path, string description)
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            if ((RuntimeFile.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException(description + " is a reparse point: " + path);
         }
     }

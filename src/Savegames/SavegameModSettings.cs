@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.GameModes;
 using APIShared.ModSettings;
 using BepInEx.Logging;
@@ -261,7 +262,7 @@ namespace APIShared
             if (!GameNetworkAPI.IsLocalHost()) return ModSettingsApplication.PrepareLaunch();
             string path = Normalize(savePath);
             string fingerprint;
-            using (var file = File.OpenRead(path))
+            using (var file = RuntimeFile.OpenRead(path))
                 fingerprint = Sha256Hex.Of(file);
             ModSettingsApplication.EnterContext("save:" + path + "|" + fingerprint);
             preparedApplicationContext = ModSettingsApplication.ContextId;
@@ -487,7 +488,7 @@ namespace APIShared
         private static string Normalize(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return string.Empty;
-            try { return Path.GetFullPath(path ?? string.Empty); }
+            try { return RuntimeFile.FullPath(path ?? string.Empty); }
             catch { return string.Empty; }
         }
     }

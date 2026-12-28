@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using CrusaderDE;
 using System;
 using System.Collections.Generic;
@@ -61,13 +63,13 @@ namespace ExtendedData
             try
             {
                 // COMPATIBILITY: Vanilla currently stages into <upload root>/<lord title> before this hook runs.
-                string stagingRoot = Path.GetFullPath(uploadContentRoot)
+                string stagingRoot = RuntimeFile.FullPath(uploadContentRoot)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                string destination = Path.GetFullPath(Path.Combine(stagingRoot, mapTitle));
+                string destination = RuntimeFile.FullPath(Path.Combine(stagingRoot, mapTitle));
                 string stagingPrefix = stagingRoot + Path.DirectorySeparatorChar;
-                if (!Directory.Exists(stagingRoot) ||
+                if (!RuntimeDirectory.Exists(stagingRoot) ||
                     !destination.StartsWith(stagingPrefix, StringComparison.OrdinalIgnoreCase) ||
-                    !Directory.Exists(destination) ||
+                    !RuntimeDirectory.Exists(destination) ||
                     IsReparsePoint(stagingRoot) ||
                     IsReparsePoint(destination))
                 {
@@ -117,7 +119,7 @@ namespace ExtendedData
 
         private static bool IsReparsePoint(string path)
         {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            return (RuntimeFile.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
         }
     }
 }

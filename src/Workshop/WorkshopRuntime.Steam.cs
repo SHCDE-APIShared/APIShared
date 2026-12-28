@@ -1,3 +1,4 @@
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using APIShared.Internal;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -55,7 +56,7 @@ namespace APIShared.Workshop
                 return new Subscription { Id = id.m_PublishedFileId, Root = folder, State = state, InstalledAt = installedAt };
             }).ToArray();
         }
-        internal static bool Stable(Subscription item) => item.Root != null && Directory.Exists(item.Root) &&
+        internal static bool Stable(Subscription item) => item.Root != null && RuntimeDirectory.Exists(item.Root) &&
             (item.State & (EItemState.k_EItemStateNeedsUpdate | EItemState.k_EItemStateDownloading | EItemState.k_EItemStateDownloadPending | EItemState.k_EItemStateDisabledLocally)) == 0;
     }
 }

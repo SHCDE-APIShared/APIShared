@@ -1,3 +1,4 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
 using APIShared.GameModes;
 using APIShared.ModSettings;
 using BepInEx.Logging;
@@ -50,7 +51,7 @@ namespace APIShared
             record = null;
             try
             {
-                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return RecordReadState.Invalid;
+                if (string.IsNullOrWhiteSpace(path) || !RuntimeFile.Exists(path)) return RecordReadState.Invalid;
                 if (!MapArchive.TryLoad(path, out MapArchive archive))
                 {
                     // Vanilla saves may have no appended ZIP at all. An identifiable

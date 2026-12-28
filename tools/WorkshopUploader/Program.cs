@@ -27,8 +27,8 @@ internal static partial class Program
         try {
             if (args.Length > 0 && args[0] == "--interactive") return Interactive(args.Skip(1).ToArray());
             if (args.Length != 3 || !new[] { "--validate", "--inspect", "--publish" }.Contains(args[0])) throw new ArgumentException("Usage: WorkshopUploader --validate|--inspect|--publish request.json result.json");
-            resultPath = Path.GetFullPath(args[2]);
-            request = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(args[1])));
+            resultPath = RuntimeFile.FullPath(args[2]);
+            request = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(args[1])));
             WorkshopPackageCodec.Schema(request);
             if (Text("Mode") != "Test" && Text("Mode") != "Production") throw new InvalidDataException("Invalid publication mode.");
             var plan = Prepare();
@@ -100,19 +100,19 @@ internal static partial class Program
     }
     private static WorkshopUploadPlan Prepare()
     {
-        string source = Path.GetFullPath(Text("SourceDirectory")), state = Path.GetFullPath(Text("StateRoot"));
+        string source = RuntimeFile.FullPath(Text("SourceDirectory")), state = RuntimeFile.FullPath(Text("StateRoot"));
         var options = new WorkshopUploadOptions { SourceDirectory = source, PreviewFile = Text("PreviewFile"), Title = Text("Title"), Description = Text("Description"),
             ChangeNote = Text("ChangeNote"), Visibility = Text("Visibility"), WorkshopId = Text("WorkshopId", true).Length == 0 ? 0 : WorkshopPackageCodec.Id(Text("WorkshopId")) };
         WorkshopUploadPlan plan;
         if (Text("PackageId") == "APIShared_Serp") {
-            string id = Guid.NewGuid().ToString("N"), content = WorkshopPaths.Inside(state, "Uploads/" + id + "/Content"); Directory.CreateDirectory(content);
-            File.Copy(WorkshopPaths.Inside(source, "APIShared.map"), Path.Combine(content, "APIShared.map"));
-            string preview = WorkshopPaths.Inside(state, "Uploads/" + id + "/preview.png"); WorkshopPaths.CheckLinks(options.PreviewFile); File.Copy(options.PreviewFile, preview); options.PreviewFile = preview;
+            string id = Guid.NewGuid().ToString("N"), content = WorkshopPaths.Inside(state, "Uploads/" + id + "/Content"); RuntimeDirectory.CreateDirectory(content);
+            RuntimeFile.Copy(WorkshopPaths.Inside(source, "APIShared.map"), Path.Combine(content, "APIShared.map"));
+            string preview = WorkshopPaths.Inside(state, "Uploads/" + id + "/preview.png"); WorkshopPaths.CheckLinks(options.PreviewFile); RuntimeFile.Copy(options.PreviewFile, preview); options.PreviewFile = preview;
             plan = new WorkshopUploadPlan { Owner = "offline-publisher", MapOnly = true, OperationId = id, Options = options, Snapshot = content,
                 Package = new WorkshopPackage { PackageId = "APIShared_Serp", Version = Text("Version"), Dependencies = new WorkshopDependency[0] },
                 Files = new[] { "APIShared.map" }, Fingerprint = WorkshopPublishing.Fingerprint(content), PreviewHash = WorkshopInventory.Hash(preview) };
             string history = WorkshopPublishing.HistoryPath(state, plan.PackageId);
-            if (options.WorkshopId == 0 && File.Exists(history)) options.WorkshopId = WorkshopPackageCodec.Id(WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history))), "WorkshopId"));
+            if (options.WorkshopId == 0 && RuntimeFile.Exists(history)) options.WorkshopId = WorkshopPackageCodec.Id(WorkshopPackageCodec.Text(WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history))), "WorkshopId"));
         } else plan = WorkshopPublishing.Prepare("offline-publisher", state, options);
         if (plan.PackageId != Text("PackageId") || plan.Version != Text("Version")) throw new InvalidDataException("Preparation proof does not match the package.");
         if (request.TryGetValue("ExpectedFiles", out var expectedFiles)) {
@@ -123,7 +123,7 @@ internal static partial class Program
                 var row = WorkshopPackageCodec.Object(raw); string relative = WorkshopPackageCodec.Text(row, "Path");
                 if (!seen.Add(relative)) throw new InvalidDataException("Duplicate preparation proof path.");
                 string path = relative == "preview.png" ? options.PreviewFile : WorkshopPaths.Inside(plan.Snapshot, relative);
-                if (new FileInfo(path).Length != Convert.ToInt64(row["Size"], CultureInfo.InvariantCulture) || WorkshopInventory.Hash(path) != WorkshopPackageCodec.Text(row, "Sha256")) throw new InvalidDataException("Snapshot changed since preparation: " + relative);
+                if (new RuntimeFileInfo(path).Length != Convert.ToInt64(row["Size"], CultureInfo.InvariantCulture) || WorkshopInventory.Hash(path) != WorkshopPackageCodec.Text(row, "Sha256")) throw new InvalidDataException("Snapshot changed since preparation: " + relative);
             }
         }
         plan.PreservePresentation = Text("Mode") != "Test" && request.TryGetValue("PreservePresentation", out var preserve) && preserve is bool flag && flag;
@@ -166,8 +166,8 @@ internal static partial class Program
         WorkshopId = (id == 0 ? plan.WorkshopId : id).ToString(CultureInfo.InvariantCulture), PackageId = plan.PackageId, Version = plan.Version, Fingerprint = plan.Fingerprint });
     private static void WriteResult(object result)
     {
-        string temporary = resultPath + ".tmp"; Directory.CreateDirectory(Path.GetDirectoryName(resultPath));
-        File.WriteAllText(temporary, DependencyFreeJson.Serialize(result), new UTF8Encoding(false)); AtomicFileReplacement.Replace(temporary, resultPath);
-        Console.WriteLine(File.ReadAllText(resultPath));
+        string temporary = resultPath + ".tmp"; RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(resultPath));
+        RuntimeFile.WriteAllText(temporary, DependencyFreeJson.Serialize(result), new UTF8Encoding(false)); AtomicFileReplacement.Replace(temporary, resultPath);
+        Console.WriteLine(RuntimeFile.ReadAllText(resultPath));
     }
 }

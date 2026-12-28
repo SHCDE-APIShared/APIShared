@@ -1,3 +1,5 @@
+using RuntimeFile = global::APIShared.Internal.RuntimeFile;
+using RuntimeDirectory = global::APIShared.Internal.RuntimeDirectory;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,37 +21,37 @@ namespace APIShared.Workshop
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
             var options = new WorkshopUploadOptions {
-                SourceDirectory = Path.GetFullPath(input.SourceDirectory), WorkshopId = input.WorkshopId, Title = input.Title,
-                Description = input.Description, PreviewFile = Path.GetFullPath(input.PreviewFile), Visibility = input.Visibility,
+                SourceDirectory = RuntimeFile.FullPath(input.SourceDirectory), WorkshopId = input.WorkshopId, Title = input.Title,
+                Description = input.Description, PreviewFile = RuntimeFile.FullPath(input.PreviewFile), Visibility = input.Visibility,
                 ChangeNote = input.ChangeNote ?? "", Tags = (input.Tags ?? new string[0]).ToArray(), MetadataOnly = input.MetadataOnly, Draft = input.Draft
             };
             if (string.IsNullOrWhiteSpace(options.Title) || string.IsNullOrWhiteSpace(options.Description)) throw new ArgumentException("Title and description are required.");
             if (!new[] { "Public", "FriendsOnly", "Private", "Unlisted" }.Contains(options.Visibility)) throw new ArgumentException("Invalid visibility.");
             if (options.MetadataOnly && options.WorkshopId == 0) throw new ArgumentException("Metadata-only updates require an existing item.");
             WorkshopPaths.CheckLinks(options.SourceDirectory); WorkshopPaths.CheckLinks(options.PreviewFile);
-            string json = options.Draft == null ? File.ReadAllText(WorkshopPaths.Inside(options.SourceDirectory, WorkshopPackage.ManifestFileName)) : WorkshopPackageBuilder.Manifest(options.SourceDirectory, options.Draft);
+            string json = options.Draft == null ? RuntimeFile.ReadAllText(WorkshopPaths.Inside(options.SourceDirectory, WorkshopPackage.ManifestFileName)) : WorkshopPackageBuilder.Manifest(options.SourceDirectory, options.Draft);
             var package = WorkshopPackageCodec.Read(json); WorkshopPaths.Verify(package, options.SourceDirectory);
             string id = Guid.NewGuid().ToString("N");
             string snapshot = WorkshopPaths.Inside(state, "Uploads/" + id + "/Content");
-            Directory.CreateDirectory(snapshot);
+            RuntimeDirectory.CreateDirectory(snapshot);
             foreach (var file in package.Files)
             {
                 string target = WorkshopPaths.Inside(snapshot, "Payload/" + file.Path);
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                File.Copy(WorkshopPaths.Inside(options.SourceDirectory, "Payload/" + file.Path), target);
+                RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(target));
+                RuntimeFile.Copy(WorkshopPaths.Inside(options.SourceDirectory, "Payload/" + file.Path), target);
             }
-            File.WriteAllText(WorkshopPaths.Inside(snapshot, WorkshopPackage.ManifestFileName), json, new UTF8Encoding(false));
-            if (package.Bootstrap != null) File.Copy(WorkshopPaths.Inside(options.SourceDirectory, package.Bootstrap.MapFile), WorkshopPaths.Inside(snapshot, package.Bootstrap.MapFile));
-            string preview = WorkshopPaths.Inside(Path.GetDirectoryName(snapshot), "preview" + Path.GetExtension(options.PreviewFile));
-            File.Copy(options.PreviewFile, preview); options.PreviewFile = preview;
+            RuntimeFile.WriteAllText(WorkshopPaths.Inside(snapshot, WorkshopPackage.ManifestFileName), json, new UTF8Encoding(false));
+            if (package.Bootstrap != null) RuntimeFile.Copy(WorkshopPaths.Inside(options.SourceDirectory, package.Bootstrap.MapFile), WorkshopPaths.Inside(snapshot, package.Bootstrap.MapFile));
+            string preview = WorkshopPaths.Inside(RuntimeFile.Parent(snapshot), "preview" + Path.GetExtension(options.PreviewFile));
+            RuntimeFile.Copy(options.PreviewFile, preview); options.PreviewFile = preview;
             WorkshopPaths.Verify(package, snapshot);
             var files = WorkshopPaths.Enumerate(snapshot).OrderBy(x => x, StringComparer.Ordinal).ToArray();
             string fingerprint = Fingerprint(snapshot);
             // An interrupted first upload can resume using the ID saved as soon as CreateItem succeeds.
             string history = HistoryPath(state, package.PackageId);
-            if (File.Exists(history))
+            if (RuntimeFile.Exists(history))
             {
-                var previous = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(history)));
+                var previous = WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(history)));
                 ulong previousId = WorkshopPackageCodec.Id(WorkshopPackageCodec.Text(previous, "WorkshopId"));
                 if (options.WorkshopId == 0) options.WorkshopId = previousId;
                 if (!options.MetadataOnly && options.WorkshopId == previousId && WorkshopPackageCodec.Text(previous, "Version", true).Length > 0 &&
@@ -71,21 +73,21 @@ namespace APIShared.Workshop
         }
         internal static void Save(string state, WorkshopUploadPlan plan, ulong id, bool completed)
         {
-            string path = HistoryPath(state, plan.PackageId); Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string path = HistoryPath(state, plan.PackageId); RuntimeDirectory.CreateDirectory(RuntimeFile.Parent(path));
             // Keep the last successful version when persisting a newly allocated item ID.
-            var row = File.Exists(path) ? WorkshopPackageCodec.Object(DependencyFreeJson.Parse(File.ReadAllText(path))) : new Dictionary<string, object>();
+            var row = RuntimeFile.Exists(path) ? WorkshopPackageCodec.Object(DependencyFreeJson.Parse(RuntimeFile.ReadAllText(path))) : new Dictionary<string, object>();
             if (row.TryGetValue("WorkshopId", out var previousId) && previousId as string != id.ToString(CultureInfo.InvariantCulture)) row.Clear();
             row["WorkshopId"] = id.ToString(CultureInfo.InvariantCulture);
             if (!completed) row["CreatedByPublisher"] = true;
             if (completed) { row["Version"] = plan.Version; row["Fingerprint"] = plan.Fingerprint; }
-            string temporary = path + ".tmp"; File.WriteAllText(temporary, WorkshopPackageCodec.Write(row), new UTF8Encoding(false));
+            string temporary = path + ".tmp"; RuntimeFile.WriteAllText(temporary, WorkshopPackageCodec.Write(row), new UTF8Encoding(false));
             // The publisher on Windows and Proton retains the write-through move.
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
                 AtomicFileReplacement.Replace(temporary, path);
-            else if (File.Exists(path))
-                File.Replace(temporary, path, null);
+            else if (RuntimeFile.Exists(path))
+                RuntimeFile.Replace(temporary, path, null);
             else
-                File.Move(temporary, path);
+                RuntimeFile.Move(temporary, path);
         }
     }
 }
