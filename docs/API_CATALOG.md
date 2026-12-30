@@ -139,6 +139,8 @@ separate adapters. See [usage, persistence and limits](CUSTOM_GOODS.md) and the
 
 ## AI military admission
 
+See [native recruitment phases](AI_MILITARY.md#native-recruitment-phases) for AI training protection, worker exclusion, reservations and order inheritance.
+
 `ModApiClient.TryGetAiMilitary` exposes semantic military roles, invocation-scoped
 spawn capture, safe native admission, regular/additional recruitment accounting
 and persisted editor declarations. Local mutation is restricted to offline play;

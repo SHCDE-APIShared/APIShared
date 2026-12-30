@@ -46,6 +46,10 @@ namespace APIShared
             ScriptExtenderFixes.LordMediaResolverRuntime.Initialize(RuntimeLogger);
             APIShared.Internal.UnityMainThreadDispatch.InitializeForCurrentThread();
             Steam.SteamAssetRuntime.Initialize(RuntimeLogger);
+            try { Units.AiMilitary.AiMilitaryService.Instance.RegisterTrainingAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI recruitment agreement unavailable: " + error); }
+            try { Units.AiMilitary.AiMilitaryService.Instance.RegisterDeathFilterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI role death filter agreement unavailable: " + error); }
             try { Units.AiMilitary.AiRaidAdmission.RegisterAgreement(RuntimeLogger); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI raid agreement registration failed: " + error); }
             // A frame-service failure must not prevent independent managed/native publication.
@@ -263,6 +267,7 @@ namespace APIShared
                 new NativeInitializationStep("interpolate event reuse", () => ScriptExtenderFixes.InterpolateEventReuseRuntime.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("lobby preset sharing", () => ModSettings.PresetShareService.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("multiplayer resync data channel", () => Multiplayer.MultiplayerResyncDataRuntime.Initialize(RuntimeLogger)),
+                new NativeInitializationStep("AI recruitment completion", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterTraining()),
                 new NativeInitializationStep("AI military resync", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterResync()),
                 new NativeInitializationStep("human construction payment resync", () => Buildings.HumanConstructionCosts.RegisterResync()),
                 new NativeInitializationStep("unit identity resync", () => Units.UnitIdentityRuntime.Instance.RegisterResync()),

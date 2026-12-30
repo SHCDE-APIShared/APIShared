@@ -4,6 +4,78 @@ This guide covers the optional `ModApiClient.TryGetAiMilitary` capability and
 `APIShared.Units.AiMilitary`. It is intended for placement tools and map authors.
 Acquiring the capability does not transfer control of existing armies.
 
+## Death and role counts
+
+The built-in role count now omits records with the native death marker or
+MarkedForDeletion at the next role accumulation. Previously a dying selectable
+soldier could keep a place in the count throughout its death animation. The
+same exclusion applies before collecting Additional contributions. Consumers
+that used to compensate for corpses should remove that adjustment. Never
+subtract a dead member again or write a replacement into a retired group.
+
+This runs without a placement consumer. Real multiplayer requires independent
+agreement on `ai-role-death-filter-v1`; without agreement the native producer
+remains unchanged. The decision uses the current native record, not a timer,
+zero HP, a particular animation or the group ID. Empty records already bypass
+the producer. Initialization, conversion and paused records keep their native
+eligibility unless death is marked. Strength, physical crew and building
+limits, group cleanup and the timing of the next recruitment pass are
+unchanged. No new saved fields or public signatures are required.
+
+## Native recruitment phases
+
+APIShared observes AI hires even without a placement consumer. In real multiplayer
+this requires agreement on `ai-recruit-completion-v2`. No client should issue a
+second order or add an extra quota entry when the type changes.
+
+* Each decision derives the phase from the native slot and global identity,
+  owner, current and target type, life, selectability, state, pending marker
+  and transformation direction. No tag is written into spare bytes or saved
+  in a second registry. A worker hire also sets the pending marker.
+* A forward military hire in 109 remains protected through the short
+  conversion phase. An interrupted order (idle restart, movement, strategic
+  task or fallback) can resume 109 while the original paid transformation is
+  still live. The group and individual order boundaries and the worker,
+  mercenary and European selection paths share that check. The timer, gold,
+  weapons, employer and native pending counter remain owned by the game.
+  A death, reverse transition, different target or recycled identity never
+  authorizes replay of an old purchase. No retroactive refund is inferred.
+* Active role quotas require native selectability. A physical reservation
+  can exist before a unit counts as ready. For a known trainee still
+  in the same group, tile marker 50 cannot replace its recorded role.
+* The native guard refill paths for roles 6/7 can attempt to transfer
+  non-selectable workers. The assignment guard refuses these transfers
+  into verified military slots. Worker settlement, disband and world import
+  schedule checks for stale roles. Only a verified AI worker or returned
+  peasant can lose a stale military role. Detachment additionally requires
+  a matching owner, member, group global ID and military storage position.
+  Ambiguous groups, API-managed units and human players are left alone.
+* Raid role 2 keeps its preliminary group until conversion when the native
+  classifier selects a verified raid slot (180–185). Other roles retain their
+  original reservations. This preserves defense and siege position selection,
+  patrol distribution and physical limits for diggers and engineers.
+* On conversion the service validates slot, global identity, owner, type and
+  group. It resolves a delayed raid using the current native classifier. An
+  idle, selectable graduate can inherit a supported current order individually.
+  Unsupported orders, including specialist construction commands, remain with
+  their native controller. A missing route does not cancel recruitment.
+
+The pending index is rebuilt from live records before the next simulation
+update after loading or repair. A pre-existing member can inherit an order
+on conversion. Loading can clear both group and leader while retaining the
+previous group global ID. A detached AI trainee must be non-selectable
+and retain this signature. A raid resolves its group on graduation. For
+other roles the previous global ID must match a unique, role-compatible
+native AI storage slot. On the first live simulation update the service
+restores the reservation in that slot, including multiple pending members
+of one crew. It never uses the global ID as an array index or assumes
+that a retired group ID still identifies the same group. A trainee already
+in the intermediate life state is admitted once the conversion completes.
+Missing or ambiguous slots and unrecognized extended positions are left
+to the native controller.
+The service does not guess the former role of a saved unit already marked 50,
+replay a command to the entire group or continually redirect idle soldiers.
+
 ## Consumer workflow
 
 Acquire the capability after `ApiShared.WhenReady`. Check `GetOptions` for the

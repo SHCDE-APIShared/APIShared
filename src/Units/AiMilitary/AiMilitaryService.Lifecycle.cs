@@ -15,6 +15,13 @@ namespace APIShared.Units.AiMilitary
 {
     internal sealed unsafe partial class AiMilitaryService
     {
+        private volatile bool deathFilterAgreed;
+
+        internal void RegisterDeathFilterAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.Register(APISharedPlugin.PluginGuid,
+                "ai-role-death-filter-v1", false, () => ready && AiMilitaryQuotaRuntime.IsReady,
+                enabled => deathFilterAgreed = enabled);
+
         private void OnInitializing(MissionLifecycleNotification notification)
         {
             if (notification?.Context == null) return;
@@ -29,6 +36,8 @@ namespace APIShared.Units.AiMilitary
             {
                 BeginWorld(notification.Context);
                 if (rawRestored) CompleteNativeLoad();
+                trainingActive = trainingReady && (!notification.Context.Mode.IsRealMultiplayer || trainingAgreed);
+                RebuildTraining();
             }
         }
         private void OnEnded(MissionLifecycleNotification notification)
@@ -47,9 +56,10 @@ namespace APIShared.Units.AiMilitary
                     ClearWorld();
                     worldSession = context.SessionId;
                 }
+                AiMilitaryQuotaRuntime.SetDeathFilter(ready && (!context.Mode.IsRealMultiplayer || deathFilterAgreed));
                 // Every peer must observe the initial native orders used in future saves,
                 // even if its local consumers never ask for the military API.
-                AiMilitaryNativeObservers.SetMultiplayerObservation(ready && context.Mode.IsRealMultiplayer);
+                AiMilitaryNativeObservers.SetWorldObservation(ready && (context.Mode.IsRealMultiplayer || trainingReady));
             }
         }
         private void ClearWorld()
@@ -61,10 +71,13 @@ namespace APIShared.Units.AiMilitary
                 foreach (var entry in tracked.Values) if (entry.Pending) callbacks.Add(entry);
                 callbacks.AddRange(retired);
                 generation++;
+                trainingActive = false;
+                training.Clear();
+                cleanup.Clear();
                 repairing = false;
                 tracked.Clear(); retired.Clear(); pendingWork.Clear(); Array.Clear(additional, 0, additional.Length);
                 orders?.Clear(generation); backend?.BeginWorld(generation); AiMilitaryQuotaRuntime.Clear(generation);
-                AiMilitaryNativeObservers.SetMultiplayerObservation(false);
+                AiMilitaryNativeObservers.SetWorldObservation(false);
                 AiMilitaryNativeObservers.BeginWorld();
                 prepared = null; rawRestored = false; rawRestoreFailed = false;
                 // Retire all world-owned data first. Reentrant completion callbacks cannot add a

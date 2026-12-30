@@ -34,6 +34,7 @@ namespace APIShared.Units.AiMilitary
         private bool IsAssignmentAllowed(int unitId, int tribeId)
         {
             if (unitId == permittedUnit) return true;
+            if (DeferAssignment(unitId, tribeId)) return false;
             SpawnScope scope = capture;
             bool protectedEntry = tracked.TryGetValue(unitId, out var entry) && entry.Protected;
             if (!protectedEntry && (scope == null || scope.Generation != generation || scope.Created.Count == 0)) return true;
@@ -108,6 +109,14 @@ namespace APIShared.Units.AiMilitary
         {
             try
             {
+                if (RecruitmentLive && (settled.Cause == UnitSettledCause.Worker ||
+                    settled.Cause == UnitSettledCause.Disband))
+                {
+                    var identity = new AiUnitRef(settled.UnitId, unchecked((uint)settled.GlobalId));
+                    if (TryUnit(identity, out var current) && current->r_ControllableForPlayerId == settled.PlayerId &&
+                        RecruitmentPolicy.IsArmyRole(current->r_AITribeRole) && Eligible(identity.UnitId, current))
+                        cleanup.Add(identity);
+                }
                 if (tracked.TryGetValue(settled.UnitId, out var entry) && entry.Pending &&
                     entry.Unit.GlobalId == unchecked((uint)settled.GlobalId) && entry.Player == settled.PlayerId) Wake();
             }

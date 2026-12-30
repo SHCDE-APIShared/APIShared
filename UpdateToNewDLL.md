@@ -1767,7 +1767,7 @@ Public behavior and limits are documented in [AI military admission](docs/AI_MIL
   instead covers `119C00`. These are distinct operations.
 - [Native world/order ownership](src/Units/AiMilitary/Native/AiMilitaryNativeObservers.cs)
   owns Indirect entry detours at `87D0` (raw restore), `122B40` (strategic dispatch)
-  and `10DF60` (global task-list build). Preserve exact ABI, process roots and
+  `10DF60` (global task-list build) and `190B30` (worker hire). Preserve exact ABI, process roots and
   inactive native gates. No competing consumer hook is allowed at these entries.
 - [Quota contracts](src/Units/AiMilitary/Quota/AiQuotaNativeContract.cs) identify
   the instruction-complete spans for fold capture and recruitment comparisons.
@@ -3903,3 +3903,25 @@ and arithmetic flags. Verify MOVSX EAX from +0x916, MOVSX ECX from +0x9A2 and MO
 from +0x9A8, followed by the unchanged deadline comparison. Recheck Pathfinding terrain
 and synchronized movement together with MovementCadenceTests before enabling a new hash.
 RunBonusNative scales EAX after preparation. Keep its separate sites at 0x184271, 0x1844D5 and 0x184571 consistent with this reader.
+
+## AI recruitment completion
+
+Recheck 1819D0 → 117000 preliminary groups (player ID/global arrays
+225C/2264, special pair 38F8/38FC), 292F0 → 2B780 slots 180–185,
+11D370, 123EA0 and leader propagation at 11A2B0. Check the ABA20 tile
+mark at ABDA8 against active training. Verify GameUnit offsets 2A0
+(selectability), 2BC (state), 2C6 (target), 2D2/2D4/2E0 (leader and group
+identity) and 426 (role). Compare 1836B4 and 408E2 with 4096A and 2EDC7
+before changing admission timing. Test mixed hires, late attacks and
+loading during conversion as described in [AI military](docs/AI_MILITARY.md#native-recruitment-phases).
+
+Verify the worker buyer 190B30 (five arguments, job index last, returns
+unit ID, first ten bytes displaced) against the inner SE transition signal.
+Keep both military buyers in UnitVariantRecruitNative. Recheck GameUnit
+32B (signed direction), 36E (pending), 29C (projectile), 2BE (resume)
+and the two halves of the native 109 state write. Confirm 12A8F0 idle
+restart and completion, 11B520 fallback 122, 11D6A0 state 120, 11E960,
+122B40 and the existing 196280 route boundary. Recheck the worker table
+at 3223D0, guard refill 30310/303E0 and storage 166/167. Run civilian
+reassignment, physical reservation, interrupted hire, paired load and
+resync tests with the same simulation agreement on both peers.

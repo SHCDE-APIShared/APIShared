@@ -123,6 +123,7 @@ namespace APIShared.Units
 
         private static int Invoke(bool european, RecruitCall original, IntPtr units, int type, int building, int player, int checkOnly)
         {
+            if (checkOnly == 0 && Publication.IsReady) AiMilitary.AiMilitaryService.Instance.ProtectRecruits(player);
             UnitVariantRecruitment.Plan plan = null;
             if (checkOnly == 0 && Publication.IsReady && VariantOrders.RecruitmentFor(player, type) == null)
             {
