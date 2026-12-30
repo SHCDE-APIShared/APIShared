@@ -101,6 +101,13 @@ namespace APIShared.Units.AiMilitary.Quota
             if (state != IntPtr.Zero) new Span<byte>((void*)state, StateSize).Clear();
             Engineering.AiMilitaryEngineeringRuntime.Clear(worldGeneration);
         }
+        // Written under the engine monitor. Clear resets this world-specific
+        // bit. Loading marker data or repairing a snapshot leaves it intact.
+        internal static void SetDeathFilter(bool enabled)
+        {
+            if (state != IntPtr.Zero)
+                *(int*)((byte*)state + AiQuotaNativeContract.FilterDeaths) = enabled ? 1 : 0;
+        }
         internal static void SetAdditional(AiUnitRef unit, bool additional)
         {
             if (unit.UnitId <= 0 || unit.UnitId >= 10000 || unit.GlobalId == 0) throw new ArgumentOutOfRangeException(nameof(unit));

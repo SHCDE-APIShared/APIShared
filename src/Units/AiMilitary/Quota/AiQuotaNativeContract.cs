@@ -4,12 +4,18 @@ using Iced.Intel;
 
 namespace APIShared.Units.AiMilitary.Quota
 {
-    // Hash-bound read-only interception. These spans do not modify native counters:
-    // real strength, crew staffing and the physical 20-engineer cap retain Vanilla values.
+    // The role producer can omit dying records before the native increments.
+    // Additional-unit accounting remains read-only at recruitment comparisons.
+    // Strength, crew staffing and the physical 20-engineer cap are separate paths.
     internal static class AiQuotaNativeContract
     {
         internal const string Hash = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
         internal const int PlayerStride = 0x583C, UnitManager = 0x67E8400, UnitStride = 0x490;
+        // Relative to the raw record in R11 (GameUnit begins at +0x65C).
+        internal const int Life = 0x6E4, DeathMarker = 0x8F8, MarkedForDeletion = 3;
+        internal const int AfterRoleDispatch = 0x183945;
+        // Header of the unmanaged quota state: demand at 0, fold serial at 4.
+        internal const int FilterDeaths = 8;
         internal static readonly int[] Fields = { 0x379DEB8, 0x379DEBC, 0x379DEC0, 0x379E70C, 0x379E714,
             0x379E6EC, 0x379D978, 0x379D97C, 0x379D980, 0x379D984, 0x379D988, 0x379D98C,
             0x379D990, 0x379D994, 0x379D998, 0x379D99C, 0x379D9A0 };

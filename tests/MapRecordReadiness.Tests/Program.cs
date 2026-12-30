@@ -52,6 +52,38 @@ internal static class Program
     // production coordinator now rechecks that same identity after observers run.
     private static void Save() => Boundary.SaveHook.DynamicInvoke(Mp, Path.GetFileNameWithoutExtension(Boundary.Path));
     private static void Tick() => APIShared.Presentation.UiWorkRuntime.Ticks["internal/21-map-record-readiness"]();
+    // A released client whose Steam copy of the lobby still lacks the host's start value asks Steam for it again.
+    private static void CheckMissingStartRequest()
+    {
+        void Due(Type coordinator) => coordinator.GetField("startRequestAt", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, DateTime.UtcNow.AddSeconds(-1));
+        void Check3(Type coordinator, Action tick, Action release, string kind)
+        {
+            Due(coordinator); tick();
+            Check(Steamworks.SteamMatchmaking.DataRequests == 0, kind + ": no request before the host's release");
+            release(); tick();
+            Check(Steamworks.SteamMatchmaking.DataRequests == 0, kind + ": Steam gets time to deliver the value first");
+            Due(coordinator); tick(); tick();
+            Check(Steamworks.SteamMatchmaking.DataRequests == 1, kind + ": one request per interval while the value is missing");
+            Due(coordinator); tick();
+            Check(Steamworks.SteamMatchmaking.DataRequests == 2, kind + ": the request repeats");
+            Steamworks.SteamMatchmaking.SetLobbyData(Mp.activeLobby.id, "start", "GO!aiv");
+            Due(coordinator); tick();
+            Check(Steamworks.SteamMatchmaking.DataRequests == 2 && Boundary.Popups == 0, kind + ": no request once the value has arrived");
+        }
+
+        Reset(); Start(); var map = Reply(RequestPacket, 0); map.Token = Guid.NewGuid().ToString("N");
+        Reset(client: true); Receive(map, 2001);
+        Check3(typeof(MapRecordLoadCoordinator), Tick, () => Receive(Reply(map, 2), 2001), "new map");
+
+        Reset(client: true);
+        var save = new SavegameLoadPacket { Operation = 0, Lobby = Mp.activeLobby.id.m_SteamID, Token = Guid.NewGuid().ToString("N"),
+            SaveName = Path.GetFileNameWithoutExtension(Boundary.Path), Checksum = 1, Time = 2,
+            Fingerprint = SavegameModSettings.CaptureHostFingerprint(), Roster = "2001,2002" };
+        Boundary.Receive(save, 2001);
+        Check3(typeof(SavegameLoadCoordinator), SaveTick,
+            () => { var release = Reply(save, 2); release.Time = save.Time; Boundary.Receive(release, 2001); }, "saved game");
+    }
+
     private static void SaveTick() => APIShared.Presentation.UiWorkRuntime.Ticks["internal/20-save-load"]();
     private static SavegameLoadPacket Reply(SavegameLoadPacket packet, int operation = 1) => new SavegameLoadPacket {
         Version = packet.Version, Operation = operation, Lobby = packet.Lobby, Token = packet.Token, SaveName = packet.SaveName, Checksum = packet.Checksum,
@@ -789,6 +821,9 @@ internal static class Program
         int announced = Boundary.LocalChat.Count + Boundary.Broadcast.Count;
         Check(!ValidateMapStart() && Boundary.LocalChat.Count + Boundary.Broadcast.Count == announced &&
             Boundary.StartWithdrawals == 0, "a client reports a start without preparation once per published GO and never writes lobby data");
+        CheckMissingStartRequest();
+        Reset(); Start(); request = Reply(RequestPacket, 0); request.Token = Guid.NewGuid().ToString("N");
+        Reset(client: true); Receive(request, 2001); ValidateMapStart(); MapRecordLoadCoordinator.FinishLoad(); ValidateMapStart();
         // Only the host can withdraw the published GO. The rejected client hides it from its own
         // lobby Update, so Vanilla does not call StartGame again; a new proposal lifts the mask.
         Boundary.PublishedStart = "GO!aiv";

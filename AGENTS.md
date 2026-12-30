@@ -95,6 +95,9 @@ failures, live conflicts or loss of agreed multiplayer safety as errors.
 
 ## Markdown documentation responsibilities
 
+- Maintain the APIShared changelog only in `SerpChangelog` in [info.json](info.json).
+  Follow the [changelog rules](CONTRIBUTING.md#changelog). Preserve previous
+  version entries when adding a new one. Do not create a separate CHANGELOG.md.
 - Give each document a clear purpose and audience. README is a short installation
   and navigation entry; ARCHITECTURE explains shared structure, ownership,
   initialization and lifetime. Neither is a feature manual or benchmark report.

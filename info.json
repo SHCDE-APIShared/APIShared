@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.127.5",
+  "Version": "0.127.6",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
@@ -11,10 +11,19 @@
   "NetworkMode": 1,
   "SerpChangelog": [
     {
+      "Version": "0.127.6",
+      "Changes": [
+        "Save the scheduling phase so loading a new save preserves the timing of AI decisions and calendar updates. Older saves keep their original load behavior.",
+        "Include the phase and all three player selectors in multiplayer repair and drift checks.",
+        "Fix a rare multiplayer start where one player stayed in the lobby after the host had started the match."
+      ]
+    },
+    {
       "Version": "0.127.5",
       "Changes": [
         "Fix multiplayer loads that could time out while waiting for saved Lord data after returning to the lobby.",
-        "Prevent Ready or Play from starting the lobby map while a save is being checked. A rejected Coop start now leaves both players in the lobby."
+        "Prevent Ready or Play from starting the lobby map while a save is being checked. A rejected Coop start now leaves both players in the lobby.",
+        "Log what the client is waiting for when save preparation stalls. Lobby button handlers now run before validation, launch checks and the Coop transition."
       ]
     },
     {
@@ -38,159 +47,174 @@
     {
       "Version": "0.127.1",
       "Changes": [
-        "Check lobby admission before sending a Coop launch and keep Tanner deliveries available when unrelated worker receipts fail."
+        "Validate the effective start command and run lobby admission checks before locking or broadcasting a Coop launch.",
+        "Keep custom Tanner deliveries working through the original stockpile entry if other worker sites fail. Receipt checks still reject unavailable receipts."
       ]
     },
     {
       "Version": "0.127.0",
       "Changes": [
-        "Share game input, building placement, camera, simulation and tannery hooks across mods."
+        "Share game input, lobby updates, button handling, AI settings and skirmish launch hooks across mods and built-in services.",
+        "Provide ordered wrappers for building placement, the editor, camera, HUD and engine, and share managed simulation edits.",
+        "APIShared handles Tanner deliveries for registered alternative production routes and retains the previous handshake for older plugins."
       ]
     },
     {
       "Version": "0.126.0",
       "Changes": [
-        "Provide a single movement timing hook for Pathfinding and other movement effects."
+        "Pathfinding and movement effects share one movement deadline hook. Pathfinding registers native preparation with MovementCadence.TryRegisterPreparation. Run speed effects apply afterward."
       ]
     },
     {
       "Version": "0.125.0",
       "Changes": [
-        "Mods can change the pace of active work in supported production buildings independently of output."
+        "Mods can opt into ProductionSpeed to adjust ten active building production clocks independently of output. Multiplayer checksums include elapsed work."
       ]
     },
     {
       "Version": "0.124.0",
       "Changes": [
-        "Mods can multiply plague cloud duration by source player. Use ExtraFeatures 1.0.148 or later for the shared hook."
+        "DiseaseDuration scales the lifetime of plague clouds with a known source player. GameplayEffects.TryRegisterDiseaseDuration registers one permanent rule with exemptions for vanilla behavior. Update ExtraFeatures to 1.0.148 or later before enabling this effect."
       ]
     },
     {
       "Version": "0.123.0",
       "Changes": [
-        "Mods can scale the building cooldown after a fireman extinguishes a fire."
+        "FireProtection scales the cooldown assigned to each building when a fireman extinguishes it. Existing cooldowns continue normally."
       ]
     },
     {
       "Version": "0.122.0",
       "Changes": [
-        "Mods can reduce ground fire spread for a specific fire source player."
+        "FireSpread lets mods reduce the share of eligible attempts to spread ground fire to neighboring tiles per source player. Ignition and damage remain separate."
       ]
     },
     {
       "Version": "0.121.0",
       "Changes": [
-        "Mods can specialize killing pit damage against selected unit types, variants and categories."
+        "Mods can use the Opponent filter at contact to adjust outgoing killing pit damage by victim type, variant or category. The hit adapter and archive format are unchanged."
       ]
     },
     {
       "Version": "0.120.1",
       "Changes": [
-        "Report unknown AI purchase goods and missing buy offers at most once per AI player every ten minutes."
+        "Identify unavailable materials during AI payments, including unknown goods and missing buy offers. Warnings and errors share a ten-minute cooldown per AI player."
       ]
     },
     {
       "Version": "0.120.0",
       "Changes": [
-        "Mods can scale an active running bonus without forcing a unit to run or changing normal walking."
+        "RunSpeedBonus scales active running bonuses, including the native speculative step and interpolation interval, without forcing a unit to run or changing normal walking."
       ]
     },
     {
       "Version": "0.119.0",
       "Changes": [
-        "Mods can adjust ranged aim accuracy and ground target scatter separately for each shooter."
+        "RangedAccuracy and GroundAimScatter let mods adjust the elevation roll and ground aim offsets separately for each shooter. Both preserve the original random draws."
       ]
     },
     {
       "Version": "0.118.1",
       "Changes": [
-        "AI purchases for missing materials now go directly to the order. Failed purchases leave no goods in storage and release the reserved gold."
+        "AI orders use existing stock first and buy missing materials directly at the current market price without pending orders or extra storage slots. Failed purchases release the reserved gold and leave no goods in storage."
       ]
     },
     {
       "Version": "0.118.0",
       "Changes": [
-        "Share direct building damage and optional drawbridge protection through one native hook."
+        "DrawbridgeProtection and DamageModifiers share one native hook for direct building hits. Drawbridge protection alone needs no managed damage callbacks."
       ]
     },
     {
       "Version": "0.117.0",
       "Changes": [
-        "Optional AI procurement for missing construction and recruitment goods, including market offers for mod goods."
+        "Mods can offer custom goods on the market and request missing native goods when the AI pays for construction or recruitment. See docs/PURCHASE_COSTS.md."
+      ]
+    },
+    {
+      "Version": "0.116.0",
+      "Changes": [
+        "DetectionRange scales how far each eligible observer can detect assassins and Bedouin ambushers. See Stealth detection in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.115.0",
       "Changes": [
-        "Mods can adjust the rate of regular melee strikes by unit, player, variant or category."
+        "MeleeAttackRate adjusts regular contact strikes by unit, player, variant or category on the native unit clock. Each strike follows the existing damage path. See docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.114.0",
       "Changes": [
-        "Mods can adjust reload, aim and firing together or independently for six ranged unit types and their variants."
+        "Mods can adjust reload, aim and firing together or independently for six ranged unit types, including Arabian slingers, and their variants. The cycle multiplier and individual factors combine before rounding. See Ranged attack frame interval in docs/EFFECTS.md.",
+        "Synchronized native orders can spend stored goods even when processed outside a mod tick. Public inventory permissions are unchanged."
       ]
     },
     {
       "Version": "0.113.0",
       "Changes": [
-        "Mods can change firing animation intervals for supported ranged units and variants."
+        "Mods can adjust firing animation intervals by ranged unit, owner, variant or category. Projectiles already in flight keep their trajectory. See Ranged attack frame interval in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.112.0",
       "Changes": [
-        "Custom goods on stockpile pads support multiplayer purchases, saving, loading and resynchronization."
+        "Custom goods on stockpile pads support multiplayer purchases, saving, loading and resynchronization. Multiplayer saves and storage repair include ordinary stockpile claims and markers alongside workshop deliveries.",
+        "Reject incompatible building identities or native goods before publishing a repair."
       ]
     },
     {
       "Version": "0.111.0",
       "Changes": [
-        "Mods can scale Bedouin demolisher shields independently of body health."
+        "Mods can scale Bedouin demolisher shield capacity independently of body health and display the remaining share across saves and multiplayer repair. See Demolisher shields in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.110.0",
       "Changes": [
-        "Mods can use registered goods for building and unit prices and temporary discounts automatically."
+        "Building and unit prices and temporary discounts automatically discover registered virtual goods and native storage goods. Mods can use another mod's stable key without changes to the supplier. Virtual purchases preserve the supplier's operation sequence. See docs/PURCHASE_COSTS.md."
       ]
     },
     {
       "Version": "0.109.0",
       "Changes": [
-        "Mods can adjust healing by Bedouin healers and healing received by individual units."
+        "Mods can apply separate multipliers to a Bedouin healer and the individual patient during the same healing pulse. See Bedouin healing in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.108.0",
       "Changes": [
-        "Mods can change stone costs and ammunition per reload for individual catapults and trebuchets."
+        "Mods can multiply stone costs and ammunition for individual catapults and trebuchets at reload. See Siege ammunition in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.107.0",
       "Changes": [
-        "Set construction prices and recruitment materials by player and variant. Mods can offer custom inventory goods as payment."
+        "PurchaseCosts.TryRegister sets construction materials and recruitment goods by player and variant. Inventory owners can let other mods spend their registered goods. See docs/PURCHASE_COSTS.md.",
+        "Filter construction costs by material and recruitment costs by good. Native recruitment gold keeps its existing API."
       ]
     },
     {
       "Version": "0.106.0",
       "Changes": [
-        "Mods can set recruitment gold per player, troop type and variant. Temporary bonuses apply to that price.",
-        "Recruitment menus, affordability checks and payment use the same price."
+        "RecruitmentGold.TryRegister sets permanent gold rules by payer, troop type and variant. Temporary recruitment effects multiply the resulting price.",
+        "Menu previews, quantity limits, affordability checks, order admission and payment share the calculation without temporarily changing the player's balance.",
+        "Use VariantOrders.TryQuoteRecruitment and TryPurchaseRecruitment for native purchases with a known variant. Producer-paid orders keep their existing contract. See Recruitment prices in docs/EFFECTS.md."
       ]
     },
     {
       "Version": "0.105.0",
       "Changes": [
-        "Mods can now narrow a troop selection by player and troop type without issuing orders."
+        "MarkedUnitSelectionAPI.TryFilterMarkedGroup lets mods remove or keep one player's marked troop type in the local selection without issuing orders. See Filtering local unit marks in docs/THIRD_PARTY_GUIDE.md."
       ]
     },
     {
       "Version": "0.104.0",
       "Changes": [
-        "Mods can let further foot soldiers use ladders. They walk up the ladder and fall correctly when it is removed.",
-        "Troop variants can be allowed or forbidden to use ladders on their own."
+        "LadderClimbers.TryAllowType lets additional audited foot soldiers and laddermen climb ladders. They use walking pictures by default or custom climbing pictures from LadderClimbers.GetClimbPicture.",
+        "UnitPictures lets mods draw custom graphics for states such as climbing. See Unit pictures by state in docs/PAINT.md.",
+        "UnitVariantValues.CanClimbLadders allows or forbids ladders for individual troop variants. UnitPathTraits.CanUnitUseConnection and a LadderGeometry.TryGetLeg overload answer queries for a live unit.",
+        "Climbers fall correctly when a ladder is removed. Arabian archers, slaves and Assassins climbing through PathfindingAs no longer remain standing after a fall."
       ]
     },
     {
@@ -226,20 +250,20 @@
     {
       "Version": "0.102.2",
       "Changes": [
-        "Keep AI market observations available when the sell policy loads at a different memory address."
+        "Prepare all four AI market entries before installing the inline sell policy so observations remain available when the policy loads at a different memory address. All entry length and ownership checks remain active."
       ]
     },
     {
       "Version": "0.102.1",
       "Changes": [
-          "Avoid duplicate trail controls and save handlers when an older modpack still supplies ExtendedData.",
-          "Keep older Pathfinding command checks compatible and respect command cancellation by other mods."
+        "Avoid duplicate trail controls and save handlers when an older modpack still supplies ExtendedData.",
+        "Keep older Pathfinding command checks compatible and respect command cancellation by other mods."
       ]
     },
     {
       "Version": "0.102.0",
       "Changes": [
-        "Mods can share native function hooks and inspect their activation and compatibility."
+        "Mods can share audited native function entries with ordered callbacks, vetoes, result edits, reverse cleanup and coordinated group activation. See docs/NATIVE_SITES.md for supported signatures and activation and compatibility diagnostics."
       ]
     },
     {
@@ -251,19 +275,23 @@
     {
       "Version": "0.100.3",
       "Changes": [
-        "Mods can now correct the path edges of refreshed tiles (TileRefreshBroker.TryRegisterEdgeAdjustment) and extend the AI's siege-task lists (AiGlobalTaskEvents.TryRegisterAdjustment) before other mods observe them."
+        "AiGlobalTaskEvents.TryRegisterAdjustment lets mods extend newly built AI siege-task lists on the simulation thread after the native builder and before all observers. The builder and observers remain unchanged. See docs/AI_MILITARY.md.",
+        "TileRefreshBroker.TryRegisterEdgeAdjustment lets mods correct direction bytes in a refreshed 3x3 tile area before all observers, even for refreshes started inside observers. Adjustments follow the same ordering and engine-monitor rules as observers. Existing observers are unchanged. See docs/PATHFINDING_RULES.md."
       ]
     },
     {
       "Version": "0.100.2",
       "Changes": [
-        "Keep locked Trail Maker values on personal reset. Avoid resending unchanged Coop settings and stop setup or launch when the transition cannot be sent."
+        "Resetting to personal settings in Trail Maker and custom Coop Trails preserves locked mission defaults and host values across preview and test launch.",
+        "Selecting the same read-only Coop mission again reuses its settings without resending them. Changing the package, mission or lobby or leaving customization clears the selection.",
+        "If a Coop setup or launch broadcast fails, the host stays in the lobby and can retry."
       ]
     },
     {
       "Version": "0.100.1",
       "Changes": [
-        "Reduce time spent checking required save data when many mods are active. Changes to required participants still invalidate the snapshot."
+        "Reuse the registration list identity while delivering a frozen save to reduce validation time with many mods. Changes to required participants, including newly registered required records in scope, still invalidate the snapshot. Readers, writer callbacks and archive formats are unchanged.",
+        "Document how to preserve progress and reservations for active simulation work in docs/SAVE_DATA.md."
       ]
     },
     {
@@ -284,7 +312,9 @@
       "Version": "0.98.0",
       "Changes": [
         "Add opt-in minimap upload pacing and normal-speed singleplayer clock and buffer draining.",
-        "Account for forced rotation ticks and avoid repeated worker pauses during a single slow Unity frame."
+        "Account for forced rotation ticks and avoid repeated worker pauses during a single slow Unity frame.",
+        "When a regular tick becomes due before the simulation starts processing a click, Unity can now display the resulting picture within the configured late update window. Previously the wait could time out even with a picture ready.",
+        "If a requested picture buffer becomes unavailable, only regular ticks are retried. An early input request can no longer add an extra simulation step in this case."
       ]
     },
     {

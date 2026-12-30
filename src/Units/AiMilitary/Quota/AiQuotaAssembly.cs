@@ -58,7 +58,25 @@ namespace APIShared.Units.AiMilitary.Quota
                 a.Label(ref recruit); a.mov(r14, image + 0x7CC6720); a.AddUnrestrictedJmp(back); return;
             }
             var vanilla = a.CreateLabel();
-            a.pushfq(); a.push(rax); a.mov(rax, state); a.cmp(__dword_ptr[rax], 0); a.je(vanilla);
+            a.pushfq(); a.push(rax); a.mov(rax, state);
+            if (index == 1)
+            {
+                // Both the native role vector and the additional-unit mirror must
+                // see the same contributors, even when no extra units exist.
+                // Death is committed before the animation clears selectability.
+                // Do not infer death from HP, an animation, or absence of a group.
+                var contribute = a.CreateLabel();
+                var dying = a.CreateLabel();
+                a.cmp(__dword_ptr[rax + AiQuotaNativeContract.FilterDeaths], 0); a.je(contribute);
+                a.cmp(__word_ptr[r11 + AiQuotaNativeContract.DeathMarker], (short)0); a.jne(dying);
+                a.cmp(__word_ptr[r11 + AiQuotaNativeContract.Life], (short)AiQuotaNativeContract.MarkedForDeletion);
+                a.jne(contribute);
+                a.Label(ref dying); a.pop(rax); a.popfq();
+                // Rejoin the normal no-contribution path, including crew cleanup.
+                a.AddUnrestrictedJmp(image + AiQuotaNativeContract.AfterRoleDispatch);
+                a.Label(ref contribute);
+            }
+            a.cmp(__dword_ptr[rax], 0); a.je(vanilla);
             a.pop(rax); a.popfq();
             if (index == 1)
             {

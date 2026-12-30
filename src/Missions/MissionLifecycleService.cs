@@ -838,6 +838,7 @@ namespace APIShared
                         if (result.errorCode == 1 && op != null && !op.NativeFailed && state.IsPending(op.Id))
                         {
                             Economy.AutoTrade.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
+                            Simulation.SimulationPhaseRuntime.CompleteNativeLoad(op.Id, op.Kind, op.Multiplayer);
                             aiBuildingAccessLoadSucceeded = true;
                         }
                     }

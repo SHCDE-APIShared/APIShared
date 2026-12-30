@@ -124,7 +124,7 @@ See the [compiled example](../examples/ThirdPartyMod/CustomGoodsExample.cs).
 - [Staged values and health](#staged-values-and-health)
 - [Ordering units taken from AI groups](#ordering-units-taken-from-ai-groups)
 - [Reacting to created and recruited units](#reacting-to-created-and-recruited-units)
-- [AI military admission](AI_MILITARY.md)
+- [AI military admission](AI_MILITARY.md) and [native recruitment phases](AI_MILITARY.md#native-recruitment-phases)
 - [Assassin obstacle completion](#assassin-obstacle-completion)
 - [Weighted Assassin reconstruction](#weighted-assassin-reconstruction)
 - [Gate access contributions](#gate-access-contributions)
