@@ -98,6 +98,7 @@ namespace Steamworks
             MemberData.Clear();
             RouteReadbacks.Clear();
             RouteWrites.Clear();
+            DataRequests = 0;
             PeerReport = report => report;
             PeerRequiredReport = report => report;
         }
@@ -115,6 +116,9 @@ namespace Steamworks
             LobbyData[(lobby.m_SteamID, key)] = value;
             return true;
         }
+
+        internal static int DataRequests;
+        internal static bool RequestLobbyData(CSteamID lobby) { DataRequests++; return true; }
 
         internal static string GetLobbyData(CSteamID lobby, string key) =>
             LobbyData.GetValueOrDefault((lobby.m_SteamID, key), "");
