@@ -21,7 +21,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.127.5";
+        public const string PluginVersion = "0.127.6";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -48,6 +48,8 @@ namespace APIShared
             Steam.SteamAssetRuntime.Initialize(RuntimeLogger);
             try { Units.AiMilitary.AiMilitaryService.Instance.RegisterTrainingAgreement(); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI recruitment agreement unavailable: " + error); }
+            try { Simulation.SimulationPhaseRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Simulation phase agreement unavailable: " + error); }
             try { Units.AiMilitary.AiMilitaryService.Instance.RegisterDeathFilterAgreement(); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI role death filter agreement unavailable: " + error); }
             try { Units.AiMilitary.AiRaidAdmission.RegisterAgreement(RuntimeLogger); }
@@ -267,6 +269,7 @@ namespace APIShared
                 new NativeInitializationStep("interpolate event reuse", () => ScriptExtenderFixes.InterpolateEventReuseRuntime.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("lobby preset sharing", () => ModSettings.PresetShareService.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("multiplayer resync data channel", () => Multiplayer.MultiplayerResyncDataRuntime.Initialize(RuntimeLogger)),
+                new NativeInitializationStep("simulation phase", () => Simulation.SimulationPhaseRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("AI recruitment completion", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterTraining()),
                 new NativeInitializationStep("AI military resync", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterResync()),
                 new NativeInitializationStep("human construction payment resync", () => Buildings.HumanConstructionCosts.RegisterResync()),

@@ -1,5 +1,15 @@
 # Native binary update contracts
 
+## Simulation phase
+
+For FBCB9319 verify the 32-bit read at RVA 0xD1ADA and three selector resets at
+0xCE381, 0xCE3B6 and 0xCE3DD in SimulationPhaseRuntime. Check map tick 0x3665F58, phase 0x3A0FA28
+(range 0..199) and three consecutive selectors from 0x382D078. Recheck
+save inclusion, native load reset, calendar stops and the order of native
+world import versus resync commit. Compare overlapping SP and MP ticks
+across a save and reload and force a client phase difference during repair.
+Retire phase restoration if vanilla starts preserving it.
+
 ## Runtime effects
 
 DamageNative.Sites, DirectSites and FireSites own Health.Damage,
