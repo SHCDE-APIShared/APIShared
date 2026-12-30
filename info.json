@@ -14,7 +14,8 @@
       "Version": "0.127.6",
       "Changes": [
         "Save the scheduling phase so loading a new save preserves the timing of AI decisions and calendar updates. Older saves keep their original load behavior.",
-        "Include the phase and all three player selectors in multiplayer repair and drift checks."
+        "Include the phase and all three player selectors in multiplayer repair and drift checks.",
+        "Fix a rare multiplayer start where one player stayed in the lobby after the host had started the match."
       ]
     },
     {
