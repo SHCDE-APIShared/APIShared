@@ -31,6 +31,9 @@ namespace APIShared
                 detail.Add("currentMap=" + lobby.mapFileName + ", currentCrc=" + lobby.crc);
                 if (pending != null)
                     detail.Add("expectedRoster=" + pending.Roster + ", observedRoster=" + string.Join(",", LobbyReadinessSupport.ObservedHumans(lobby)));
+                // A released client starts only once Vanilla reads the host's "GO!<AIV checksum>" from the Steam lobby data.
+                detail.Add("steamStart='" + SteamMatchmaking.GetLobbyData(lobby.id, "start") + "', vanillaStart='" + lobby.startGame +
+                    "', localStart='GO!" + lobby.AIVDataChecksum() + "'");
             }
             if (preparedSnapshot != null) detail.Add("prepared: " + preparedSnapshot.Summary());
             if (lastSnapshot != null)
