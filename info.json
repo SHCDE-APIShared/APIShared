@@ -234,6 +234,44 @@
       ]
     },
     {
+      "Version": "0.102.12",
+      "Changes": [
+        "Fix multiplayer loads that could time out while waiting for saved Lord data after returning to the lobby.",
+        "Prevent Ready or Play from starting the lobby map while a save is being checked. A rejected Coop start now leaves both players in the lobby."
+      ]
+    },
+    {
+      "Version": "0.102.11",
+      "Changes": [
+        "Include long-path file access in standalone Workshop bootstraps so their language selection works without APIShared installed."
+      ]
+    },
+    {
+      "Version": "0.102.10",
+      "Changes": [
+        "Save and reload settings and presets in long profile paths. Preserve the original if a backup fails and support long paths for runtime files and Workshop operations."
+      ]
+    },
+    {
+      "Version": "0.102.9",
+      "Changes": [
+        "Explain when repeated Script Extender installation failures leave Workshop updates pending and how to resume updates safely."
+      ]
+    },
+    {
+      "Version": "0.102.8",
+      "Changes": [
+        "Provide a single movement timing hook for Pathfinding and other movement effects."
+      ]
+    },
+    {
+      "Version": "0.102.7",
+      "Changes": [
+        "Fix siege tower deployment and special building fire with modified health.",
+        "Refresh marked units across world changes and correct variant ladder animations and falls."
+      ]
+    },
+    {
       "Version": "0.102.6.1",
       "Changes": [
         "Explain when repeated Script Extender installation failures leave Workshop updates pending and how to resume updates safely."
