@@ -19,7 +19,8 @@ namespace APIShared.Buildings
         }
         private static void ValidatePlacement(BuildingPlacementValidationEventArgs args)
         {
-            if (!ready || args.Phase != EventHookPhase.Pre || !HasPriceDemand) return;
+            // Neutral placements (for example random-event signposts) have no payer.
+            if (!ready || args.Phase != EventHookPhase.Pre || !Costs.PurchaseCosts.IsValidPlayer(args.PlayerId) || !HasPriceDemand) return;
             try
             {
                 var target = ConstructionCostTarget.FromMapper(args.Mappers);

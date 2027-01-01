@@ -295,7 +295,7 @@ namespace APIShared.Costs
         /// Call under the normal game read lock, outside price rules. Explicit free creation
         /// and editor operations are separate from this check.</summary>
         public static bool IsFreeConstruction(int player, ConstructionCostTarget target) =>
-            !quoting && player > 0 && player <= GamePlayerManagerAPI.MAX_PLAYERS &&
+            !quoting && IsValidPlayer(player) &&
             HumanConstructionRuntime.PricedSession && HumanConstructionRuntime.IsFreeConstruction(target, player);
 
         /// <summary>Quote a construction before free-placement exemptions and legacy credits.</summary>
@@ -316,10 +316,12 @@ namespace APIShared.Costs
                 throw new ArgumentException("Invalid recruitment target.");
             return Resolve(player, default, carrier, variant, default);
         }
+        internal static bool IsValidPlayer(int player) => player > 0 && player <= GamePlayerManagerAPI.MAX_PLAYERS;
+
         internal static PurchasePrice Resolve(int player, ConstructionCostTarget target, eChimps carrier,
             VariantOrder variant, ConstructionCostValues basis)
         {
-            if (quoting || player <= 0 || player > GamePlayerManagerAPI.MAX_PLAYERS)
+            if (quoting || !IsValidPlayer(player))
                 throw new InvalidOperationException("Invalid or recursive purchase quote.");
             quoting = true;
             try

@@ -11,6 +11,23 @@ namespace APISharedTests
     public sealed class PlacementValidationTests
     {
         [TestMethod]
+        public void NeutralPlacementHasNoPriceButInvalidPurchasesStillFail()
+        {
+            var target = ConstructionCostTarget.FromMapper(eMappers.MAPPER_SIGNPOST);
+            Assert.IsTrue(target.SupportsHumanExtraCosts);
+            int last = SHCDESE.API.GamePlayerManagerAPI.MAX_PLAYERS;
+            foreach (int player in new[] { -1, 0, last + 1 })
+            {
+                Assert.IsFalse(APIShared.Costs.PurchaseCosts.IsValidPlayer(player));
+                Assert.IsNull(HumanConstructionRuntime.CurrentPrice(player, target));
+                Assert.ThrowsExactly<System.InvalidOperationException>(() =>
+                    APIShared.Costs.PurchaseCosts.Resolve(player, target, default, null, default));
+            }
+            Assert.IsTrue(APIShared.Costs.PurchaseCosts.IsValidPlayer(1));
+            Assert.IsTrue(APIShared.Costs.PurchaseCosts.IsValidPlayer(last));
+        }
+
+        [TestMethod]
         public void InstalledWrappersExposeTheAuditedDispatchAndOriginalCalls()
         {
             PlacementValidationRuntime.ValidatePlacement(PatchProcessor.GetOriginalInstructions(

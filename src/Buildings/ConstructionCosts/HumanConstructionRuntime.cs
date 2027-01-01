@@ -253,6 +253,7 @@ namespace APIShared.Buildings
         private static bool HasPriceDemand => HumanConstructionCosts.HasDemand || PurchaseCosts.BuildingDemand || PurchaseHistory.Any;
         internal static PurchasePrice CurrentPrice(int player, ConstructionCostTarget target)
         {
+            if (!PurchaseCosts.IsValidPlayer(player)) return null;
             if (building != null && building.Player == player && building.Target.Equals(target))
                 // Only the active call sees the stock portion. Keep the receipt at full cost.
                 return building.Payment?.Due;
@@ -264,7 +265,7 @@ namespace APIShared.Buildings
             return price.Customized ? price : null;
         }
 
-        private static bool Human(int player) => player > 0 && player <= GamePlayerManagerAPI.MAX_PLAYERS && !GamePlayerManagerAPI.Instance.IsAIPlayer(player);
+        private static bool Human(int player) => PurchaseCosts.IsValidPlayer(player) && !GamePlayerManagerAPI.Instance.IsAIPlayer(player);
         private static bool PaidSession => MissionLifecycleService.ActiveContext != null &&
             (!MissionLifecycleService.ActiveContext.Mode.IsMapEditor ||
              GameData.Instance.lastGameState?.game_type == (int)Enums.eGameTypeModes.GAMETYPE_SIEGE_THAT_BUILDER);

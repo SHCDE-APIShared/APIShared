@@ -87,7 +87,7 @@ namespace APIShared.Recruitment
             {
                 int player = GamePlayerManagerAPI.Instance.GetLocalPlayerId();
                 var type = (eChimps)MainViewModel.Instance.lastTroopBuildChimp;
-                if (player <= 0 || (int)type <= 0 || type == eChimps.CHIMP_NUM_TYPES) return vanilla;
+                if (!Costs.PurchaseCosts.IsValidPlayer(player) || (int)type <= 0 || type == eChimps.CHIMP_NUM_TYPES) return vanilla;
                 return Math.Min(vanilla, Costs.PurchaseCosts.RecruitmentGoods(player, type).Maximum());
             }
             catch (Exception error) { Health.HealthRuntime.Report("recruitment maximum", error); return vanilla; }
