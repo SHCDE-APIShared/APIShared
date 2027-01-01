@@ -19,7 +19,11 @@ pass +0x34 at 0x1271A0, 0x129F80 and 0x128072. Old 8-byte sector rows
 omit these fields. Extended rows use count bit 15 even for an empty grid.
 During phase-zero repair verify 0x154AD -> 0x709B0 -> 0x7530 and the
 full refresh 0x154F9/0x1558F. Capture before native transfer. Compare
-repair start to completion directly, then compare equal tick entries in
+repair start to completion directly. MP record 5 excludes chicken colour
+from automatic drift detection only. Verify material writes at 0x162D27
+and check for simulation consumers before changing the comparison.
+Compare synchronized peers at equal ticks. Treat later differences from
+an uninterrupted playthrough as diagnostics in
 SP-continuation and MP-continuation-clean / MP-continuation.
 
 Recheck herd manager 0x7CC6720, stride 0x688, serial +0x34, state +0x40,

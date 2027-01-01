@@ -19,10 +19,10 @@ namespace APIShared.Simulation
         private const int MaxHerdBytes = Header + (Capacity - 1) * Row;
         internal const int End = HerdRuntime.ManagerRva + Capacity * Stride;
 
-        internal static byte[] CaptureWorld(IntPtr module, int tick)
+        internal static byte[] CaptureWorld(IntPtr module, int tick, bool includeAppearance)
         {
             byte[] herds = Capture(Records(module), tick);
-            byte[] movement = AnimalMovement.Capture(GameUnitManagerAPI.Instance.GetUnitsAsSpan(), AnimalMovement.Grid(module), tick);
+            byte[] movement = AnimalMovement.Capture(GameUnitManagerAPI.Instance.GetUnitsAsSpan(), AnimalMovement.Grid(module), tick, includeAppearance);
             byte[] data = new byte[herds.Length + movement.Length];
             herds.CopyTo(data, 0);
             movement.CopyTo(data, herds.Length);

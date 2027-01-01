@@ -64,7 +64,7 @@ namespace APIShared.Simulation
             ReadInt32LittleEndian(cell.Slice(Occupants)) == 0 &&
             ReadInt32LittleEndian(cell.Slice(Danger)) == 0;
 
-        internal static byte[] Capture(ReadOnlySpan<GameUnit> units, ReadOnlySpan<byte> grid, int tick)
+        internal static byte[] Capture(ReadOnlySpan<GameUnit> units, ReadOnlySpan<byte> grid, int tick, bool includeAppearance = true)
         {
             int animals = 0, cells = 0;
             if (units.Length > MaxUnits) throw new InvalidDataException("Unexpected unit capacity.");
@@ -88,7 +88,10 @@ namespace APIShared.Simulation
                 WriteUInt16LittleEndian(row.Slice(2), (ushort)u.r_UnitChimp);
                 WriteUInt32LittleEndian(row.Slice(4), u.r_GlobalId);
                 WriteUInt16LittleEndian(row.Slice(8), u.r_CurrentSpeed);
-                if (u.r_UnitChimp == eChimps.CHIMP_TYPE_CHICKEN && (u.r_GameMaterialIndex == GM.GM_BODY_CHICKEN_BROWN ||
+                // A colour mismatch alone must not trigger an automatic world repair.
+                // Keep the original material flags for archives and explicit transfers.
+                if (includeAppearance && u.r_UnitChimp == eChimps.CHIMP_TYPE_CHICKEN &&
+                    (u.r_GameMaterialIndex == GM.GM_BODY_CHICKEN_BROWN ||
                     u.r_GameMaterialIndex == GM.GM_BODY_CHICKEN))
                     row[10] = u.r_GameMaterialIndex == GM.GM_BODY_CHICKEN_BROWN ? (byte)1 : (byte)2;
                 pos += UnitRow;

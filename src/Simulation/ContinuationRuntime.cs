@@ -52,8 +52,8 @@ namespace APIShared.Simulation
             // Native transfer (0x154AD, 0x154F9, 0x1558F) consumes simulation RNG and
             // rebuilds the sector grid while the world is paused. Freeze the same
             // host snapshot the clients compare against, before any of those writes.
-            if (!MultiplayerResync.TryRegister<Pending>(APISharedPlugin.PluginGuid, Name, 4, ContinuationState.Size + KeepEntrance.Size + AnimalContinuation.Maximum,
-                CaptureRepair, PrepareRepair, CommitRepair, out string reason, captureAtStart: true, checkpoint: CaptureRepair, automatic: true))
+            if (!MultiplayerResync.TryRegister<Pending>(APISharedPlugin.PluginGuid, Name, 5, ContinuationState.Size + KeepEntrance.Size + AnimalContinuation.Maximum,
+                CaptureRepair, PrepareRepair, CommitRepair, out string reason, captureAtStart: true, checkpoint: CaptureCheckpoint, automatic: true))
                 throw new InvalidOperationException(reason);
             var save = new VersionedSaveDataRegistration(APISharedPlugin.PluginGuid, Name, 4, 1,
                 new[] { Key, Animals, Entrances }, Capture, Loaded)
@@ -74,13 +74,13 @@ namespace APIShared.Simulation
 
         private static byte[] Read() => ContinuationState.Capture(module, Marshal.ReadInt32(module, Tick));
 
-        private static byte[] ReadHerds() =>
-            AnimalContinuation.CaptureWorld(module, Marshal.ReadInt32(module, Tick));
+        private static byte[] ReadHerds(bool includeAppearance) =>
+            AnimalContinuation.CaptureWorld(module, Marshal.ReadInt32(module, Tick), includeAppearance);
 
         private static bool Capture(VersionedSaveWriter writer)
         {
             if (SetupMode(Marshal.ReadInt32(module, AutoTrade.ModeRva))) writer.Write(Key, Read());
-            writer.Write(Animals, ReadHerds());
+            writer.Write(Animals, ReadHerds(includeAppearance: true));
             writer.Write(Entrances, KeepEntrance.Capture(Marshal.ReadInt32(module, Tick)));
             return true;
         }
@@ -175,10 +175,15 @@ namespace APIShared.Simulation
             return world.SessionId;
         }
 
-        private static byte[] CaptureRepair()
+        // The checkpoint digest changed, so require matching MP schema 5.
+        // Save schema 4 and its legacy readers remain unchanged.
+        private static byte[] CaptureCheckpoint() => CaptureWorld(includeAppearance: false);
+        private static byte[] CaptureRepair() => CaptureWorld(includeAppearance: true);
+
+        private static byte[] CaptureWorld(bool includeAppearance)
         {
             if (RepairSession() == 0) return Array.Empty<byte>();
-            byte[] data = Read(), herds = ReadHerds();
+            byte[] data = Read(), herds = ReadHerds(includeAppearance);
             byte[] doors = KeepEntrance.Capture(BinaryPrimitives.ReadInt32LittleEndian(data));
             byte[] result = new byte[data.Length + doors.Length + herds.Length];
             data.CopyTo(result, 0);

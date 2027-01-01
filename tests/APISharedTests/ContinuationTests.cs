@@ -109,6 +109,15 @@ namespace APISharedTests
             grid[last + 0x48] = 23;
             grid[last + 0x2C] = 6;
             byte[] data = AnimalMovement.Capture(units, grid, 361);
+            byte[] checkpoint = AnimalMovement.Capture(units, grid, 361, includeAppearance: false);
+            units[chicken].r_GameMaterialIndex = GM.GM_BODY_CHICKEN;
+            CollectionAssert.AreEqual(checkpoint, AnimalMovement.Capture(units, grid, 361, includeAppearance: false));
+            CollectionAssert.AreNotEqual(data, AnimalMovement.Capture(units, grid, 361));
+            units[chicken].r_CurrentSpeed++;
+            CollectionAssert.AreNotEqual(checkpoint, AnimalMovement.Capture(units, grid, 361, includeAppearance: false));
+            units[chicken].r_CurrentSpeed--;
+            grid[0x34] = 1;
+            CollectionAssert.AreNotEqual(checkpoint, AnimalMovement.Capture(units, grid, 361, includeAppearance: false));
             Array.Clear(grid, 0, grid.Length);
             grid[0x48] = 9;
             grid[0x38] = 41;
