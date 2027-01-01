@@ -369,6 +369,46 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void IdleScanTracksLiveZoneMembership()
+        {
+            var zones = new System.Collections.Generic.Dictionary<int, object>();
+            Assert.IsFalse(APIShared.ScriptExtenderFixes.IdleTriggerScan.ShouldScan(zones));
+            zones.Add(9, new object());
+            Assert.IsTrue(APIShared.ScriptExtenderFixes.IdleTriggerScan.ShouldScan(zones));
+            zones.Clear();
+            Assert.IsFalse(APIShared.ScriptExtenderFixes.IdleTriggerScan.ShouldScan(zones));
+            Assert.IsTrue(APIShared.ScriptExtenderFixes.IdleTriggerScan.ShouldScan(null));
+        }
+
+        [TestMethod]
+        public void CameraGroupingRequiresAllNormalOwnersAndRejectsJumps()
+        {
+            var a = new RadarRefreshRegistration(false) { Interval = 100, PanInterval = 33 };
+            var b = new RadarRefreshRegistration(false) { Interval = 50 };
+            var requests = new[] { a, b, new RadarRefreshRegistration(true) { Interval = 17 } };
+            Assert.AreEqual(0, RadarPresentation.ResolvePan(requests));
+            b.PanInterval = 16;
+            Assert.AreEqual(16, RadarPresentation.ResolvePan(requests));
+            b.Interval = 0;
+            Assert.AreEqual(33, RadarPresentation.ResolvePan(requests));
+            var speed = requests[2];
+            speed.NormalTicks = 16;
+            Assert.AreEqual(0, RadarPresentation.ResolvePan(requests, true));
+            Assert.AreEqual(33, RadarPresentation.ResolvePan(requests));
+            speed.PanInterval = 25;
+            Assert.AreEqual(25, RadarPresentation.ResolvePan(requests, true));
+            a.Interval = 0;
+            Assert.AreEqual(25, RadarPresentation.ResolvePan(requests, true));
+            Assert.AreEqual(0, RadarPresentation.ResolvePan(requests));
+            Assert.IsTrue(RadarPresentation.ShouldDrawWithTicks(25, 100, 1000, 98, 75, false, 16, 3));
+            Assert.IsTrue(RadarPresentation.ShouldDrawWithTicks(25, 100, 1000, 98, 95, false, 16, 16));
+            Assert.IsFalse(RadarPresentation.ShouldDrawWithTicks(25, 100, 1000, 98, 95, false, 16, 3));
+            Assert.IsTrue(RadarPresentation.SmallPan(21, 14, 13, 30));
+            Assert.IsFalse(RadarPresentation.SmallPan(21, 14, 13, 31));
+            Assert.IsFalse(RadarPresentation.SmallPan(int.MinValue, 0, int.MaxValue, 0));
+        }
+
+        [TestMethod]
         public void RadarTickBudgetHonorsFasterTimeRequestAndLayoutInvalidation()
         {
             Assert.IsFalse(RadarPresentation.ShouldDrawWithTicks(0, 100, 1000, 98, 80, false, 16, 15));

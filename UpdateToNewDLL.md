@@ -1,5 +1,51 @@
 # Native binary update contracts
 
+## Simulation continuation
+
+For CastleDirections verify packed capacity, flags at 0x48F71B0,
+row offsets at 0x405EDB0 and direction bytes at 0x51890D0.
+Check 0xD86F0, local 0xD90D0, full 0xDAA50, 0xE04B0 and the queue
+bound at 0x60AD660 + 0x155F34. Collect all invalid high centres
+before refreshing any of them to avoid missing the far side.
+
+For continuation v3, compare STRUCT_KEEPDOOR next to the player's
+campfire in all four orientations. Verify owner, tile, global ID and
+all other flags before clearing IsElevated. Old saves without this
+entry retain the native entrance state. Compare the first two ticks
+after load separately, including the derived movement caches.
+
+For continuation v4, check grid +0x0C/+0x30 and the independent danger
+pass +0x34 at 0x1271A0, 0x129F80 and 0x128072. Old 8-byte sector rows
+omit these fields. Extended rows use count bit 15 even for an empty grid.
+During phase-zero repair verify 0x154AD -> 0x709B0 -> 0x7530 and the
+full refresh 0x154F9/0x1558F. Capture before native transfer. Compare
+repair start to completion directly, then compare equal tick entries in
+SP-continuation and MP-continuation-clean / MP-continuation.
+
+Recheck herd manager 0x7CC6720, stride 0x688, serial +0x34, state +0x40,
+kind +0x42 and the three words +0x5FC/+0x5FE/+0x600. Verify every caller of
+0x118130 (deer, goats, rabbits, lions and hyenas), creation at 0x11E150
+and the load and repair ordering before the first herd update. Compare
+against an uninterrupted run including fleeing herds and non-growing species.
+Check base speed +0x348 versus step speed +0x346, chicken materials 126/154
+(0x162D27) and sector counters +0x28/+0x2C/+0x48 at 0x3395E10. Verify
+0x126810, 0xD1C75/84, 0x71C19, 0x87659, 0x124F20, 0x125330 and 0x127E60.
+
+Recheck the native unit health normalization at 0x19C300, player lord slots,
+owner and global IDs, current and maximum health, percentage and health bar.
+Verify the context at 0x856A6D0, generator at 0x8600 and 0x1DECF4, consumers
+0x7530 and 0x7560, and the final multiplayer initialization through 0x87880
+and 0x87440. Compare identical ticks across save, load and client repair.
+Recheck ordering relative to health policies and the first simulation step.
+
+## Simulation advantage
+
+Recheck the native fairness field at 0x87ECAD0, the tax branch at 0xCBD21,
+setup modes 1 and 99, the preinitialization defaults, and StartSave versus
+StartGame. Check the positional legacy skirmish setup before using field 1.
+Verify all five levels, matched save records and repair against a changed client.
+Retire the restoration if vanilla restores the live value in all affected modes.
+
 ## Simulation phase
 
 For FBCB9319 verify the 32-bit read at RVA 0xD1ADA and three selector resets at

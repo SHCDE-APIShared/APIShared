@@ -340,7 +340,14 @@ namespace APIShared
             });
             message = Hook<Message>(typeof(Platform_Multiplayer), "processMessage", ProcessMessage);
             postLoad = Hook<PostLoad>(typeof(EditorDirector), nameof(EditorDirector.postLoading), (self, data, thread, fromSave) =>
-            { postLoad(self, data, thread, fromSave); Safe(() => { if (executing != null && data.errorCode == 1) executing.ManagedSucceeded = true; }); });
+            {
+                var op = executing;
+                if (data.errorCode == 1 && op != null && op.Multiplayer && op.Kind == MissionStartKind.LoadedSave &&
+                    op.NativeSucceeded && !op.NativeFailed && state.IsPending(op.Id))
+                    Simulation.ContinuationRuntime.BeforePostLoading(op.Id);
+                postLoad(self, data, thread, fromSave);
+                Safe(() => { if (executing != null && data.errorCode == 1) executing.ManagedSucceeded = true; });
+            });
             nativeLoad = Hook<NativeLoad>(typeof(EngineInterface), "loadMap", (id, file, dummy, fromSave, type, mission, classic) =>
             {
                 Safe(() => { if (executing != null) { executing.File = file; executing.Campaign = id > 0 ? id : 0; executing.Trail = type; } });
@@ -838,6 +845,8 @@ namespace APIShared
                         if (result.errorCode == 1 && op != null && !op.NativeFailed && state.IsPending(op.Id))
                         {
                             Economy.AutoTrade.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
+                            Simulation.ContinuationRuntime.CompleteNativeLoad(op.Id, op.Kind, op.Multiplayer);
+                            Simulation.AdvantageRuntime.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
                             Simulation.SimulationPhaseRuntime.CompleteNativeLoad(op.Id, op.Kind, op.Multiplayer);
                             aiBuildingAccessLoadSucceeded = true;
                         }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using APIShared.Economy;
+using APIShared.Simulation;
 using APIShared.Savegames;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -102,7 +103,31 @@ namespace APISharedTests
                 { "allowed", new byte[] { 2 } }
             });
 
-        private static byte[] MakeLegacySave(string autoTrade)
+        [TestMethod]
+        public void AdvantageRetainsAllFiveLevelsAndRejectsStaleOrMalformedRecords()
+        {
+            foreach (int mode in new[] { 1, 99 })
+                for (int value = 1; value <= 5; value++)
+                {
+                    var bytes = AdvantageRuntime.Encode(408, mode, value);
+                    Assert.AreEqual(value, AdvantageRuntime.Decode(bytes, 408).Value);
+                    Assert.ThrowsExactly<InvalidDataException>(() => AdvantageRuntime.Decode(bytes, 409));
+                    Assert.IsTrue(AutoTradeArchive.TryReadLegacySetup(MakeLegacySave("1", value.ToString()), out bool trade, out int? legacy));
+                    Assert.IsTrue(trade);
+                    Assert.AreEqual(value, legacy.Value);
+                }
+            Assert.IsNull(AdvantageRuntime.Decode(AdvantageRuntime.Encode(5, 0, 5), 5));
+            Assert.IsNull(AdvantageRuntime.Decode(AdvantageRuntime.Encode(5, 1, -1), 5));
+            Assert.ThrowsExactly<InvalidDataException>(() => AdvantageRuntime.Decode(new byte[4], 0));
+            Assert.ThrowsExactly<InvalidDataException>(() => AdvantageRuntime.Decode(new byte[] { 0, 0, 0, 0, 6 }, 0));
+            foreach (string value in new[] { "-1", "0", "6", "05" })
+            {
+                Assert.IsTrue(AutoTradeArchive.TryReadLegacySetup(MakeLegacySave("0", value), out _, out int? legacy));
+                Assert.IsNull(legacy);
+            }
+        }
+
+        private static byte[] MakeLegacySave(string autoTrade, string advantage = "3")
         {
             byte[] payload;
             using (var stream = new MemoryStream())
@@ -116,6 +141,7 @@ namespace APISharedTests
                 writer.Write((byte)'m');
                 var settings = Enumerable.Repeat("0", 117).ToArray();
                 settings[0] = "-12";
+                settings[1] = advantage;
                 settings[5] = autoTrade;
                 byte[] setup = Encoding.ASCII.GetBytes(string.Join(",", settings) + ",");
                 writer.Write(setup.Length);

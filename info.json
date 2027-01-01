@@ -3,13 +3,23 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.127.6",
+  "Version": "0.127.7",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.127.7",
+      "Changes": [
+        "Skip empty Script Extender trigger scans. Mods can request full scans or opt into grouped minimap redraws while scrolling through the shared radar service.",
+        "Preserve herd danger and simulation randomness across loading and multiplayer repairs. Restore the original keep entrance height in new saves. Correct stale paths through high crenellations.",
+        "Keep wildlife reproduction timers, population limits, animal movement and chicken colours when reloading new saves or repairing multiplayer games.",
+        "Preserve lord health and the simulation random sequence in new skirmish and multiplayer saves and multiplayer repair.",
+        "Keep the selected human or computer advantage when loading new skirmish and multiplayer saves and during multiplayer repair. Recover the setting from older skirmish saves with valid setup data."
+      ]
+    },
     {
       "Version": "0.127.6",
       "Changes": [

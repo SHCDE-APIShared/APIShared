@@ -543,6 +543,15 @@ and mod identities are not translated.
 
 ## Protected native-world observations
 
+### Terrain and movement
+
+Use `(tile.Flags & WorldTileInfo.TerrainLandMarker) != 0` to read the raw
+Script Extender `IsLand` bit. Walkable hills can have zero flags. Occupied
+building tiles can carry the marker. To decide whether a unit can reach a
+tile, check the surface and directed route with its gate and moat permissions.
+
+### Reading the current world
+
 Acquire `ModApiClient.TryGetNativeWorldReads` after API publication when a read
 needs the existing mission owner's coherent loaded-world and managed-ready
 metadata. Call under the acquired client's exact engine monitor. The overload
@@ -2786,7 +2795,15 @@ the request. From 0.96.0 use `SetFallbackInterval` instead of `SetInterval` when
 default should yield to an explicit time request from another mod. Either setter
 replaces this registration's previous time request. Each mode uses the shortest
 explicit interval or, in its absence, the shortest fallback. The renderer redraws
-promptly for changes to the view, layout or map. Set `acceleratedOnly` to apply
+promptly for changes to the view, layout or map. For continuous small camera moves,
+`registration.SetPanInterval(33)` allows at most 33 ms between redraw requests.
+This opt-in is shared by the shortest limit and a single nonparticipating normal
+request vetoes grouping. It does not delay a zoom, rotation, pause transition,
+jump, final position or accelerated presentation. Zero opts out. Active SP tick
+requests must also opt in, including those on accelerated-only registrations.
+The tick deadline still forces a redraw. MP ignores SP tick requests entirely.
+The camera rectangle may lag during a pan. Pixels and the click table are computed together.
+ Set `acceleratedOnly` to apply
 a request only while the shared high-rate clock is active. Failed registration
 returns a diagnostic.
 

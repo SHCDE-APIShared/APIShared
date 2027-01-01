@@ -4672,6 +4672,7 @@ APIShared.Presentation.RadarRefreshRegistration | public sealed class APIShared.
 APIShared.Presentation.RadarRefreshRegistration | public void SetFallbackInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetNormalTickInterval(int ticks)
+APIShared.Presentation.RadarRefreshRegistration | public void SetPanInterval(int milliseconds)
 APIShared.Presentation.RadarRefreshRegistration | public void SetProjectionObservation(bool enabled)
 APIShared.Presentation.RadarRefreshRegistration | public void SetUploadPacing(bool enabled)
 APIShared.Presentation.SideHudVisibility | public static class APIShared.Presentation.SideHudVisibility
@@ -5073,6 +5074,8 @@ APIShared.Savegames.VersionedSaveWriter | public int Count { get; }
 APIShared.Savegames.VersionedSaveWriter | public string FilePath { get; }
 APIShared.Savegames.VersionedSaveWriter | public void UseVersion(int recordVersion, int minimumReader)
 APIShared.Savegames.VersionedSaveWriter | public void Write(string name, byte[] data)
+APIShared.ScriptExtenderFixes.IdleTriggerScan | public static class APIShared.ScriptExtenderFixes.IdleTriggerScan
+APIShared.ScriptExtenderFixes.IdleTriggerScan | public static void RequireFullScan()
 APIShared.ScriptExtenderReplacements.GamePathingManagerAPI | public sealed class APIShared.ScriptExtenderReplacements.GamePathingManagerAPI
 APIShared.ScriptExtenderReplacements.GamePathingManagerAPI | public SHCDESE.Interop.Enums.PathfindingProfile GetUnitTypePathfindingProfile(SHCDESE.Interop.eChimps unitType)
 APIShared.ScriptExtenderReplacements.GamePathingManagerAPI | public System.Span<SHCDESE.Interop.Enums.PathfindingProfile> GetUnitTypePathfindingProfiles()
@@ -6168,6 +6171,7 @@ APIShared.WorldTileInfo | public SHCDESE.Interop.Enums.TilePropertyFlag Flags { 
 APIShared.WorldTileInfo | public SHCDESE.Interop.eStructs BuildingType { get; }
 APIShared.WorldTileInfo | public bool IsFreeStandingWall { get; }
 APIShared.WorldTileInfo | public bool IsStockpileConnection { get; }
+APIShared.WorldTileInfo | public const SHCDESE.Interop.Enums.TilePropertyFlag TerrainLandMarker = (SHCDESE.Interop.Enums.TilePropertyFlag)32768
 APIShared.WorldTileInfo | public int BuildingId { get; }
 APIShared.WorldTileInfo | public int OwnerPlayerId { get; }
 APIShared.WorldTileInfo | public int RegisteredBuildingId { get; }

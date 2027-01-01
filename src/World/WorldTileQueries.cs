@@ -20,6 +20,11 @@ namespace APIShared
             OwnerPlayerId = ownerPlayerId;
         }
 
+        /// <summary>Native terrain marker, also named IsLand or Free by the Script Extender.</summary>
+        /// <remarks>Walkable hills can lack this bit and occupied building tiles can carry it.
+        /// For movement, check the relevant surface, direction and route for the unit.</remarks>
+        public const TilePropertyFlag TerrainLandMarker = TilePropertyFlag.IsLand;
+
         /// <summary>The packed native tile ID. Use only after a successful read.</summary>
         public int TileId { get; }
         /// <summary>The tile's native property flags, including overlapping flags.</summary>

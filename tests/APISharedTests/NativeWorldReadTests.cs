@@ -22,6 +22,7 @@ namespace APISharedTests
             var connection = new WorldTileInfo(14, TilePropertyFlag.GoodsyardConnection, 0, 9,
                 eStructs.STRUCT_GOODS_YARD, 2);
 
+            Assert.AreEqual(TilePropertyFlag.IsLand, WorldTileInfo.TerrainLandMarker);
             Assert.IsTrue(wall.IsFreeStandingWall);
             Assert.AreEqual(1, wall.OwnerPlayerId, "Upper wall-state bits do not change the stored player.");
             Assert.IsFalse(gate.IsFreeStandingWall);

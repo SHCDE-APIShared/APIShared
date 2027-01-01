@@ -21,7 +21,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.127.6";
+        public const string PluginVersion = "0.127.7";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -48,6 +48,10 @@ namespace APIShared
             Steam.SteamAssetRuntime.Initialize(RuntimeLogger);
             try { Units.AiMilitary.AiMilitaryService.Instance.RegisterTrainingAgreement(); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI recruitment agreement unavailable: " + error); }
+            try { Simulation.ContinuationRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Simulation continuation agreement unavailable: " + error); }
+            try { Simulation.AdvantageRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Advantage agreement unavailable: " + error); }
             try { Simulation.SimulationPhaseRuntime.RegisterAgreement(); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Simulation phase agreement unavailable: " + error); }
             try { Units.AiMilitary.AiMilitaryService.Instance.RegisterDeathFilterAgreement(); }
@@ -266,9 +270,12 @@ namespace APIShared
                 new NativeInitializationStep("popularity display", () => ScriptExtenderFixes.PopularityDisplayRuntime.Initialize(hash, RuntimeLogger)),
                 new NativeInitializationStep("popularity world popup", () => ScriptExtenderFixes.PopularityWorldPopupRuntime.Initialize(hash, RuntimeLogger)),
                 // Managed SE correction; after the Extender has applied its managed detours.
+                new NativeInitializationStep("idle trigger scan", () => ScriptExtenderFixes.IdleTriggerScan.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("interpolate event reuse", () => ScriptExtenderFixes.InterpolateEventReuseRuntime.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("lobby preset sharing", () => ModSettings.PresetShareService.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("multiplayer resync data channel", () => Multiplayer.MultiplayerResyncDataRuntime.Initialize(RuntimeLogger)),
+                new NativeInitializationStep("simulation continuation", () => Simulation.ContinuationRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("simulation advantage", () => Simulation.AdvantageRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("simulation phase", () => Simulation.SimulationPhaseRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("AI recruitment completion", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterTraining()),
                 new NativeInitializationStep("AI military resync", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterResync()),

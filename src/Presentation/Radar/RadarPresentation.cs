@@ -18,6 +18,12 @@ namespace APIShared.Presentation
     {
         internal int Interval, NormalTicks;
         internal bool Fallback;
+        internal int PanInterval;
+
+        /// <summary>Opt in to grouping small, continuous camera moves for up to 1-50 ms.
+        /// Zero restores immediate draws (default). Any thread. All active normal requests
+        /// must agree. Zoom, rotation, pause, jumps and accelerated mode stay immediate.</summary>
+        public void SetPanInterval(int milliseconds) => RadarPresentation.SetPanInterval(this, milliseconds);
 
         /// <summary>Requests a draw every 1-200 ordinary singleplayer ticks, independent
         /// of this registration's accelerated interval. Zero withdraws it. Any thread.</summary>
@@ -98,7 +104,9 @@ namespace APIShared.Presentation
         private static long uploadedSequence, stagedSequence;
         private static bool paceUploads;
         private const int RotationRva = 0x60AD40C;
-        private static int normalTicks, elapsedTicks;
+        private static int normalTicks, elapsedTicks, panInterval, tickPanInterval;
+        private static int previousX, previousY;
+        private static bool movedLastCall;
         private static AccessTools.FieldRef<Director, double> secondsPerTick;
         private static (int, int, int, int, int, int, int, int, bool, bool) lastLayout;
         private static byte[] staged;
@@ -155,6 +163,7 @@ namespace APIShared.Presentation
                 registration.NormalTicks = ticks;
                 int shortest = 0;
                 foreach (var request in Requests.Values) shortest = Shorter(shortest, request.NormalTicks);
+                Volatile.Write(ref tickPanInterval, ResolvePan(Requests.Values, true));
                 Volatile.Write(ref normalTicks, shortest);
             }
         }
@@ -190,11 +199,46 @@ namespace APIShared.Presentation
                 registration.Interval = milliseconds;
                 registration.Fallback = fallback;
                 Volatile.Write(ref paceUploads, CanPaceUploads(Requests.Values));
+                PublishPanIntervals();
                 var resolved = ResolveIntervals(Requests.Values);
                 Volatile.Write(ref interval, resolved.Normal);
                 Volatile.Write(ref acceleratedInterval, resolved.Accelerated);
             }
         }
+
+        internal static void SetPanInterval(RadarRefreshRegistration registration, int milliseconds)
+        {
+            if (milliseconds < 0 || milliseconds > 50) throw new ArgumentOutOfRangeException(nameof(milliseconds));
+            lock (Gate)
+            {
+                registration.PanInterval = milliseconds;
+                PublishPanIntervals();
+            }
+        }
+
+        private static void PublishPanIntervals()
+        {
+            Volatile.Write(ref panInterval, ResolvePan(Requests.Values));
+            Volatile.Write(ref tickPanInterval, ResolvePan(Requests.Values, true));
+        }
+
+        // Tick-only SP owners also have a vote when that cadence actually applies.
+        // They never constrain multiplayer or a mode with tick pacing suspended.
+        internal static int ResolvePan(IEnumerable<RadarRefreshRegistration> requests, bool useTicks = false)
+        {
+            int result = 0;
+            foreach (var request in requests)
+            {
+                if ((request.AcceleratedOnly || request.Interval == 0) &&
+                    (!useTicks || request.NormalTicks == 0)) continue;
+                if (request.PanInterval == 0) return 0;
+                result = Shorter(result, request.PanInterval);
+            }
+            return result;
+        }
+
+        internal static bool SmallPan(int x, int y, int lastX, int lastY) =>
+            Math.Abs((long)x - lastX) <= 16 && Math.Abs((long)y - lastY) <= 16;
 
         internal static void SetUploadPacing(RadarRefreshRegistration registration, bool enabled)
         {
@@ -365,6 +409,23 @@ namespace APIShared.Presentation
             long now = Stopwatch.GetTimestamp();
             bool changed = drawnEpoch != resultEpoch || layout != lastLayout ||
                 (observe && revision != drawnObservationRevision);
+            // Only group consecutive position changes. A stopped camera with a pending
+            // displacement gets the exact final frame on the next call. The same draw
+            // always produces both the pixel array and the native click table.
+            bool moving = previousX != x || previousY != y;
+            int pan = steps > 0 ? Volatile.Read(ref tickPanInterval) : Volatile.Read(ref panInterval);
+            if (changed && moving && movedLastCall && pan > 0 && !fast && !layout.Item9 &&
+                drawnEpoch == resultEpoch && (!observe || revision == drawnObservationRevision) &&
+                SmallPan(x, y, lastLayout.Item1, lastLayout.Item2) &&
+                (lastLayout.Item1, lastLayout.Item2, wide, high, width, height, zoom,
+                 layout.Item8, layout.Item9, fast) == lastLayout)
+            {
+                changed = false;
+                requested = Shorter(requested, pan);
+            }
+            previousX = x;
+            previousY = y;
+            movedLastCall = moving;
             bool due = ShouldDrawWithTicks(requested, now, Stopwatch.Frequency, lastCall, lastDraw,
                 changed, steps, ++elapsedTicks);
             lastCall = now;
