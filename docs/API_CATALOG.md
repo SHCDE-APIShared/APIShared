@@ -1,5 +1,7 @@
 # API catalog
 
+- [DrawbridgeProtection](EFFECTS.md#drawbridge-protection) shares the direct building hit with DamageModifiers.
+
 `APIShared.SystemMemory.TryGetAvailableBytes` samples system-wide available RAM on
 Windows and Linux, plus remaining commit when the OS exposes an applicable limit.
 See [memory headroom](THIRD_PARTY_GUIDE.md#system-memory-headroom).
@@ -33,7 +35,9 @@ callbacks. See [group command scopes](THIRD_PARTY_GUIDE.md#group-command-scopes)
 APIShared 0.90.0 exposes one native owner for stock ladder placement and climb
 ticks, gate search transitions, portal refreshes and the rally placement
 reachability exception. It also supplies reusable ladder and drawbridge
-topology helpers. See [mechanics and lifetime contracts](PATHFINDING_RULES.md#shared-obstacle-and-rally-point-mechanics).
+topology helpers. `LadderClimbers` lets further foot soldiers and laddermen use ladders, and
+`UnitVariantValues.CanClimbLadders` sets the same rule for one troop variant.
+See [mechanics and lifetime contracts](PATHFINDING_RULES.md#shared-obstacle-and-rally-point-mechanics).
 
 ## Effective native unit moves
 
@@ -96,7 +100,7 @@ See [atomic multi-store exchanges](NATIVE_STORAGE.md#atomic-multi-store-exchange
 
 `NativeStorageClient.TryRegisterStockpileGood` and `TryObserveStockpileSector`
 store custom goods in whole goods-yard sectors (`NativeStockpileGood`), sharing
-the ledger, owner sequences and save record (single player and editor only). See
+the ledger, owner sequences, save record and ordinary multiplayer repair. See
 [stockpile sectors](NATIVE_STORAGE.md#stockpile-sectors).
 
 ## External production cargo
@@ -135,6 +139,8 @@ separate adapters. See [usage, persistence and limits](CUSTOM_GOODS.md) and the
 
 ## AI military admission
 
+See [native recruitment phases](AI_MILITARY.md#native-recruitment-phases) for AI training protection, worker exclusion, reservations and order inheritance.
+
 `ModApiClient.TryGetAiMilitary` exposes semantic military roles, invocation-scoped
 spawn capture, safe native admission, regular/additional recruitment accounting
 and persisted editor declarations. Local mutation is restricted to offline play;
@@ -158,10 +164,22 @@ precede the winning fixed value; opt-in `AfterFixedValue` factors also multiply 
 HP, market base prices, popularity, fear popularity and AI sale policies expose
 these stages while retaining their own safety and legacy contracts.
 
+For temporary effects, see [runtime value modifiers and damage](EFFECTS.md).
+Use [atomic batches and value breakdowns](EFFECTS.md#groups-and-inspection) for
+coordinated edits and inspection. [Transaction filters](EFFECTS.md#transaction-filters)
+describe supported coordinates and save compatibility.
+[GameplayEffects.TryEnable](EFFECTS.md#live-values) connects tax income, worker output,
+recruitment gold, movement rate, [siege ammunition](EFFECTS.md#siege-ammunition),
+[Bedouin healing](EFFECTS.md#bedouin-healing), [demolisher shields](EFFECTS.md#demolisher-shields),
+[ranged firing steps](EFFECTS.md#ranged-attack-frame-interval) and individual damage families to the same session.
+
 `APIShared.Health.HealthModifiers` coordinates initialization-only unit/building
 HP, process-rooted policy handles, saved original bases and linked siege towers.
 From 0.69.0, `TryEnableMultiplayerResync` opts the shared HP ledger into repair.
 See [health lifetime, migration and safety](HEALTH.md).
+For synchronized temporary discounts or surcharges per player, side and good,
+see [temporary market lots](MARKET_PRICE_MODIFIERS.md#temporary-market-lots).
+
 `APIShared.Economy.MarketPriceModifiers` composes native per-lot base prices,
 including Human/AI contextual policies. Use its typed query factory with
 `APIShared.Modifiers.ValueModifiers.TryGetStatus` to read immutable contribution
@@ -410,6 +428,7 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 |---|---|---|
 | `TryGetMissionLifecycle` | Managed initialization checkpoints, completed mission start/end and current context, including orderly Unity quit; startup member check ([guide](MISSION_LIFECYCLE.md)) | Register on Unity thread; publisher-thread notifications; no guaranteed observer sort; late start replay only; process lifetime |
 | `ModApiClient.TryGetNativeWorldReads` | Coherent managed-ready metadata for the current native world; [read workflow and limits](MISSION_LIFECYCLE.md#acquire-protected-native-world-reads) | Caller holds the validated actual engine monitor; known-mode immutable value; retained world reads return fresh metadata; point-in-time observation grants no mutation or pointer lifetime authority |
+| `WorldTileInfo.TerrainLandMarker` | Native terrain bit (`TilePropertyFlag.IsLand`) | [Terrain and movement](THIRD_PARTY_GUIDE.md#terrain-and-movement). The bit alone cannot determine walkability. |
 | `NativeWorldReadClient` | [Tile, nearby building and wall-corner queries](MISSION_LIFECYCLE.md) | Caller holds the verified engine monitor; returns copied facts under the applicable world and game-build contract |
 | `APIShared.GroundOwnerMap` | Optional prepared nearest-building owner lookup for many game tiles | Main-thread acquisition and disposable demand per radius; any-thread table reads; mission-scoped results; [contract](MISSION_LIFECYCLE.md#prepared-ground-owner-lookup) |
 | `ModApiClient.TryGetMissionPlayStateReadiness` | First fresh PlayState after managed mission Start, without a loading/pause timeout; see [guide](THIRD_PARTY_GUIDE.md#current-mission-playstate-readiness) | Unity callbacks and ready replay; immutable session receipt; end/replacement invalidates Current; no HUD/identity/authority guarantee |
@@ -435,12 +454,14 @@ Rounded fear coefficients and fixed contributions per signed level use [`Economy
 | `APIShared.Presentation.MarketSelections` | Exclusive virtual selection for a custom good over the native Market panel; scoped tagged trade commands | Unity-thread registration and dispatch; fresh world/HUD/player/slot/GlobalId validation; [guide](THIRD_PARTY_GUIDE.md#custom-goods-in-the-native-market-panel) |
 | `ModApiClient.Ui` | Owner-bound deferred Unity posts and coalesced before-render refresh demand | Managed initialization; pause-capable, thread-safe request/delay/cancel/continuous handles; [contract](THIRD_PARTY_GUIDE.md#deferred-unity-work-and-refresh-demand) |
 | `APIShared.Presentation.VisibleMapRenderEvents` | Ordered native render preparation and reverse cleanup, original exactly once, native dormant guard | Register after native library initialization; caller thread; [contract](THIRD_PARTY_GUIDE.md#shared-render-and-pause-menu-presentation) |
-| `APIShared.Presentation.RadarPresentation` | Shared minimap refresh, opt-in upload pacing, normal-speed tick intervals, exclusive buffer merging and displayed projection samples | Register on Unity after LibraryLoaded; read displayed projection on Unity; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
+| `APIShared.ScriptExtenderFixes.IdleTriggerScan` | Shared skip for empty trigger zones | Call `RequireFullScan()` once at startup to veto skipping for this process. No additional prefix needed. |
+| `APIShared.Presentation.RadarPresentation` | Shared minimap refresh, opt-in camera pan and upload pacing, normal-speed tick intervals, exclusive buffer merging and displayed projection samples | Register on Unity after LibraryLoaded; read displayed projection on Unity; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
 | `APIShared.Presentation.SinglePlayerTickScheduling` | Singleplayer clock with optional normal-speed pacing, optional continuous yielding, picture-buffer backpressure and save admission | Register early in Awake; configure by real-time queue budget; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
 | `SinglePlayerTickScheduling.TryRegisterInputAdvance` | Optional early tick after an accepted world mouse edge and opt-in same-frame presentation | APIShared 0.93.0; register in Awake before the Director worker; [contract](THIRD_PARTY_GUIDE.md#shared-minimap-and-singleplayer-timing) |
 | `APIShared.Presentation.IngameMenuActions` | Named two-slot ESC rows, inline custom controls (`TryRegisterContent`), explicit takeovers, original-button overrides (`TryOverrideVanillaAction`) and conditional hiding on both pages (`TryRegisterVanillaSuppression`), cached occupancy, optional tooltips and a scrollable additional-actions page | Unity-thread registration/query/providers/commands; event-driven invalidation, permanent registrations; [contract](THIRD_PARTY_GUIDE.md#esc-menu-rows-and-additional-actions) |
 | `APIShared.Presentation.MissionOverEvents` | End-screen buttons, managed end state and game-over OST; ordered Pre/Accepted/Post with guarded at-most-once deferral | Caller thread; permanent hooks installed on demand; [contract](THIRD_PARTY_GUIDE.md#end-screen-presentation) |
 | `APIShared.Presentation.PaintEvents` | After-paint callbacks for body sprites, tile images, chevrons, tile colours and map draw-list layers; ordered claims to replace a result | Startup registration; painting thread (Unity); order/owner/ID; optional sprite-file filter; first registration hooks that site; no replay; process lifetime |
+| `APIShared.Presentation.UnitPictures` | Own unit pictures while a mod-defined state applies, chosen per drawn unit | Unity main-thread registration with an atlas folder; local presentation; claim first; process lifetime; [guide](PAINT.md#unit-pictures-by-state) |
 | `APIShared.Presentation.LordGraphicVariants` | Per-lord replacement building, wall, ground, animation and unit graphics from sprite packages, drawn through the shared paint sites | Unity main-thread registration; package folders or code-built packages; selection by custom lord, AI lord, graphics type, culture, all AI; package priority and optional prepared background owner lookup (`resolveOwner` or `ownerRadius`); reported equivalent atlas repacks; confirmed Extender overrides only with package opt-in; claim first; logical switch-off per owner (`TrySetActive`); local presentation; process lifetime; [guide](LORD_GRAPHIC_VARIANTS.md) |
 | `APIShared.Recruitment.RecruitmentRequestPolicy` | Pure recruitment ceilings and pending-reservation arithmetic | No hook or native affordability guarantee; consumers own reconciliation |
 | `APIShared.Recruitment.RecruitmentMaterialUi` | Shared European weapon-stock HUD bypass predicates | Validated 26-site IL contract; OR combination; process lifetime |
@@ -760,6 +781,7 @@ thread, outside locks, with exception isolation. Registrations have no hook tear
 
 `APIShared.Units.MovementCadence.TryRegisterPreparation` accepts a single native preparation
 writer for the movement deadline. Pathfinding uses this stage for rally terrain and group pace.
+Run speed effects scale the resulting task bonus once, without changing its stored value.
 See [native hook ownership](THIRD_PARTY_GUIDE.md#declaring-native-hook-sites).
 
 ## Unit HUD sprite colours
@@ -801,6 +823,10 @@ range check; index 0 is valid when length is positive. It does not convert game 
 or replace specialized storage bounds. See [checked access usage](THIRD_PARTY_GUIDE.md#checked-entity-access-and-index-bounds).
 
 ## Player views and control
+
+`MarkedUnitSelectionAPI.TryFilterMarkedGroup` removes local marks by controller and
+type within a validated displayed subset. See [Filtering local unit marks](THIRD_PARTY_GUIDE.md#filtering-local-unit-marks)
+and the [contract](../src/Units/Selection/MarkedUnitFilter.cs).
 
 `PlayerPerspectiveAPI` selects original-spectator views (`TrySetSpectatorView`) and identity-preserving
 views for eliminated participants (`TrySetEliminatedPlayerView`, 0.24.0 or later), and lets an original
@@ -992,6 +1018,10 @@ them to a later-vetoed command. Acceptance does not promise native success. Post
 runs on normal original return and on veto (result zero), but not on an original
 exception. Its final payload and owner-private State support reservation accounting.
 Zero is not a negative recruitment acknowledgement; native creation occurs later.
+
+[RecruitmentGold](../src/Units/Recruitment/RecruitmentGold.cs) combines permanent payer and
+type rules with temporary effects for the recruitment HUD and native payment.
+See [pricing and variant migration](EFFECTS.md#recruitment-prices).
 
 [RecruitmentRequestPolicy](../src/Units/Recruitment/RecruitmentRequestPolicy.cs)
 provides pure ceiling/reservation arithmetic. For MakeTroop, the first payload is
@@ -1318,20 +1348,6 @@ their settings and multiplayer authorization. Existing projectile events are not
 `ModApiClient.TryGetPlagueHeightPolicy` reads the effective (unioned) policy as `PlagueHeightPolicy`,
 for example to predict where clouds damage units (0.24.0 or later).
 
-## Shared lobby hooks
-
-Register `APIShared.Events.LobbyHooks` on Unity after initialization. Use
-`RegisterButton` and `RegisterUpdate` for lobby commands and updates,
-`RegisterAiButton` for AI settings and `RegisterSkirmish` for skirmish starts.
-Lower order wraps higher order, then owner GUID and registration ID break ties.
-Forward synchronously once or consume a command. Always forward updates.
-Never retain the continuation or retry after exceptions. Dispose to disable a
-subscription permanently. The shared hook stays installed.
-
-Public button wrappers run before trail validation and launch guards. Only
-admitted starts enter the Coop transition. A rejected save can be selected again
-in the same lobby. Existing launch guards require no registration changes.
-
 ## Multiplayer map lookup and lobby system hints
 
 `APIShared.Maps.MultiplayerMapLookup` is the single owner of the exact-name/CRC
@@ -1595,3 +1611,32 @@ mission editability, compatibility and installation semantics.
 Use APIShared.ModSettings.TrailRule.Key on a dedicated ComboBox to expose
 mission storage rules. See [Trail Maker rules](MOD_SETTINGS.md#trail-maker-rules)
 for grouping and the optional ITrailRuleMigration converter.
+
+## Player purchase prices
+
+[AI procurement](PURCHASE_COSTS.md#ai-procurement) provides optional demand from real payment attempts and custom buy offers.
+
+[PurchaseCosts](PURCHASE_COSTS.md) registers permanent player and variant prices for construction and recruitment materials. Registered virtual and native storage goods are available automatically. GameplayEffects provides temporary material and good multipliers.
+
+## Shared game hooks (0.127.0)
+
+Register on Unity after APIShared startup. Use `APIShared.Events.GameHooks` for
+placement, mapper start, primary input, editor player, camera, building HUD and
+panel, and engine run. Prefer presentation and paint events for observation.
+Lower order wraps higher order, then owner GUID and registration ID break ties.
+Call the supplied continuation synchronously once unless vetoing admission.
+Never retry after an exception. Release scopes in finally and disable through
+state. Registrations last for the process. Keep simulation rules identical on peers.
+
+Use `APIShared.Patching.GameEdits.AfterMapper` for prepared coordinates. Only
+use `GameEdits.Install` for edits of supported original method bodies requiring
+Harmony. Preserve priority and support repeated transpilation. Never install a
+second private detour on a shared target. For Tanner delivery see
+[worker production](WORKER_PRODUCTION_BONUS.md).
+
+Use `APIShared.Events.LobbyHooks` for lobby Update, lobby and AI settings buttons,
+and skirmish start. Forward through the supplied continuation synchronously. An
+outer policy can consume a command before map and trail preparation. All public
+button wrappers run before internal validation and launch guards. Only admitted
+starts enter the Coop transition. Mission lifecycle runs inside skirmish wrappers. Dispose a subscription
+to disable it permanently without detaching the shared hook.

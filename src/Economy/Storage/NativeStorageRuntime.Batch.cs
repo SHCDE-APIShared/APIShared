@@ -58,33 +58,38 @@ namespace APIShared.Economy
         }
 
         internal bool TryExchangeBatch(string owner, long sequence, IReadOnlyList<NativeStorageChange> changes, int goldDelta,
-            out GoodsTransactionStatus status, out string reason)
+            out GoodsTransactionStatus status, out string reason, bool nativePurchase = false)
         {
             status = GoodsTransactionStatus.InvalidRequest;
+            if (nativePurchase && (goldDelta != 0 || Multiplayer.MultiplayerResyncEvents.IsInProgress))
+            { reason = "Physical purchase outside the allowed payment context."; return false; }
+            NativeStorageExchangeEngine exchange = exchanges;
             NativeStorageBatch batch;
             NativeStorageProbe[] current;
             try
             {
                 if (!BatchEntryAllowed(productionSave != null, NativeStorageNativeRuntime.B6100Depth, out reason) ||
-                    !Context(true, out object world, out reason)) return false;
+                    !Context(!nativePurchase, out object world, out reason)) return false;
                 NativeStoredGood[] handles = Volatile.Read(ref registeredHandles);
                 if (!TryCopyBatch(owner, world, changes, handles, goldDelta, out batch, out reason)) return false;
                 // No caller getter is invoked beyond this point. In particular, a getter
                 // that synchronously loads a replacement cannot bind this old payload there.
                 if (!BatchEntryAllowed(productionSave != null, NativeStorageNativeRuntime.B6100Depth, out reason) ||
-                    !Context(true, out object afterCopy, out reason) || !ReferenceEquals(world, afterCopy))
+                    !Context(!nativePurchase, out object afterCopy, out reason) || !ReferenceEquals(world, afterCopy))
                 { reason = "The native world/context changed while copying the storage batch."; return false; }
                 if (!EnsureWorld(out object bound, out reason) || !ReferenceEquals(world, bound)) return false;
 
                 // Already-bound retained receipts take precedence over maintenance, which
                 // can consume sequences and evict terminal operations. Pending activation
                 // still follows the existing matching-world reconciliation requirement.
-                if (exchanges.ProbeBatchReceipt(state, batch, sequence, out status, out reason))
+                if (nativePurchase) exchange = exchanges.ForPurchase(world);
+                if (!nativePurchase && exchange.ProbeBatchReceipt(state, batch, sequence, out status, out reason))
                     return status == GoodsTransactionStatus.AlreadyApplied;
                 if (!Reconcile(out reason)) { status = GoodsTransactionStatus.InvalidRequest; return false; }
+                if (nativePurchase && !state.NextPurchaseSequence(owner, out sequence, out reason)) return false;
                 current = NativeStorageExchangeEngine.ReadBatchProbes(batch, readProbe);
                 if (!BatchEntryAllowed(productionSave != null, NativeStorageNativeRuntime.B6100Depth, out reason) ||
-                    !Context(true, out object beforePrepare, out reason) || !ReferenceEquals(world, beforePrepare) || blocked)
+                    !Context(!nativePurchase, out object beforePrepare, out reason) || !ReferenceEquals(world, beforePrepare) || blocked)
                 { status = GoodsTransactionStatus.InvalidRequest; reason = "The native world/context changed before storage batch preparation."; return false; }
             }
             catch (Exception error)
@@ -96,7 +101,7 @@ namespace APIShared.Economy
             // Do not put publication under an ordinary rejection catch. The engine owns
             // the optional direct gold store and the one preallocated physical/ledger commit.
             var armory = ArmoryTransaction.CaptureBatch(this, batch);
-            bool applied = exchanges.TryExchangeBatch(state, batch, current, sequence, readProbe, out status, out reason, armory);
+            bool applied = exchange.TryExchangeBatch(state, batch, current, sequence, readProbe, out status, out reason, armory);
             if (applied) PublishCapacityDemand(state.HasRows);
             return applied;
         }

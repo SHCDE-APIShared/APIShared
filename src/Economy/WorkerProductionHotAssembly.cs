@@ -8,14 +8,16 @@ namespace APIShared.Economy
 {
     internal readonly struct WorkerProductionHotAddresses
     {
-        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0)
-        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; }
+        internal WorkerProductionHotAddresses(ulong configurationSlot, ulong rows, ulong storeControl, ulong fault, ulong aiLineup,ulong originalUnit=0, ulong effectSlot=0, ulong millerSlot=0)
+        { ConfigurationSlot = configurationSlot; Rows = rows; StoreControl = storeControl; Fault = fault; AiLineup = aiLineup;OriginalUnit=originalUnit; EffectSlot=effectSlot; MillerSlot=millerSlot; }
         internal ulong ConfigurationSlot { get; }
         internal ulong Rows { get; }
         internal ulong StoreControl { get; }
         internal ulong Fault { get; }
         internal ulong AiLineup { get; }
         internal ulong OriginalUnit { get; }
+        internal ulong MillerSlot { get; }
+        internal ulong EffectSlot { get; }
         internal bool IsDefined => ConfigurationSlot != 0;
     }
 
@@ -84,12 +86,25 @@ namespace APIShared.Economy
             a.mov(rax,r13);a.mov(rcx,units);a.sub(rax,rcx); a.xor(edx, edx); a.mov(ecx, 0x490); a.div(rcx);
             a.cmp(eax, 1); a.jl(faultState); a.cmp(eax, 9999); a.jg(faultState);
             a.shl(rax, 5); a.mov(r12, addresses.Rows); a.add(r12, rax);
+            var quantize = a.CreateLabel();
+            if (addresses.EffectSlot != 0)
+            {
+                // A scoped entry replaces only this original actor's final Pre input.
+                var normal = a.CreateLabel();
+                a.mov(rax, addresses.EffectSlot); a.mov(rax, __qword_ptr[rax]);
+                a.test(rax, rax); a.je(normal);
+                a.cmp(__dword_ptr[rax + 24], r10d); a.jne(normal);
+                a.mov(ecx, __dword_ptr[r13 + GlobalIdOffset]); a.cmp(__dword_ptr[rax + 28], ecx); a.jne(normal);
+                a.mov(rdi, rax); a.jmp(quantize);
+                a.Label(ref normal);
+            }
             a.bt(__qword_ptr[rbx + ActiveRoleMaskOffset], rdi);
             var needQuantizer = a.CreateLabel(); a.jc(needQuantizer);
             a.mov(ecx, __dword_ptr[r13 + GlobalIdOffset]); a.cmp(__dword_ptr[r12], ecx); a.jne(noBase);
             a.Label(ref needQuantizer);
             a.imul(edi, edi, EntriesPerRole); a.add(edi, r10d);
             a.imul(rdi, rdi, EntrySize); a.add(rdi, __qword_ptr[rbx + TableOffset]);
+            a.Label(ref quantize);
             Quantize(a, faultState);
             a.mov(__qword_ptr[rsp + SavedR10], r10);
             // Preserve a zero/scaled Ox batch even if the consumer later disappears.
@@ -273,6 +288,23 @@ namespace APIShared.Economy
             a.mov(rax, __qword_ptr[rsp + SavedRax]); a.mov(__dword_ptr[rbx + 12], eax);
             a.mov(__dword_ptr[rbx], edi);
             a.Label(ref leave); PopAll(a); a.xor(eax, eax); a.AddUnrestrictedJmp(image + 0x18D9E1);
+        }
+
+        // Inside PushAll. R14 anchors the original stack, with Win64 home space,
+        // volatile SIMD registers and a private 32-byte result above the call.
+        internal static void BeginEffectCall(Assembler a)
+        {
+            a.mov(r14, rsp); a.and(rsp, -16); a.sub(rsp, 160);
+            a.movdqu(__xmmword_ptr[rsp + 32], xmm0); a.movdqu(__xmmword_ptr[rsp + 48], xmm1);
+            a.movdqu(__xmmword_ptr[rsp + 64], xmm2); a.movdqu(__xmmword_ptr[rsp + 80], xmm3);
+            a.movdqu(__xmmword_ptr[rsp + 96], xmm4); a.movdqu(__xmmword_ptr[rsp + 112], xmm5);
+        }
+
+        internal static void RestoreEffectVectors(Assembler a)
+        {
+            a.movdqu(xmm0, __xmmword_ptr[rsp + 32]); a.movdqu(xmm1, __xmmword_ptr[rsp + 48]);
+            a.movdqu(xmm2, __xmmword_ptr[rsp + 64]); a.movdqu(xmm3, __xmmword_ptr[rsp + 80]);
+            a.movdqu(xmm4, __xmmword_ptr[rsp + 96]); a.movdqu(xmm5, __xmmword_ptr[rsp + 112]);
         }
 
         internal static void PushAll(Assembler a)

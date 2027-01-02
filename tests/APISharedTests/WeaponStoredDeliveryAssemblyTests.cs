@@ -277,6 +277,31 @@ namespace APISharedTests
         }
 
         [TestMethod]
+        public void CustomDeliveryUsesTheSharedRelayButCannotAttestVanillaStoredOutput()
+        {
+            using (var fixture = new TannerReceiptOwnerFixture(custom: true))
+            {
+                fixture.Publish();
+                Assert.IsTrue(fixture.ReceiptOwnerReady);
+                Assert.IsFalse(fixture.PublishedSource);
+                Assert.IsFalse(fixture.Compatible);
+            }
+        }
+
+        [TestMethod]
+        public void CustomDeliverySurvivesUnavailableWorkerSourcesWithoutClaimingReceipts()
+        {
+            Assert.IsFalse(ProductionGoodsReceivedNativeRuntime.UseDirectDelivery(false, false, 0));
+            Assert.IsFalse(ProductionGoodsReceivedNativeRuntime.UseDirectDelivery(true, true, 1));
+            Assert.IsTrue(ProductionGoodsReceivedNativeRuntime.UseDirectDelivery(true, true, 0));
+            using (var fixture = new TannerReceiptOwnerFixture(custom: true, direct: true))
+            {
+                fixture.Publish();
+                fixture.Refused();
+            }
+        }
+
+        [TestMethod]
         public void TannerReceiptCompositionRejectsChangedOrUnavailableOwnedBoundaries()
         {
             using (var fixture = new TannerReceiptOwnerFixture())
@@ -360,10 +385,12 @@ namespace APISharedTests
             internal bool Compatible => WeaponProductionNativeRuntime.HasCompatibleStoredDeliveryRoute(Module, eStructs.STRUCT_TANNERS_WORKSHOP);
             internal unsafe bool Pristine => WeaponProductionNativeDefinition.HasVanillaStoredDeliveryRoute(new ReadOnlySpan<byte>((void*)Module, ImageBytes), eStructs.STRUCT_TANNERS_WORKSHOP);
 
-            internal TannerReceiptOwnerFixture(bool opaqueContinuation = false)
+            private readonly bool direct;
+            internal TannerReceiptOwnerFixture(bool opaqueContinuation = false, bool custom = false, bool direct = false)
             {
                 RequireWindowsX64();
                 this.opaqueContinuation = opaqueContinuation;
+                this.direct = direct;
                 previousOwner = OwnerField.GetValue(null);
                 previousTannerOwner = TannerOwnerField.GetValue(null);
                 previousTannerState = TannerStateField.GetValue(null);
@@ -410,14 +437,30 @@ namespace APISharedTests
                         new HookTransactionOptions { InstallOnCommit = false, FailureMode = TransactionFailureMode.RollbackAndThrow, OwnsHooks = true,
                             Backend = new NativeDetourBackend(new NativeDetourOptions { SuspendThreadsDuringPatch = false }) },
                         "Private Tanner receipt composition");
+                    if (custom)
+                    {
+                        ProductionGoodsReceived.TannerDeliveryEmitter emit = (a, original, adapter) =>
+                        {
+                            Assert.AreEqual(direct ? Address(Module) + WeaponProductionNativeDefinition.AddGoodRva : Address(relay.Address), adapter);
+                            Assert.AreEqual(3, original.Length);
+                            a.nop();
+                            ProductionGoodsReceivedNativeAssembly.Source(a, original, original[2].NextIP, Address(Module), adapter);
+                        };
+                        Field("delivery").SetValue(owner, emit);
+                        if (direct)
+                        {
+                            Field("adapter").SetValue(rootOwner, null);
+                            Field("directDelivery").SetValue(owner, ProductionGoodsReceivedNativeRuntime.UseDirectDelivery(true, false, 0));
+                        }
+                    }
                     pending.AddInline(handle, HookTarget.FromAddress(Address(Entry)),
-                        (a, original, back) => ProductionGoodsReceivedNativeAssembly.Source(a, original, back, Address(Module), Address(relay.Address)),
+                        (a, original, back) => owner.EmitSource(a, original, back),
                         hookSize: site.Bytes.Length, name: "Actual Tanner receipt source");
                     committed = pending.Commit();
                     Assert.IsTrue(committed.IsCompleteSuccess);
                     hook = handle.Hook;
                     Invoke("Verify", index, false);
-                    Invoke("PrepareTannerSource", index);
+                    if (!direct) Invoke("PrepareTannerSource", index);
                     ownerAssigned = true;
                     OwnerField.SetValue(null, rootOwner);
                     TannerOwnerField.SetValue(null, owner);
@@ -430,11 +473,11 @@ namespace APISharedTests
             {
                 // Only root readiness is controlled. Non-Tanner source hooks are outside
                 // this fixture; the real Tanner jump, shared relay and attestation run below.
-                rootPublication.Complete();
+                if (!direct) rootPublication.Complete();
                 relay.Publish();
                 NativeHookPublication.Enable(pending, committed, publication, owner, () => {
                     Invoke("Verify", index, true);
-                    Assert.AreEqual(!opaqueContinuation,
+                    Assert.AreEqual(!direct && !opaqueContinuation,
                         (bool)typeof(ProductionGoodsReceivedNativeRuntime).GetMethod("TannerSourceMatches", PrivateInstance).Invoke(owner, null),
                         "The complete shared relay must validate during Publishing without requiring Tanner Ready.");
                     WithTannerDecision("TannerOwned", () => {

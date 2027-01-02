@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using APIShared.Units.AiMilitary;
 using APIShared.Units.AiMilitary.Quota;
 using Iced.Intel;
 using RedBird.X64.Extensions;
@@ -39,6 +40,7 @@ internal static unsafe partial class Program
     private static ulong CallbackPointer => unchecked((ulong)Marshal.GetFunctionPointerForDelegate(Managed).ToInt64());
     private static void Main(string[] args)
     {
+        RecruitmentTests();
         SnapshotTests();
         ProvenanceTests();
         byte[] file = File.ReadAllBytes(args[0]);
@@ -75,6 +77,7 @@ internal static unsafe partial class Program
                 Execute(index, mode, alignment);
             foreach (int alignment in new[] { 32, 40 })
             { Execute(22, 1, alignment, true); Execute(1, 1, alignment, false, true); }
+            DeathContributionTests(file);
             CompareFlagTests();
             EngineeringGateTests(file);
             ObserverEntryTests(file);
@@ -84,6 +87,56 @@ internal static unsafe partial class Program
         }
         finally { Marshal.FreeHGlobal(state); Marshal.FreeHGlobal(capture); VirtualFree(image, UIntPtr.Zero, 0x8000); }
     }
+    private static void RecruitmentTests()
+    {
+        foreach (int role in new[] { 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22 })
+        {
+            Check(RecruitmentPolicy.CanInherit(role, 0, true), $"eligible graduate {role}");
+            Check(!RecruitmentPolicy.CanInherit(role, 0, false), $"unselectable {role}");
+            Check(!RecruitmentPolicy.CanInherit(role, 101, true), $"preserve current movement {role}");
+            for (int slot = 0; slot < 200; slot++)
+                Check(RecruitmentPolicy.DelayMembership(role, true, slot) ==
+                    (role == 2 && slot >= 180 && slot <= 185), $"role {role} slot {slot}");
+        }
+        foreach (int role in new[] { 0, 3, 8, 9, 21, 23, 65535 })
+            Check(!RecruitmentPolicy.CanInherit(role, 0, true), $"unmanaged or non-recruit {role}");
+        Check(!RecruitmentPolicy.DelayMembership(2, false, 180), "no delay outside preliminary group");
+        Check(RecruitmentPolicy.MarkedDuringTraining(50, 2, RecruitmentPhase.Training), "preserve raid intent");
+        Check(!RecruitmentPolicy.MarkedDuringTraining(50, 2, RecruitmentPhase.Ready), "preserve actual reassignment");
+        Check(!RecruitmentPolicy.MarkedDuringTraining(50, 0, RecruitmentPhase.Training), "do not invent role");
+        foreach (var slot in new[] { (1, 1), (1, 20), (1, 279), (4, 179), (5, 10), (6, 166), (7, 167),
+            (10, 18), (11, 17), (12, 11), (13, 12), (14, 13), (15, 14), (16, 16), (17, 188),
+            (18, 189), (19, 191), (20, 199), (22, 165) })
+        {
+            Check(RecruitmentPolicy.CanResumeDetached(slot.Item1, 0, 1042, false, slot.Item2), "matching reservation");
+            Check(!RecruitmentPolicy.CanResumeDetached(slot.Item1, 0, 1042, false, 180), "foreign raid slot");
+        }
+        Check(!RecruitmentPolicy.IsReservationSlot(1, 165), "no defense in tent engineer slot");
+        Check(RecruitmentPolicy.CanResumeDetached(2, 0, 1042, false), "loaded trainee with cleared tribe");
+        Check(!RecruitmentPolicy.CanResumeDetached(2, 1, 1042, false), "inconsistent leader");
+        Check(!RecruitmentPolicy.CanResumeDetached(2, 0, 0, false), "no previous group");
+        Check(!RecruitmentPolicy.CanResumeDetached(2, 0, 1042, true), "selectable unit");
+        Check(!RecruitmentPolicy.CanResumeDetached(5, 0, 1042, false), "no inferred digger assignment");
+        RecruitmentPhase Phase(bool peasant, bool alive, bool converting, int state, bool matched,
+            bool military = true, bool forward = true, bool selectable = false, bool worker = false) =>
+            RecruitmentPolicy.Classify(peasant, alive, converting, state, military, forward, selectable, worker, matched);
+        Check(Phase(true, true, false, 109, false) == RecruitmentPhase.Training, "training");
+        foreach (int state in new[] {0, 101, 103, 120, 122})
+            Check(Phase(true, true, false, state, false) == RecruitmentPhase.Interrupted, "interrupted purchase " + state);
+        foreach (int state in new[] {4, 5, 7, 106, 110, 111})
+            Check(Phase(true, true, false, state, false) == RecruitmentPhase.None, "no forced conversion " + state);
+        Check(Phase(true, true, false, 101, false, forward:false) == RecruitmentPhase.None, "ordinary walker");
+        Check(Phase(true, true, false, 101, false, selectable:true) == RecruitmentPhase.None, "foreign selectable");
+        Check(Phase(true, true, false, 109, false, military:false, worker:true) == RecruitmentPhase.Civilian, "civilian hire");
+        Check(Phase(false, true, false, 9, true, military:false, worker:true) == RecruitmentPhase.Civilian, "woodcutter");
+        Check(Phase(false, true, false, 9, true, military:false, worker:true, selectable:true) == RecruitmentPhase.None, "foreign worker");
+        Check(Phase(true, false, true, 0, false) == RecruitmentPhase.Converting, "native transition");
+        Check(Phase(true, true, false, 0, false, forward:false) == RecruitmentPhase.None, "cancelled");
+        Check(Phase(false, true, false, 0, true) == RecruitmentPhase.Ready, "graduated");
+        Check(Phase(false, false, false, 0, true) == RecruitmentPhase.None, "dead");
+        Check(Phase(false, true, false, 0, false) == RecruitmentPhase.None, "different type");
+    }
+
     private static void SnapshotTests()
     {
         var snapshot = new AiQuotaSnapshot(); snapshot.BeginFold();
@@ -116,6 +169,62 @@ internal static unsafe partial class Program
         for (int i = 0; i < 10000; i++) build.Observe(true, true);
         Check(GC.GetAllocatedBytesForCurrentThread() == before, "bounded contribution fold allocates no per-worker/per-tick history");
     }
+    // Execute the actual dispatch and increments up to Vanilla's common
+    // continuation. Compare live, dying and disabled paths with the same role.
+    private static void DeathContributionTests(byte[] file)
+    {
+        const int unit = 0x67E8400 + 0x490;
+        const int table = 0x184EB4, after = 0x183945;
+        var site = AiQuotaNativeContract.Sites[1];
+        int resume = site.Rva + site.Bytes.Length;
+        Marshal.Copy(ReadRva(file, resume, after - resume), 0, image + resume, after - resume);
+        Marshal.Copy(ReadRva(file, table, 22 * 4), 0, image + table, 22 * 4);
+        var original = AiQuotaNativeContract.Decode(site.Bytes, M + (uint)site.Rva);
+        ulong stub = Code(a => AiQuotaAssembly.Generate(a, original, M + (uint)resume, 1, M, S, CallbackPointer));
+        WriteCode(M + after, a => { a.pop(r14); a.pop(rdi); a.mov(eax, 1); a.ret(); });
+        ulong entry = Code(a => {
+            a.push(rdi); a.push(r14); a.mov(r14, M); a.mov(edi, 1);
+            a.mov(r11, M + unit); a.movzx(eax, __word_ptr[r11 + 0x6E6]); a.AddUnrestrictedJmp(stub);
+        });
+        var run = Marshal.GetDelegateForFunctionPointer<Run>((IntPtr)unchecked((long)entry));
+        var counters = AiQuotaNativeContract.Fields.Append(0x379DEB4).ToArray();
+        new Span<byte>((void*)state, 40064).Clear();
+        Marshal.WriteInt32(image, 0x9302C4, 1);
+        Marshal.WriteInt32(image, unit + 0x6F0, 123);
+        Marshal.WriteInt32(state, 68, 123);
+        int[] Fold(int role, int type, int life, int death, bool enabled, bool extra)
+        {
+            foreach (int field in counters) Marshal.WriteInt32(image, field + 0x583C, 0);
+            Marshal.WriteInt16(image, unit + 0x6E4, (short)life);
+            Marshal.WriteInt16(image, unit + 0x6E6, (short)type);
+            Marshal.WriteInt16(image, unit + 0x8F8, (short)death);
+            Marshal.WriteInt16(image, unit + 0xA82, (short)role);
+            Marshal.WriteInt32(state, 0, extra ? 1 : 0);
+            Marshal.WriteInt32(state, AiQuotaNativeContract.FilterDeaths, enabled ? 1 : 0);
+            callbacks = 0;
+            Check(run() == 1, "role dispatch returns");
+            bool skip = enabled && (death != 0 || life == 3);
+            Check(callbacks == (extra && !skip ? 1 : 0), "death and supplemental fold agree");
+            return counters.Select(field => Marshal.ReadInt32(image, field + 0x583C)).ToArray();
+        }
+        foreach (bool extra in new[] { false, true })
+        foreach (int type in new[] { 78, 30 })
+        foreach (int role in Enumerable.Range(0, 23).Append(50))
+        {
+            var live = Fold(role, type, 2, 0, false, extra);
+            if (role == 2 && type == 78) Check(live[AiQuotaSnapshot.Harasser] == 1, "live raid control");
+            if (role == 10) Check(live[6] == 1 && live[2] == 1, "engineer and siege total");
+            foreach (int life in new[] { 1, 2, 4, 5, 6 })
+                Check(Fold(role, type, life, 0, true, extra).SequenceEqual(live), "non-death path preserved");
+            foreach (var (life, death) in new[] { (2, 1), (2, 256), (3, 0), (3, 1) })
+            {
+                Check(Fold(role, type, life, death, false, extra).SequenceEqual(live), "disabled filter is vanilla");
+                Check(Fold(role, type, life, death, true, extra).All(n => n == 0), "dying role omitted");
+            }
+        }
+        new Span<byte>((void*)state, 40064).Clear();
+    }
+
     private static void Execute(int index, int mode, int stack, bool staleGroup = false, bool staleMarker = false)
     {
         new Span<byte>((void*)state, 40064).Clear(); new Span<byte>((void*)capture, 256).Clear();
@@ -257,6 +366,7 @@ internal static unsafe partial class Program
         // NativeX64 backend and production demand intermediary against private code.
         byte[] restoreBytes = AiQuotaNativeContract.Hex("48895C24204889542410"), strategicBytes = AiQuotaNativeContract.Hex("448944241848894C2408");
         Check(ReadRva(file, 0x87D0, 10).SequenceEqual(restoreBytes), "canonical raw-restore entry");
+        Check(ReadRva(file, 0x190B30, 10).SequenceEqual(new byte[] { 0x48, 0x89, 0x5C, 0x24, 8, 0x48, 0x89, 0x6C, 0x24, 0x10 }), "worker hire entry");
         Check(ReadRva(file, 0x122B40, 10).SequenceEqual(strategicBytes), "canonical strategic entry");
         var backend = new NativeDetourBackend(new NativeDetourOptions { AllowedSchemes = DetourScheme.Indirect, FollowJumps = false, SuspendThreadsDuringPatch = false });
         ulong restoreTarget = Code(a => { a.db(restoreBytes); a.mov(eax, 1); a.ret(); });

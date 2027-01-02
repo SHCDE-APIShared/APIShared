@@ -30,7 +30,7 @@ namespace APIShared
         private static SavegameLoadAgreement agreement;
         private static readonly Dictionary<ulong, SavegameLoadPacket> peerSaveRecords = new Dictionary<ulong, SavegameLoadPacket>();
         private static Platform_Multiplayer owner;
-        private static DateTime deadline, waitNoticeAt;
+        private static DateTime deadline, waitNoticeAt, startRequestAt;
         private static long nextExchangeCheck;
         private static string waitingReason, announcedWaiting;
         private static bool acknowledged, released, loading, initialized;
@@ -357,6 +357,7 @@ namespace APIShared
         {
             if (released || loading) return;
             deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartWindowSeconds);
+            startRequestAt = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartRequestSeconds);
             released = true;
             PublishPhase(MultiplayerSavePreparationPhase.Released);
         }
@@ -489,6 +490,7 @@ namespace APIShared
                 else if (acknowledged)
                 {
                     if (!FingerprintMatches(false)) throw new InvalidOperationException("Confirmed client settings changed.");
+                    if (released) LobbyReadinessSupport.RequestMissingStart(lobby.id, ref startRequestAt, log);
                 }
                 else if (!FingerprintMatches(false) || !ModSettings.ModSettingsApplication.PrepareLaunch() || !FingerprintMatches(true))
                     waitingReason = null;

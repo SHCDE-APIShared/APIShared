@@ -365,6 +365,19 @@ APIShared ZIP/map. It does not automatically test consumer mods in the game.
 For changes affecting shared runtime behavior or compatibility, test the relevant consumer sets against
 the same pinned APIShared revision and record the checks performed and remaining gaps.
 
+### Changelog
+
+Maintain APIShared's changelog only in the `SerpChangelog` array in
+[info.json](info.json). GitHub release notes are generated from these entries.
+Do not maintain a separate CHANGELOG.md.
+
+Keep one entry per version, newest first. When preparing a new version, add a
+new entry matching the manifest's `Version` and preserve earlier entries.
+Combine changes for the same version in its `Changes` array, with one nonempty
+English string per item. Explain what changes for players and mod authors,
+including relevant compatibility requirements and upgrade steps. Refer to the
+appropriate guide for detailed API contracts.
+
 ## Documentation with a change
 
 Explain public contracts where they are declared: prerequisites, owner and ID rules,

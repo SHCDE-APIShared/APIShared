@@ -84,6 +84,8 @@ namespace APIShared.Units
         internal static bool EnsureReady(out string reason) =>
             UnitVariantValuesRuntime.EnsureInstalled(Install, out reason);
 
+        internal static void PublishRunBonus(IntPtr table) => Interlocked.Exchange(ref slots[1], table);
+
         private static void Install(CrusaderLibraryLoadContext context, string hash, ManualLogSource log)
         {
             if (Publication.IsReady) return;
@@ -97,8 +99,9 @@ namespace APIShared.Units
                 throw new InvalidOperationException("Movement cadence displacement changed.");
             try
             {
-                slots = (IntPtr*)Marshal.AllocHGlobal(IntPtr.Size * 1);
+                slots = (IntPtr*)Marshal.AllocHGlobal(IntPtr.Size * 2);
                 slots[0] = IntPtr.Zero;
+                slots[1] = IntPtr.Zero;
                 NativeInlineStub.ExpectedStub(entry, Bytes, Bytes.Length, Generate,
                     entry + NativeInlineStub.PreflightStubOffset, "Invalid cadence instructions.");
                 Group.Claim(Spans());
@@ -140,6 +143,7 @@ namespace APIShared.Units
             a.call(rax);
             a.Label(ref read);
             a.AddInstruction(original[0]);
+            RunBonusNative.EmitDeadlineScale(a, cells + 8);
             a.AddInstruction(original[1]);
             a.AddInstruction(original[2]);
             a.popfq();

@@ -141,10 +141,24 @@ namespace APIShared.Pathfinding
             out int entry, out int exit)
         {
             entry = exit = default;
-            if (!ConnectsForPlayer(playerId, sourceComponent, destinationComponent) ||
-                !APIShared.Pathfinding.UnitPathTraits.CanTypeUseConnection(unitType, PathConnectionClass.LadderClimb))
-                return false;
+            return UnitPathTraits.CanTypeUseConnection(unitType, PathConnectionClass.LadderClimb) &&
+                TryGetLeg(playerId, sourceComponent, destinationComponent, out entry, out exit);
+        }
 
+        /// <summary>Resolves an allowed directed climb for an exact live unit, including its variant's own ladder rule.
+        /// Pass the validated unit's GlobalId and native carrier, under the engine monitor.</summary>
+        public bool TryGetLeg(int playerId, uint globalId, eChimps carrier, int sourceComponent, int destinationComponent,
+            out int entry, out int exit)
+        {
+            entry = exit = default;
+            return UnitPathTraits.CanUnitUseConnection(globalId, carrier, PathConnectionClass.LadderClimb) &&
+                TryGetLeg(playerId, sourceComponent, destinationComponent, out entry, out exit);
+        }
+
+        private bool TryGetLeg(int playerId, int sourceComponent, int destinationComponent, out int entry, out int exit)
+        {
+            entry = exit = default;
+            if (!ConnectsForPlayer(playerId, sourceComponent, destinationComponent)) return false;
             (entry, exit) = sourceComponent == FootComponent ? (Foot, Crest) : (Crest, Foot);
             return true;
         }

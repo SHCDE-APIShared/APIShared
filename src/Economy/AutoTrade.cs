@@ -131,6 +131,9 @@ namespace APIShared.Economy
             Volatile.Write(ref current, candidate.Decision);
         }
 
+        internal static int? LegacyAdvantage(long session, string path) =>
+            Volatile.Read(ref native)?.Archive.LegacyAdvantage(session, path);
+
         internal static void PrepareLegacy(long session, string path) =>
             Volatile.Read(ref native)?.Archive.PrepareLegacy(session, path);
 

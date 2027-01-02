@@ -21,7 +21,7 @@ namespace APIShared
         /// <summary>Display name of the API plugin.</summary>
         public const string PluginName = "APIShared";
         /// <summary>Current API plugin version.</summary>
-        public const string PluginVersion = "0.102.12";
+        public const string PluginVersion = "0.127.11";
 
         // Services retain this forwarding logger after startup cleanup (failures via RuntimeHealth; Debug only with diagnostics).
         private BepInEx.Logging.ManualLogSource RuntimeLogger => Internal.DebugLogHelper.ForExternalCode(Logger);
@@ -46,6 +46,16 @@ namespace APIShared
             ScriptExtenderFixes.LordMediaResolverRuntime.Initialize(RuntimeLogger);
             APIShared.Internal.UnityMainThreadDispatch.InitializeForCurrentThread();
             Steam.SteamAssetRuntime.Initialize(RuntimeLogger);
+            try { Units.AiMilitary.AiMilitaryService.Instance.RegisterTrainingAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI recruitment agreement unavailable: " + error); }
+            try { Simulation.ContinuationRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Simulation continuation agreement unavailable: " + error); }
+            try { Simulation.AdvantageRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Advantage agreement unavailable: " + error); }
+            try { Simulation.SimulationPhaseRuntime.RegisterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "Simulation phase agreement unavailable: " + error); }
+            try { Units.AiMilitary.AiMilitaryService.Instance.RegisterDeathFilterAgreement(); }
+            catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI role death filter agreement unavailable: " + error); }
             try { Units.AiMilitary.AiRaidAdmission.RegisterAgreement(RuntimeLogger); }
             catch (Exception error) { NativeApiLog.Error(RuntimeLogger, "AI raid agreement registration failed: " + error); }
             // A frame-service failure must not prevent independent managed/native publication.
@@ -60,6 +70,7 @@ namespace APIShared
             Presentation.PaintEvents.Initialize(RuntimeLogger);
             // Logging only: lord graphic variants register their paints with the first package.
             Presentation.LordGraphicVariantService.Initialize(RuntimeLogger);
+            Presentation.UnitPictures.Initialize(RuntimeLogger);
             Workshop.WorkshopRuntime.Initialize(this, RuntimeLogger);
             ApiSharedRuntime.ProcessInstance.InitializeManaged(RuntimeLogger);
             Audio.UnitVoiceRuntime.InitializeManaged(RuntimeLogger);
@@ -128,7 +139,7 @@ namespace APIShared
                 new NativeInitializationStep("shared route build entries", () => Pathfinding.NativeRouteBuilds.Initialize(context, hash)),
                 new NativeInitializationStep("gate topology entries", () => Pathfinding.NativeGateTopology.Initialize(context, hash)),
                 new NativeInitializationStep("ladder lifecycle entries", () => Pathfinding.NativeLadderLifecycle.Initialize(context, hash)),
-                new NativeInitializationStep("variant climb recovery", Pathfinding.VariantClimbRecovery.Initialize),
+                new NativeInitializationStep("additional ladder climbers", () => Pathfinding.LadderClimbers.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("rally placement context", () => Units.RallyPointPlacement.Initialize(context, hash)),
                 new NativeInitializationStep("tile-refresh observations", () => Pathfinding.TileRefreshNative.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("region-search capacity protection", () => StartupFixSettings.Current.InstallRegionSearchProtection(
@@ -228,7 +239,10 @@ namespace APIShared
                 new NativeInitializationStep("native stockpile context", () => Economy.NativeStockpileNativeRuntime.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("native custom-goods wallet", () => Economy.GoodsWalletNative.Initialize(hash, RuntimeLogger)),
                 new NativeInitializationStep("shared health initialization", () => Health.HealthRuntime.Initialize(context, hash, RuntimeLogger)),
-                new NativeInitializationStep("building fire health", () => Health.BuildingFireNative.Bind(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("shared simulation effects", () => {
+                    Health.DamageNative.Bind(context,hash,RuntimeLogger);
+                    Health.HealthRuntime.InitializeEffects();
+                }),
                 new NativeInitializationStep("production goods receipts", () => Economy.ProductionGoodsReceived.Initialize(context, hash, RuntimeLogger)),
                 new NativeInitializationStep("weapon workshops", () => Economy.WeaponProductionRuntime.Initialize(context, hash, RuntimeLogger)),
                 // Closes on the first mission; inline stubs installed on a consumer's first registration need it.
@@ -256,9 +270,14 @@ namespace APIShared
                 new NativeInitializationStep("popularity display", () => ScriptExtenderFixes.PopularityDisplayRuntime.Initialize(hash, RuntimeLogger)),
                 new NativeInitializationStep("popularity world popup", () => ScriptExtenderFixes.PopularityWorldPopupRuntime.Initialize(hash, RuntimeLogger)),
                 // Managed SE correction; after the Extender has applied its managed detours.
+                new NativeInitializationStep("idle trigger scan", () => ScriptExtenderFixes.IdleTriggerScan.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("interpolate event reuse", () => ScriptExtenderFixes.InterpolateEventReuseRuntime.Initialize(Config, RuntimeLogger)),
                 new NativeInitializationStep("lobby preset sharing", () => ModSettings.PresetShareService.Initialize(RuntimeLogger)),
                 new NativeInitializationStep("multiplayer resync data channel", () => Multiplayer.MultiplayerResyncDataRuntime.Initialize(RuntimeLogger)),
+                new NativeInitializationStep("simulation continuation", () => Simulation.ContinuationRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("simulation advantage", () => Simulation.AdvantageRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("simulation phase", () => Simulation.SimulationPhaseRuntime.Initialize(context, hash, RuntimeLogger)),
+                new NativeInitializationStep("AI recruitment completion", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterTraining()),
                 new NativeInitializationStep("AI military resync", () => Units.AiMilitary.AiMilitaryService.Instance.RegisterResync()),
                 new NativeInitializationStep("human construction payment resync", () => Buildings.HumanConstructionCosts.RegisterResync()),
                 new NativeInitializationStep("unit identity resync", () => Units.UnitIdentityRuntime.Instance.RegisterResync()),

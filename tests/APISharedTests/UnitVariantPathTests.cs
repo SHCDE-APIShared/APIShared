@@ -46,6 +46,20 @@ namespace APISharedTests
             Assert.AreEqual(0, UnitVariantPathNative.Encode(89, 24, restricted));
         }
 
+        [TestMethod]
+        public void LadderRuleIsEncodedBesideTheType()
+        {
+            var restricted = new bool[UnitVariantPathNative.Types];
+            restricted[83] = true;
+            Assert.AreEqual(UnitVariantPathNative.LaddersAllowed, UnitVariantPathNative.Encode(new UnitVariantValues { CanClimbLadders = true }, 25, restricted));
+            Assert.AreEqual(UnitVariantPathNative.LaddersForbidden, UnitVariantPathNative.Encode(new UnitVariantValues { CanClimbLadders = false }, 22, restricted));
+            Assert.AreEqual(25 | UnitVariantPathNative.SurfaceDiffers | UnitVariantPathNative.LaddersForbidden,
+                UnitVariantPathNative.Encode(new UnitVariantValues { PathfindingAs = 24, CanClimbLadders = false }, 83, restricted));
+            Assert.AreEqual(0, UnitVariantPathNative.Encode(new UnitVariantValues { Speed = 2 }, 25, restricted));
+            Assert.IsFalse(new UnitVariantValues { CanClimbLadders = false }.IsEmpty);
+            Assert.AreEqual(false, new UnitVariantValues { CanClimbLadders = false }.Copy().CanClimbLadders);
+        }
+
         // The audited load image: every span, its context, the surface switch and the flight init match the installed
         // CrusaderDE.dll (hash-checked); production repeats these checks at startup and refuses to install otherwise.
         [TestMethod]
@@ -189,6 +203,18 @@ namespace APISharedTests
                     }
                     Assert.AreEqual(1L, Marshal.ReadInt64(counters, UnitVariantPathNative.PermissionCounter * 8));
                     Assert.AreEqual(1L, Marshal.ReadInt64(counters, UnitVariantPathNative.ProfileCounter * 8));
+
+                    // A ladder rule answers for class 1 alone and leaves the type to every other class and stub.
+                    void Rule(int value) { table.Begin(); table.Set(variant, 905, value); table.End(); }
+                    Rule(UnitVariantPathNative.LaddersAllowed);
+                    Assert.AreEqual(1L, read(units, variant, 1), "ladder permitted");
+                    Assert.AreEqual(83L, read(units, variant, 3), "gatehouses keep the carrier's type");
+                    Assert.AreEqual(83L, readProfile(units, variant, 1), "the profile keeps the carrier's type");
+                    Assert.AreEqual(83L, read(units, other, 1), "other units are unaffected");
+                    Rule(25 | UnitVariantPathNative.LaddersForbidden);
+                    Assert.AreEqual(0L, read(units, variant, 1), "ladder forbidden");
+                    Assert.AreEqual(24L, read(units, variant, 3), "gatehouses use the pathfinding type");
+                    Assert.AreEqual(24L, readProfile(units, variant, 1), "the profile uses the pathfinding type");
                     Marshal.WriteInt32(units, variant * UnitVariantPathNative.UnitStride + UnitVariantPathNative.RawGlobalId, 1234);
                     Assert.AreEqual(83L, read(units, variant, 1), "a reused slot keeps its native type");
                     Assert.AreEqual(83L, readProfile(units, variant, 1), "a reused slot keeps its native type");

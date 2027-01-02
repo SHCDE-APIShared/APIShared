@@ -73,6 +73,19 @@ namespace APISharedTests
                 Assert.AreEqual(123456, *(int*)(unit + 8));
                 Assert.AreEqual(99, *(int*)(unit + 12));
                 Assert.AreEqual(1, *(int*)(unit + 16));
+                // Activate the two consumers in either order on the same entry.
+                *(int*)(unit + 0x6F0) = *(int*)(unit + 0x110) = 42;
+                *(int*)(unit + 0x118) = 1500;
+                *(short*)(unit + 0x916) = 1;
+                *(ulong*)(cells + 8) = (ulong)(unit + 0x100);
+                Assert.AreEqual(3, call((IntPtr)unit));
+                Assert.AreEqual((short)2, *(short*)(unit + 0x916));
+                *(IntPtr*)cells = IntPtr.Zero;
+                Assert.AreEqual(3, call((IntPtr)unit));
+                *(short*)(unit + 0x916) = 1;
+                *(IntPtr*)cells = leaf.EntryPoint;
+                Assert.AreEqual(3, call((IntPtr)unit));
+                Assert.AreEqual(99, *(int*)(unit + 12));
             }
         }
     }

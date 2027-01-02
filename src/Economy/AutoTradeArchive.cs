@@ -106,8 +106,8 @@ namespace APIShared.Economy
                     using (var reader = new BinaryReader(file))
                     {
                         byte[] bytes = reader.ReadBytes((int)file.Length);
-                        if (bytes.LongLength == stamp.Length && TryReadLegacyRule(bytes, out bool allowed))
-                            Volatile.Write(ref legacy, new LegacyLoad(sessionId, path, stamp, allowed));
+                        if (bytes.LongLength == stamp.Length && TryReadLegacySetup(bytes, out bool allowed, out int? advantage))
+                            Volatile.Write(ref legacy, new LegacyLoad(sessionId, path, stamp, allowed, advantage));
                     }
                 }
             }
@@ -160,8 +160,20 @@ namespace APIShared.Economy
             return bytes.Length == 1 && bytes[0] <= 1;
         }
 
-        internal static bool TryReadLegacyRule(byte[] bytes, out bool allowed)
+        internal int? LegacyAdvantage(long session, string file)
         {
+            var local = Volatile.Read(ref legacy);
+            return local != null && local.SessionId == session &&
+                string.Equals(local.Path, NormalizePath(file), StringComparison.OrdinalIgnoreCase) && local.StillMatches()
+                ? local.Advantage : null;
+        }
+
+        internal static bool TryReadLegacyRule(byte[] bytes, out bool allowed) =>
+            TryReadLegacySetup(bytes, out allowed, out _);
+
+        internal static bool TryReadLegacySetup(byte[] bytes, out bool allowed, out int? advantage)
+        {
+            advantage = null;
             allowed = false;
             if (bytes == null) return false;
             try
@@ -193,6 +205,8 @@ namespace APIShared.Economy
                     for (int i = 1; i < 117; i++)
                         if (!int.TryParse(fields[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
                             return false;
+                    if (fields[1].Length == 1 && fields[1][0] >= '1' && fields[1][0] <= '5')
+                        advantage = fields[1][0] - '0';
                     allowed = fields[5] == "1";
                     return true;
                 }
@@ -231,12 +245,13 @@ namespace APIShared.Economy
             internal readonly long SessionId;
             internal readonly string Path;
             internal readonly bool Allowed;
+            internal readonly int? Advantage;
             private readonly long length;
             private readonly DateTime creationTime, lastWriteTime;
 
-            internal LegacyLoad(long sessionId, string path, RuntimeFileInfo stamp, bool allowed)
+            internal LegacyLoad(long sessionId, string path, RuntimeFileInfo stamp, bool allowed, int? advantage)
             {
-                SessionId = sessionId; Path = path; Allowed = allowed;
+                SessionId = sessionId; Path = path; Allowed = allowed; Advantage = advantage;
                 length = stamp.Length; creationTime = stamp.CreationTimeUtc; lastWriteTime = stamp.LastWriteTimeUtc;
             }
 

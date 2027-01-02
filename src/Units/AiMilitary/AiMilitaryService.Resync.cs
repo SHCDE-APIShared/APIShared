@@ -34,6 +34,7 @@ namespace APIShared.Units.AiMilitary
 
         private void CompleteRepair()
         {
+            RebuildTraining();
             repairing = false;
             if ((pendingWork.Count != 0 || retired.Count != 0) && !Wake())
                 throw new InvalidOperationException("AI military work cannot resume after repair.");

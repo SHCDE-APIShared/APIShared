@@ -222,7 +222,7 @@ namespace APIShared.Units.AiMilitary.Orders
             long result;
             EnterGroupDispatch();
             try { result = original(manager, tribe, x, y, patrol, newOrder, moveType); }
-            finally { ExitGroupDispatch(); }
+            finally { ExitGroupDispatch(); AiMilitaryService.Instance.ProtectRecruits(0, tribe); }
             TribeCommandRuntime.RecordNativeResult(true, result, tribe);
             try { if (IsReady) moved?.Invoke(tribe, x, y, patrol, newOrder != 0, (int)moveType, result); }
             catch (Exception error) { Report(error); }
@@ -240,6 +240,7 @@ namespace APIShared.Units.AiMilitary.Orders
             finally
             {
                 ExitGroupDispatch();
+                AiMilitaryService.Instance.ProtectRecruits(0, tribe);
                 MeleeAttackPointCapture.End(observation, previous);
             }
             TribeCommandRuntime.RecordNativeResult(false, result, tribe, command);
@@ -252,6 +253,8 @@ namespace APIShared.Units.AiMilitary.Orders
         private static long InvokeUnitMove(BulkUnitDetours.c_game_unit_issueorder_movehere_delegate original,
             NativePointer<GameUnitManager> manager, int unit, int x, int y, int extra)
         {
+            if (AiMilitaryService.Instance.RejectRecruitMove(unit))
+            { UnitMoveRuntime.OwnerRejected(unit, x, y, extra); return 0; }
             if (!AiUnitMoveReceipts.Before(unit, x, y, extra))
             {UnitMoveRuntime.OwnerRejected(unit,x,y,extra);return 0;}
             bool admitted=UnitMoveRuntime.Before(unit,x,y,extra,out var observation);

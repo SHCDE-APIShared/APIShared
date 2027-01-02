@@ -15,6 +15,7 @@
     <Compile Include="../../src/Units/AiMilitary/Quota/AiQuotaNativeContract.cs" Link="Production/AiQuotaNativeContract.cs" />
     <Compile Include="../../src/Units/AiMilitary/Quota/AiQuotaAssembly.cs" Link="Production/AiQuotaAssembly.cs" />
     <Compile Include="../../src/Units/AiMilitary/Quota/AiQuotaSnapshot.cs" Link="Production/AiQuotaSnapshot.cs" />
+    <Compile Include="../../src/Units/AiMilitary/RecruitmentPolicy.cs" Link="Production/RecruitmentPolicy.cs" />
     <Compile Include="../../src/Units/AiMilitary/Engineering/AiEngineeringNativeGate.cs" Link="Production/AiEngineeringNativeGate.cs" />
     <Compile Include="../../src/Units/AiMilitary/Engineering/AiBuildProvenance.cs" Link="Production/AiBuildProvenance.cs" />
     <Compile Include="../../src/Core/NativeSites/NativeIndirectEntry.cs" Link="Production/NativeIndirectEntry.cs" />

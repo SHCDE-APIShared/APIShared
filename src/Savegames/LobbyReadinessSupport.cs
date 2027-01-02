@@ -14,6 +14,8 @@ namespace APIShared
         // Vanilla starts a released load asynchronously: the host's start request only publishes
         // lobby data. The readiness deadline must not abort that window; it gets its own bound.
         internal const int StartWindowSeconds = 30;
+        // A released client normally sees the host's start value within a second.
+        internal const double StartRequestSeconds = 3;
         internal const double WaitingNoticeDelaySeconds = 1.5;
         // 64 KiB provenance plus at most 64 record digests (owner, identifier, SHA-256) and a reason.
         internal const int MaximumBodyBytes = 200000;
@@ -38,6 +40,19 @@ namespace APIShared
             }
             catch { }
             return steamId.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // Vanilla's client only reads Steam's local copy of its lobby's "start" value and never asks for it again. If Steam's
+        // update is lost (measured on 30.12.2026: still empty 30 seconds after the host's GO), the client would wait forever.
+        // RequestLobbyData refreshes that copy; Vanilla's own refresh then starts the client as usual. `next` is the time of the
+        // next request, set when the host released the start.
+        internal static void RequestMissingStart(CSteamID lobby, ref DateTime next, BepInEx.Logging.ManualLogSource log)
+        {
+            if (DateTime.UtcNow < next || !string.IsNullOrEmpty(SteamMatchmaking.GetLobbyData(lobby, "start"))) return;
+            next = DateTime.UtcNow.AddSeconds(StartRequestSeconds);
+            bool submitted = SteamMatchmaking.RequestLobbyData(lobby);
+            NativeApiLog.Info(log, "LOBBY_START_REQUESTED lobby=" + lobby.m_SteamID + " submitted=" + submitted +
+                ": the host released the start, but its Steam lobby value has not arrived.");
         }
 
         internal static string TruncateReason(string reason) =>

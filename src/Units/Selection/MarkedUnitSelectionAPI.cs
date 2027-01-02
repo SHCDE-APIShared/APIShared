@@ -27,7 +27,7 @@ namespace APIShared
     }
 
     /// <summary>Publishes Vanilla's completed unit-hover selection without polling the full unit array.</summary>
-    public static class MarkedUnitSelectionAPI
+    public static partial class MarkedUnitSelectionAPI
     {
         private delegate int RunCall(bool mpFrameSkip);
         private delegate void ReturnBufferCall(MemoryBuffers self, MemoryBuffers.MemBuffer buffer);
@@ -191,7 +191,9 @@ namespace APIShared
             foreach (int id in ids) if (id > 0) candidates.Add(id);
         }
 
-        private static int OnRun(bool mpFrameSkip)
+        private static int OnRun(bool mpFrameSkip) => Events.GameHooks.InvokeEngineRun(mpFrameSkip);
+
+        internal static int RunWithAdmission(bool mpFrameSkip)
         {
             Economy.WorkerProductionRunGate boundary = Economy.WorkerProductionWorldSafety.RunBoundary;
             return boundary == null ? Economy.WorkerProductionWorldSafety.RunWithoutBoundary(mpFrameSkip) : boundary.Run(mpFrameSkip);

@@ -170,29 +170,31 @@ namespace APIShared.Units.AiMilitary.Native
                 if (TryGetGroup(id, playerId, out group)) { reason = string.Empty; return true; }
                 reason = "Native harassment classification/allocation failed."; return false;
             }
-            int slot;
+            int slot = RecruitmentPolicy.FixedSlot(unitRole);
+            if (slot >= 0) return ResolveSlot(resources, playerId, slot, out group, out reason);
             switch (unitRole)
             {
                 case 4:
                     return ResolveWindow(resources, playerId, 170, aic->defense_patrols, 10, detail, false, out group, out reason);
-                case 5: slot = 10; break;
-                case 6: slot = 166; break;
-                case 7: slot = 167; break;
-                case 10: slot = 18; break;
-                case 11: slot = 17; break;
-                case 12: slot = 11; break;
-                case 13: slot = 12; break;
-                case 14: slot = 13; break;
-                case 15: slot = 14; break;
                 case 16: return ResolveWindow(resources, playerId, 15, aic->siege_storm_tribes, 2, detail, false, out group, out reason);
                 case 17: return ResolveWindow(resources, playerId, 186, aic->siege_cover_tribes, 3, detail, true, out group, out reason);
-                case 18: slot = 189; break;
                 case 19: return ResolveWindow(resources, playerId, 190, aic->siege_reserve_tribes, 2, detail, true, out group, out reason);
                 case 20: return ResolveWindow(resources, playerId, 192, aic->siege_wall_tribes, 8, detail, true, out group, out reason);
-                case 22: slot = 165; break;
                 default: reason = "This native unit role is not a free AI group."; return false;
             }
-            return ResolveSlot(resources, playerId, slot, out group, out reason);
+        }
+
+        internal bool TryRestoreReservation(GamePlayerResources* resources, int owner, int slot,
+            ushort role, uint priorGlobal, out AiNativeGroup group)
+        {
+            group = default;
+            if (resources == null || !RecruitmentPolicy.IsReservationSlot(role, slot)) return false;
+            // Another trainee or native controller may have already repopulated
+            // this same slot. Never replace a different stale reference.
+            if (resources->r_AITribeGlobalIdsByStorageRole[slot] != priorGlobal)
+                return TryGetGroup(resources->r_AITribeIdsByStorageRole[slot], owner, out group) &&
+                    group.GlobalId == resources->r_AITribeGlobalIdsByStorageRole[slot];
+            return ResolveSlot(resources, owner, slot, out group, out _);
         }
 
         private bool ResolveWindow(GamePlayerResources* resources, int owner, int first, int configured, int maximum,
@@ -284,8 +286,78 @@ namespace APIShared.Units.AiMilitary.Native
             }
         }
 
+        // A converted native recruit already owns its membership. Reuse the
+        // single-member handlers without submitting another whole-group order.
+        internal void InitializeConvertedMember(int id, uint global, AiNativeGroup group, AiCurrentOrder order)
+        {
+            if (admitting || !TryUnit(id, global, out var u, out _) || u->r_TribeId != group.Id ||
+                u->r_ControllableForPlayerId != group.Owner || u->N000000AF != group.GlobalId || !HasMember(group, id)) return;
+            foreach (var handler in handlers)
+            {
+                if (!handler.Handles(order.Kind)) continue;
+                long world = worldGeneration;
+                var snapshot = new AiRecruitSnapshot(Module, id, u);
+                using (AiRecruitMutationReceipts.Enter(() => world == worldGeneration))
+                {
+                    try
+                    {
+                        if (handler.TryInitialize(id, global, group, order, out _)) snapshot.Commit();
+                    }
+                    finally
+                    {
+                        if (!snapshot.Committed && IsWorldCurrent(world) && u->r_GlobalId == global &&
+                            u->r_ControllableForPlayerId == group.Owner && u->N000000AF == group.GlobalId &&
+                            u->r_TribeId == group.Id && UnitAccess.IsReallyAlive(u) && HasMember(group, id)) snapshot.Restore(u);
+                    }
+                }
+                return;
+            }
+        }
+
+        // 123EA0 calls 11A2B0 when removing the leader. Its bitset walk does
+        // not check whether a member has since been assigned to another group.
+        // Preserve those unrelated leaders even on success, and the remaining
+        // trainees' original leader if admission rolls back.
+        private List<LeaderState> CaptureLeaders(AiNativeGroup group, int leaving)
+        {
+            if (group.Id == 0 || *(ushort*)(Tribe(group) + 0x5A) != leaving ||
+                *(short*)(Tribe(group) + 0x5C) <= 1) return null;
+            var result = new List<LeaderState>();
+            ushort* words = (ushort*)(Tribe(group) + 0x60);
+            for (int word = 0; word < 625; word++)
+                for (int bits = words[word], id = word * 16; bits != 0; bits >>= 1, id++)
+                    if ((bits & 1) != 0 && id > 0 && id != leaving &&
+                        UnitAccess.TryGetById(id, out var u, out _) && u->r_GlobalId != 0)
+                        result.Add(new LeaderState(id, u));
+            return result;
+        }
+
+        private readonly struct LeaderState
+        {
+            private readonly int id, tribe;
+            private readonly uint global, tribeGlobal;
+            private readonly ushort leader;
+
+            internal LeaderState(int id, GameUnit* unit)
+            {
+                this.id = id;
+                global = unit->r_GlobalId;
+                tribe = unit->r_TribeId;
+                tribeGlobal = unit->N000000AF;
+                leader = unit->r_TribeLeaderUnitId;
+            }
+
+            internal void Restore(AiNativeGroup oldGroup, bool rollback)
+            {
+                if ((rollback || tribe != oldGroup.Id || tribeGlobal != oldGroup.GlobalId) &&
+                    UnitAccess.TryGetById(id, out var u, out _) && u->r_GlobalId == global &&
+                    u->r_TribeId == tribe && u->N000000AF == tribeGlobal)
+                    u->r_TribeLeaderUnitId = leader;
+            }
+        }
+
         internal bool TryAdmit(int unitId, uint unitGlobalId, AiNativeGroup group, ushort unitRole,
-            AiCurrentOrder order, out string reason)
+            AiCurrentOrder order, out string reason, AiNativeGroup trainingGroup = default)
         {
             reason = string.Empty;
             routeRefusedByNative = false;
@@ -316,9 +388,13 @@ namespace APIShared.Units.AiMilitary.Native
             int oldId = unit->r_TribeId;
             AiNativeGroup oldGroup = default(AiNativeGroup);
             if (oldId != 0 && (!TryGetGroup(oldId, group.Owner, out oldGroup) ||
-                unit->r_AITribeRole != UnmanagedRole || *(short*)(Tribe(oldGroup) + 0x5C) != 1))
+                (trainingGroup.Id == 0
+                    ? unit->r_AITribeRole != UnmanagedRole || *(short*)(Tribe(oldGroup) + 0x5C) != 1
+                    : !trainingGroup.Equals(oldGroup) || unitRole != RecruitmentPolicy.Raid ||
+                      unit->r_AITribeRole != unitRole || unit->N000000AF != oldGroup.GlobalId || !HasMember(oldGroup, unitId))))
             { reason = "Only a new, unmanaged unit can be admitted."; return false; }
             var snapshot = new AiRecruitSnapshot(Module, unitId, unit);
+            var leaders = CaptureLeaders(trainingGroup, unitId);
             byte[] oldPrivate = null;
             if (oldId != 0)
             {
@@ -349,6 +425,8 @@ namespace APIShared.Units.AiMilitary.Native
             {
                 if (oldId != 0 && !TryDetach(unitId, unitGlobalId, out reason)) return false;
                 if (!IsWorldCurrent(operationWorld)) { reason = "The world changed before AI assignment."; return false; }
+                if (leaders != null)
+                    foreach (var member in leaders) member.Restore(oldGroup, false);
                 added = true; assign(TribeManager, unitId, group.Id);
                 if (!mutation.WasAssigned || !IsWorldCurrent(operationWorld))
                 { reason = "The actual native membership call was vetoed, redirected or crossed a world transition."; return false; }
@@ -392,6 +470,8 @@ namespace APIShared.Units.AiMilitary.Native
                         if (*(uint*)(old + 0x34) == oldGroup.GlobalId && *(int*)(old + 0x2C) == oldGroup.Owner)
                         { Marshal.Copy(oldPrivate, 0, (IntPtr)old + TribeRecordOffset, oldPrivate.Length); restoredPrivate = true; }
                     }
+                    if (restoredPrivate && leaders != null)
+                        foreach (var member in leaders) member.Restore(oldGroup, true);
                     snapshot.Restore(unit);
                     if (!restoredPrivate)
                     { unit->r_TribeId = 0; unit->r_TribeLeaderUnitId = 0; unit->UnknownAIFlag = 0; }
@@ -421,6 +501,11 @@ namespace APIShared.Units.AiMilitary.Native
         private static void ValidateLayout()
         {
             if (Marshal.SizeOf(typeof(GameUnit)) != UnitStride || Marshal.SizeOf(typeof(GameTribe)) != TribeStride ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_SelectionAllowed)).ToInt32() != 0x2A0 ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_TransformIntoUnitOfType)).ToInt32() != 0x2C6 ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.N000000AF)).ToInt32() != 0x2E0 ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.N0000026E)).ToInt32() != 0x36E ||
+                Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.UnknownRelevant2_2)).ToInt32() != 0x32B ||
                 Marshal.OffsetOf(typeof(GameUnit), nameof(GameUnit.r_AITribeRole)).ToInt32() != 0x426 ||
                 Marshal.OffsetOf(typeof(GamePlayerResources), nameof(GamePlayerResources.r_AITribeIdsByStorageRole)).ToInt32() != 0x48A0 ||
                 Marshal.OffsetOf(typeof(GamePlayerResources), nameof(GamePlayerResources.r_AITribeGlobalIdsByStorageRole)).ToInt32() != 0x4AF8 ||

@@ -41,17 +41,36 @@ namespace APIShared.Economy
                 a.mov(edi,18); // Miller worker index 9, times the two owner roles.
                 a.mov(rsi,hot.AiLineup); a.cmp(__dword_ptr[rsi+rcx*4],0);
                 var human=a.CreateLabel(); a.je(human); a.inc(edi); a.Label(ref human);
+                var selected=a.CreateLabel();
+                a.mov(r14, rsp);
+                if (hot.MillerSlot != 0)
+                {
+                    // Only a new flour batch consults the live mill. A retry or a trip
+                    // with cargo keeps the original batch even if the effect expired.
+                    var permanent = a.CreateLabel();
+                    a.mov(rax, hot.MillerSlot); a.mov(rax, __qword_ptr[rax]);
+                    a.test(rax, rax); a.je(permanent);
+                    WorkerProductionHotAssembly.BeginEffectCall(a);
+                    a.mov(rcx, current); a.mov(ecx, __dword_ptr[rcx]);
+                    a.lea(rdx, __qword_ptr[rsp + 128]); a.call(rax);
+                    WorkerProductionHotAssembly.RestoreEffectVectors(a);
+                    a.test(eax, eax); a.je(permanent);
+                    a.lea(rdi, __qword_ptr[rsp + 128]); a.jmp(selected);
+                    a.Label(ref permanent); a.mov(rsp, r14);
+                }
                 var needsTransform=a.CreateLabel(); a.bt(__qword_ptr[rbx+WorkerProductionHotAssembly.ActiveRoleMaskOffset],rdi); a.jc(needsTransform);
                 a.mov(eax,__dword_ptr[r13+WorkerProductionHotAssembly.GlobalIdOffset]); a.cmp(__dword_ptr[r12],eax); a.jne(vanilla);
                 a.Label(ref needsTransform);
                 a.imul(edi,edi,WorkerProductionHotAssembly.EntriesPerRole); a.inc(edi); // actual flour baseline = 1
                 a.imul(rdi,rdi,WorkerProductionHotAssembly.EntrySize); a.add(rdi,__qword_ptr[rbx+WorkerProductionHotAssembly.TableOffset]);
                 var invalid=a.CreateLabel(); var transformed=a.CreateLabel();
+                a.Label(ref selected);
                 WorkerProductionHotAssembly.Quantize(a,invalid);
+                a.mov(rsp, r14);
                 a.cmp(r10,32767); a.ja(invalid); a.mov(__word_ptr[r13+0x9E0],r10w);
                 a.mov(__word_ptr[r12+6],4); a.test(r10,r10); a.jne(transformed); a.or(__word_ptr[r12+6],1);
                 a.Label(ref transformed); a.jmp(haveBatch);
-                a.Label(ref invalid);
+                a.Label(ref invalid); a.mov(rsp, r14);
                 a.mov(rbx,hot.Fault); a.cmp(__dword_ptr[rbx],0); var latched=a.CreateLabel(); a.jne(latched);
                 a.mov(__dword_ptr[rbx],3); a.Label(ref latched);
                 // A terminal error never reaches a potentially overflowing native assignment.

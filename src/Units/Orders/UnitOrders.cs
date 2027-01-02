@@ -140,17 +140,22 @@ namespace APIShared.Units
             {
                 this.id = id;
                 globalId = unit->r_GlobalId;
-                state = unit->r_AIState;
+                state = OrderState(unit, native);
                 wall = *(int*)(native + 0xA00);
                 approach = *(int*)(native + 0x934);
             }
 
+            // A climb (0x68) keeps the ordered state at +0x9CE until the landing.
+            private static ushort OrderState(GameUnit* unit, byte* native) =>
+                unit->r_AIState == 0x68 ? *(ushort*)(native + 0x9CE) : unit->r_AIState;
+
             internal bool HasNewWallAssignment(int group)
             {
                 if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) ||
-                    unit->r_GlobalId != globalId || unit->r_TribeId != group || unit->r_AIState != 0x67)
+                    unit->r_GlobalId != globalId || unit->r_TribeId != group)
                     return false;
                 byte* native = UnitOrderNative.Current.Units + id * UnitOrderNative.UnitStride;
+                if (OrderState(unit, native) != 0x67) return false;
                 int assignedWall = *(int*)(native + 0xA00);
                 return assignedWall > 0 && (state != 0x67 || wall != assignedWall || approach != *(int*)(native + 0x934));
             }

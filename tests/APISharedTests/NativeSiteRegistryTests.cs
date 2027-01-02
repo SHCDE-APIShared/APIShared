@@ -105,6 +105,7 @@ namespace APISharedTests
             var installers = new (string Type, string Method, int Parameters, Func<Mono.Cecil.MethodReference, bool> Publishes)[]
             {
                 ("APIShared.Units.MovementCadence", "Install", -1, m => m.Name == "Commit"),
+                ("APIShared.Units.RunBonusNative", "Install", -1, m => m.Name == "Commit"),
                 ("APIShared.Audio.SoundRuntime", "Install", -1, m => m.Name == "CreateDetour"),
                 ("APIShared.GatehouseCapabilityResolver", "Resolve", -1, m => m.Name == ".ctor" && m.DeclaringType.Name == "GatehousePermanentRuntimeState"),
                 ("APIShared.GatehouseAutomationNativeState", "TryPublish", -1, m => m.Name == "Commit"),

@@ -83,8 +83,6 @@ namespace APISharedTests
         [TestMethod]
         public void GoldReplacesTheNativePrice()
         {
-            Assert.AreEqual(40, UnitVariantRecruitCosts.GoldAfter(100, 80, 60));
-            Assert.AreEqual(20, UnitVariantRecruitCosts.GoldAfter(100, 80, null));
             Assert.IsTrue(UnitVariantRecruitCosts.TryDifference(100, g => 0, 80, new int[UnitVariantRecruitCosts.GoodsCount], 60, null,
                 out long after, out _, out _));
             Assert.AreEqual(120, after, "a cheaper variant refunds the difference");

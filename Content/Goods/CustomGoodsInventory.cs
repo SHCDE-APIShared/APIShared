@@ -5,7 +5,7 @@ namespace APIShared.Goods
 {
     /// <summary>Caller-owned, bounded virtual inventory and idempotent transaction journal.
     /// Create one per authoritative mission and share that instance with participating consumers.
-    /// No static registry, native IDs, hooks, wallet, storage, save registration or networking.</summary>
+    /// New public registrations are discoverable by purchase rules through weak references.</summary>
     /// <remarks>All operations are serialized, run on the caller's thread and invoke no callbacks.
     /// Successful writes allocate and validate replacement state before one publication; rejected
     /// operations change nothing. Read results can be retained. The caller owns mission lifetime,
@@ -20,6 +20,71 @@ namespace APIShared.Goods
         private State state = new State();
         private object epoch = new object();
         private bool nativeLeaseActive;
+        private bool privateLedger;
+        private int pendingPurchases;
+
+        internal static CustomGoodsInventory PrivateLedger() => new CustomGoodsInventory { privateLedger = true };
+
+        // One authoritative registration per stable good. Mission replacement is explicit
+        // through a new catalog registration, never selected by GC timing or stock levels.
+        internal sealed class Listing
+        {
+            internal readonly CustomGoodId Id;
+            internal readonly WeakReference<CustomGoodsInventory> Source;
+            internal Listing(CustomGoodId id, CustomGoodsInventory source)
+            { Id = id; Source = new WeakReference<CustomGoodsInventory>(source); }
+        }
+        private static readonly object catalogGate = new object();
+        internal static volatile Listing[] Listings = Array.Empty<Listing>();
+
+        private void Publish(CustomGoodId id)
+        {
+            lock (catalogGate)
+            {
+                var entries = new List<Listing>();
+                foreach (var item in Listings)
+                    if (!item.Id.Equals(id) && item.Source.TryGetTarget(out _)) entries.Add(item);
+                entries.Add(new Listing(id, this));
+                Listings = entries.ToArray();
+            }
+        }
+
+        // Synchronous purchases are outside the provider's idempotent operation stream.
+        // Held stock stays occupied until the native result is known.
+        internal bool Purchase(CustomGoodId id, int player, int delta, out Func<bool, bool> finish)
+        {
+            finish = null;
+            lock (sync)
+            {
+                if (privateLedger || nativeLeaseActive || player < 1 || player > 8 || delta == 0 ||
+                    !catalog.TryGetValue(id, out int capacity)) return false;
+                var account = new Account(id, player);
+                state.Stock.TryGetValue(account, out Stock stock);
+                if (delta > 0)
+                {
+                    if (delta > capacity - stock.Quantity) return false;
+                    state.Stock[account] = new Stock(stock.Quantity + delta, stock.Reserved);
+                    return true;
+                }
+                if (delta < stock.Reserved - stock.Quantity) return false;
+                bool done = false;
+                finish = commit =>
+                {
+                    lock (sync)
+                    {
+                        if (done) return false;
+                        var current = state.Stock[account];
+                        state.Stock[account] = new Stock(current.Quantity + (commit ? delta : 0), current.Reserved + delta);
+                        pendingPurchases--;
+                        done = true;
+                        return true;
+                    }
+                };
+                state.Stock[account] = new Stock(stock.Quantity, stock.Reserved - delta);
+                pendingPurchases++;
+                return true;
+            }
+        }
 
         /// <summary>Creates an empty inventory. Catalog bound: 1–128 goods, journal bound:
         /// 1–1024 retained operations (active holds and recent terminal receipts). Terminal receipts
@@ -45,7 +110,7 @@ namespace APIShared.Goods
         /// Invalidates every prior reservation handle. The caller invokes this at mission boundaries;
         /// a new inventory is preferable when changing the catalog. Not an automatic unload hook.</summary>
         public void Reset()
-        { lock (sync) { if (nativeLeaseActive) throw new InvalidOperationException("A native exchange is being prepared."); var next = new State(); var nextEpoch = new object(); state = next; epoch = nextEpoch; } }
+        { lock (sync) { if (pendingPurchases != 0 || nativeLeaseActive) throw new InvalidOperationException("A native exchange is being prepared."); var next = new State(); var nextEpoch = new object(); state = next; epoch = nextEpoch; } }
 
         internal bool Register(CustomGoodId key, int capacity, out CustomGoodId good, out string reason)
         {
@@ -62,6 +127,7 @@ namespace APIShared.Goods
                 {
                     if (catalog.Count >= maximumGoods) { reason = "The good catalog is full."; return false; }
                     catalog.Add(key, capacity);
+                    if (!privateLedger) Publish(key);
                 }
                 good = key; reason = string.Empty; return true;
             }

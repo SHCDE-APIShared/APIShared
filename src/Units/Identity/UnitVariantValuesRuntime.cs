@@ -93,8 +93,10 @@ namespace APIShared.Units
                     !EnsureInstalled(UnitVariantRecruitSpawnNative.Install, out reason)) return false;
                 if (values.AttackRange.HasValue && !UnitVariantRangeNative.IsReady &&
                     !EnsureInstalled(UnitVariantRangeNative.Install, out reason)) return false;
-                if (values.PathfindingAs.HasValue && !UnitVariantPathNative.IsReady &&
+                if ((values.PathfindingAs.HasValue || values.CanClimbLadders.HasValue) && !UnitVariantPathNative.IsReady &&
                     !EnsureInstalled(UnitVariantPathNative.Install, out reason)) return false;
+                if (values.CanClimbLadders == true &&
+                    !UnitVariantPathNative.AdmitsLadders(definition.NativeType, values.PathfindingAs, out reason)) return false;
                 var next = new Dictionary<(string, string), UnitVariantValues>(rows);
                 if (values.IsEmpty) next.Remove((definition.Owner, definition.Id));
                 else next[(definition.Owner, definition.Id)] = values.Copy();
@@ -114,9 +116,9 @@ namespace APIShared.Units
                 foreach (var row in next)
                     if (row.Value.AttackRange.HasValue) ranges.Add((definitions[row.Key], row.Value.AttackRange.Value));
                 UnitVariantRangeNative.Publish(ranges.ToArray());
-                var paths = new List<(UnitVariantDefinition, int)>();
+                var paths = new List<(UnitVariantDefinition, UnitVariantValues)>();
                 foreach (var row in next)
-                    if (row.Value.PathfindingAs.HasValue) paths.Add((definitions[row.Key], row.Value.PathfindingAs.Value));
+                    if (row.Value.PathfindingAs.HasValue || row.Value.CanClimbLadders.HasValue) paths.Add((definitions[row.Key], row.Value));
                 UnitVariantPathNative.Publish(paths.ToArray());
                 if (projectiles == null && next.Count > 0)
                     projectiles = UnitR3EventHooks.OnUnitTakeProjectileDamageEx.Observable.Subscribe(OnProjectile);
@@ -139,33 +141,45 @@ namespace APIShared.Units
         internal static UnitVariantValues Get(string owner, string id) =>
             Volatile.Read(ref rows).TryGetValue((owner, id), out UnitVariantValues v) ? v.Copy() : null;
 
+        internal static bool TryDamageRatio(int victim, ProjectileType type, out int replacement, out int baseline)
+        {
+            replacement = baseline = 0;
+            var map = Volatile.Read(ref rows);
+            if (map.Count == 0) return false;
+            if (!UnitAccess.TryGetById(victim, out GameUnit* unit, out _) || unit == null) return false;
+            if (!UnitIdentityRuntime.Instance.TryGetAny(victim, unit->r_GlobalId, out UnitIdentitySnapshot identity)) return false;
+            if (!map.TryGetValue((identity.OwnerGuid, identity.VariantId), out UnitVariantValues values)) return false;
+            int rva; int? wanted;
+            switch (type)
+            {
+                case ProjectileType.ArcherArrow: rva = ArrowRva; wanted = values.ArrowDamageTaken; break;
+                case ProjectileType.SlingerStone: rva = SlingRva; wanted = values.SlingDamageTaken; break;
+                case ProjectileType.BedouinLance: rva = JavelinRva; wanted = values.JavelinDamageTaken; break;
+                case ProjectileType.CatapultRocks:
+                case ProjectileType.TrebutchetRocks:
+                case ProjectileType.MangongelRocks:
+                case ProjectileType.BallistaBolt:
+                case ProjectileType.Cow: return false; // siege: hard-coded native branch, not a table
+                default: rva = BoltRva; wanted = values.BoltDamageTaken; break;
+            }
+            if (!wanted.HasValue) return false;
+            int carrier = identity.NativeType;
+            if (carrier < 0 || carrier >= Rows) return false;
+            baseline = *(int*)(module + rva + carrier * sizeof(int));
+            replacement = wanted.Value;
+            return true;
+        }
+
         private static void OnProjectile(UnitTakeDamageByProjectileExEventArgs args)
         {
             try
             {
                 if (args == null || args.Phase != EventHookPhase.Pre || args.Damage <= 0) return;
-                var map = Volatile.Read(ref rows);
-                if (map.Count == 0) return;
                 int victim = args.AttackedUnitId;
-                if (!UnitAccess.TryGetById(victim, out GameUnit* unit, out _) || unit == null) return;
-                if (!UnitIdentityRuntime.Instance.TryGetAny(victim, unit->r_GlobalId, out UnitIdentitySnapshot identity)) return;
-                if (!map.TryGetValue((identity.OwnerGuid, identity.VariantId), out UnitVariantValues values)) return;
+                if (Health.HealthRuntime.HandlesVariant(victim)) return;
                 if (!GameProjectileManagerAPI.Instance.TryGetProjectileById(args.ProjectileId, out GameProjectile* projectile) || projectile == null) return;
-                int rva; int? wanted;
-                switch (projectile->r_ProjectileType)
-                {
-                    case ProjectileType.ArcherArrow: rva = ArrowRva; wanted = values.ArrowDamageTaken; break;
-                    case ProjectileType.SlingerStone: rva = SlingRva; wanted = values.SlingDamageTaken; break;
-                    case ProjectileType.BedouinLance: rva = JavelinRva; wanted = values.JavelinDamageTaken; break;
-                    case ProjectileType.CatapultRocks: case ProjectileType.TrebutchetRocks: case ProjectileType.MangongelRocks:
-                    case ProjectileType.BallistaBolt: case ProjectileType.Cow: return; // siege: hard-coded native branch, not a table
-                    default: rva = BoltRva; wanted = values.BoltDamageTaken; break;
-                }
-                if (!wanted.HasValue) return;
-                int carrier = identity.NativeType;
-                if (carrier < 0 || carrier >= Rows) return;
-                int native = *(int*)(module + rva + carrier * sizeof(int));
-                long damage = native > 0 ? (long)args.Damage * wanted.Value / native : wanted.Value;
+                if (!TryDamageRatio(victim, projectile->r_ProjectileType, out int wanted, out int native)) return;
+                long damage = native > 0 ? (long)args.Damage * wanted / native : wanted;
                 args.Damage = (int)Math.Max(0, Math.Min(int.MaxValue, damage));
                 Interlocked.Increment(ref Applied);
             }

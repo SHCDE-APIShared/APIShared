@@ -224,6 +224,10 @@ return VariantOrders.TryPurchase(entry.Order, playerId, quote =>
     BuyAndMarkOne(playerId, entry, quote.ExtraCosts));
 ```
 
+For a synchronous native unit purchase with shared gold pricing, use the
+[recruitment-specific quote and purchase](EFFECTS.md#migrating-human-variants).
+The preceding example describes producer-owned payment.
+
 The example's `BuyAndMarkOne` belongs to the producing mod. Combine its own price with every
 extra good, including gold, before checking affordability. Use checked arithmetic and reserve
 identity capacity with `MarkAfter` where applicable. Acquire, pay and mark one item or roll back

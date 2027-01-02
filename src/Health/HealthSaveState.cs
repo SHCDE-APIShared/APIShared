@@ -8,6 +8,7 @@ namespace APIShared.Health
     {
         internal HealthObjectKind Kind;
         internal int Id, Type;
+        internal bool PolicyApplied;
         internal uint GlobalId, Generation, Basis, AppliedMaximum, ProxyBasis, ProxyMaximum;
         internal long Key => KeyFor(Kind,Id);
         internal static long KeyFor(HealthObjectKind kind,int id) => ((long)kind << 32) | (uint)id;

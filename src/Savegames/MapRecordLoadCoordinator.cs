@@ -38,7 +38,7 @@ namespace APIShared
         private static IReadOnlyList<SavegameRecordDigest> localRecords;
         private static string localPath, localHash;
         private static ulong hostId;
-        private static DateTime deadline;
+        private static DateTime deadline, startRequestAt;
         private static long fingerprintCheckedAt;
         private static bool fingerprintMatched;
         private static LobbySnapshot preparedSnapshot, lastSnapshot;
@@ -423,6 +423,7 @@ namespace APIShared
                 acknowledged && IsCurrentEnvelope(packet, lobby) && !released)
             {
                 deadline = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartWindowSeconds);
+                startRequestAt = DateTime.UtcNow.AddSeconds(LobbyReadinessSupport.StartRequestSeconds);
                 released = true;
             }
         }
@@ -540,6 +541,7 @@ namespace APIShared
                 {
                     CheckContext();
                     if (!FingerprintMatches(false)) throw new InvalidOperationException(FingerprintMismatch());
+                    if (released) LobbyReadinessSupport.RequestMissingStart(lobby.id, ref startRequestAt, log);
                 }
                 else
                 {

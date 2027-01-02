@@ -62,7 +62,33 @@ namespace APISharedTests
         };
 
         [TestMethod]
-        public void MultiplayerWorldRefusesEveryStockpilePathAndWritesNoMarker()
+        public void SectorRepairValidatesBeforePublicationAndRejectsReusedSlots()
+        {
+            var sectors = new RecordingSectors();
+            sectors.Sectors[5] = PadMarker(5);
+            using (var fixture = new RuntimeBinding(false, cargo: false, seedStock: SeedWax(true), configure: InstallWax(sectors)))
+            lock (fixture.Gate)
+            {
+                var current = fixture.CurrentState;
+                Assert.IsTrue(NativeStorageRuntime.IsMultiplayerWorkshopState(current));
+                Assert.AreEqual(0, fixture.Runtime.PrepareSectorRepair(current).Length);
+                sectors.Calls.Clear();
+                sectors.Sectors[5] = StockpileProbe.FromCounters(5, 50, 1, new int[25], 0, 0, 0, 0);
+                sectors.Sectors[9] = PadMarker(9);
+                var writes = fixture.Runtime.PrepareSectorRepair(current);
+                Assert.AreEqual(2, writes.Length);
+                Assert.AreEqual(StockpileMarkerOperation.Apply, writes[0].Operation);
+                Assert.AreEqual(StockpileMarkerOperation.Release, writes[1].Operation);
+                CollectionAssert.AreEqual(new[] { "validate:2" }, sectors.Calls);
+                sectors.Sectors[5] = StockpileProbe.FromCounters(5, 51, 1, new int[25], 0, 0, 0, 0);
+                Assert.ThrowsExactly<System.IO.InvalidDataException>(() => fixture.Runtime.PrepareSectorRepair(current));
+                Assert.AreEqual(1, current.StockpileClaimCount);
+                CollectionAssert.AreEqual(new[] { "validate:2" }, sectors.Calls);
+            }
+        }
+
+        [TestMethod]
+        public void MultiplayerWithoutResyncProviderRefusesStockpilePaths()
         {
             var sectors = new RecordingSectors();
             sectors.Sectors[9] = PadMarker(9);                       // orphan marker without a saved claim
@@ -108,7 +134,7 @@ namespace APISharedTests
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public void MultiplayerLoadOfSavedClaimsStaysBlockedWithoutMarkerWrites(bool multiplayer)
+        public void MultiplayerWithoutResyncCannotActivateSavedClaims(bool multiplayer)
         {
             var sectors = new RecordingSectors();
             sectors.Sectors[5] = PadMarker(5);                       // the saved claim's intact marker
@@ -123,7 +149,7 @@ namespace APISharedTests
                 Assert.AreEqual(!multiplayer, active, reason);
                 if (multiplayer)
                 {
-                    StringAssert.Contains(reason, "multiplayer world cannot activate stockpile-sector claims");
+                    Assert.AreEqual(NativeStorageRuntime.StockpileMultiplayerRefusal, reason);
                     Assert.IsNull(fixture.BoundWorld);
                     Assert.AreEqual(0, sectors.Calls.Count, "No marker is planned, validated or written.");
                     Assert.IsFalse(fixture.Runtime.IsCurrentWorldReady, "The blocked world stays passive.");

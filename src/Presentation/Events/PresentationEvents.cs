@@ -251,16 +251,14 @@ namespace APIShared.Presentation
 
         private static class BuildingPanelSetupSite
         {
-            private static readonly ManagedInterceptionHook<Action<MainViewModel, int, int>> Hook =
-                new ManagedInterceptionHook<Action<MainViewModel, int, int>>();
             internal static readonly InterceptionEvent<PresentationPreEventArgs, PresentationPostEventArgs> Events =
                 new InterceptionEvent<PresentationPreEventArgs, PresentationPostEventArgs>(Install);
 
-            private static void Install() => Hook.Install(typeof(MainViewModel), nameof(MainViewModel.setUpInbuilding),
-                typeof(void), new[] { typeof(int), typeof(int) }, Dispatch, nameof(MainViewModel.setUpInbuilding));
+            private static void Install() => GameHooks.RegisterBuildingPanel(
+                "APIShared_Serp", "panel-observers", Dispatch, 100);
 
-            private static void Dispatch(MainViewModel self, int overridePanel, int overrideType) =>
-                ExecuteBuildingPanelSetup(Events, self, overridePanel, overrideType, Hook.Original);
+            private static void Dispatch(Action<MainViewModel, int, int> next, MainViewModel self, int overridePanel, int overrideType) =>
+                ExecuteBuildingPanelSetup(Events, self, overridePanel, overrideType, next);
         }
 
         internal static void ExecuteBuildingPanelSetup(InterceptionEvent<PresentationPreEventArgs, PresentationPostEventArgs> events,

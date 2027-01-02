@@ -393,6 +393,7 @@ namespace APIShared.Savegames
         /// Capture is read-only with respect to simulation: do not issue gameplay calls. The callback
         /// must not save, wait for another thread, or acquire the engine monitor while holding its own state lock. Acquire consumer locks only inside this callback.</summary>
         public bool RequireAtomicWrite { get; set; }
+        internal VersionedSaveDataRegistry.AtomicCompanion Companion { get; set; }
 
         /// <summary>Adds the step that turns a <paramref name="fromVersion"/> record into a
         /// <paramref name="fromVersion"/> + 1 record. Steps run in ascending order up to the current

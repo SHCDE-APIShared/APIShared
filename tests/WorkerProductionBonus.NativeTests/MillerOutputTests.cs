@@ -12,6 +12,9 @@ using static Iced.Intel.AssemblerRegisters;
 
 internal static partial class Program
 {
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private unsafe delegate int FlourQuote(int id, long* entry);
+
     private static unsafe void TestMillerOutput()
     {
         const int epilog = 0x138823, dropEntry = 0x138248;
@@ -138,6 +141,23 @@ internal static partial class Program
             Check(Marshal.ReadInt32(counters) == before + 1 && WorkerProductionStateStore.RowPointer(1)->IsEmpty,
                 "Four actual manufacturing/finish cycles deliver exactly one flour and leave no fractional debt.");
             Check(Marshal.ReadInt32(counters, 24) == 5, "Every zero-flour cycle executes work accounting exactly once through the real footer.");
+            NewBatchRules(0.25m, false);
+            int quotes = 0;
+            FlourQuote quote = (id, entry) =>
+            {
+                if (id != 1) return 0;
+                quotes++;
+                entry[0] = 2; entry[1] = 3; entry[2] = 4;
+                return 1;
+            };
+            Marshal.WriteIntPtr(configuration.Miller, Marshal.GetFunctionPointerForDelegate(quote));
+            Check(RunPrepare() == 1 && RunPrepare() == 1 && quotes == 1 && Word(unit + 0x9E0) == 2,
+                "Temporary 2.75 flour is evaluated once across repeated storage admission.");
+            Marshal.WriteInt64(configuration.Miller, 0);
+            GC.KeepAlive(quote);
+            RunTrip(true); RunTrip(false); RunTrip(false);
+            Check(RunPrepare() == 1 && Word(unit + 0x9E0) == 1,
+                "Removing the flour effect preserves its three quarters for permanent quarter production.");
         }
         finally
         {

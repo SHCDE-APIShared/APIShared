@@ -77,7 +77,7 @@ namespace APIShared
 
         private CreateMap create; private EditorLoad editorLoad; private NewMap newMap;
         private Campaign campaign; private Trail trail; private CustomTrail customTrail;
-        private Save save; private Standalone standalone; private Skirmish skirmish, restartSkirmish; private Tutorial tutorial;
+        private Save save; private Standalone standalone; private Skirmish restartSkirmish; private Tutorial tutorial;
         private MultiplayerNew multiplayerNew; private MultiplayerSave multiplayerSave; private Message message;
         private MultiplayerInit multiplayerInit;
         private PostLoad postLoad; private NativeLoad nativeLoad; private SaveFile saveFile; private EditorFile editorFile;
@@ -214,6 +214,7 @@ namespace APIShared
                 candidate.Prepare();
                 foreach (var hook in candidate.hooks) hook.Apply();
                 candidate.Subscribe();
+                Events.LobbyHooks.RegisterSkirmish("APIShared_Serp", "mission-lifecycle", candidate.StartSkirmish, 1000);
                 published = service = candidate;
                 // Mode captures run inside this service's checkpoints; their decisions use its log.
                 GameModeHelper.ReportModeDecision = text => candidate.Safe(() => NativeApiLog.Error(log, text));
@@ -230,6 +231,15 @@ namespace APIShared
                 candidate.Report(ex);
                 return false;
             }
+        }
+
+        private void StartSkirmish(Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> next, FRONT_Multiplayer self, HUD_IngameMenu.RestartSkirmishMapInfo info)
+        {
+            var operation = Seed(MissionStartKind.NewGame, GameModeKind.CustomGame);
+            if (executing == null && MapLoadPolicy.HasProvider && info == null &&
+                !FRONT_Multiplayer.coopGame && !self.singlePlayerCoop && !self.trailMakerMode &&
+                !PrepareLocalMap(operation, LobbySelectedMapHeader.Read(self))) return;
+            Run(operation, () => next(self, info));
         }
 
         private T Hook<T>(Type type, string name, T callback) where T : Delegate
@@ -270,14 +280,6 @@ namespace APIShared
             });
             standalone = Hook<Standalone>(typeof(FRONT_StandaloneMission), nameof(FRONT_StandaloneMission.StartMap), info =>
                 Run(Seed(MissionStartKind.NewGame, GameModeKind.StandaloneMission), () => standalone(info)));
-            skirmish = Hook<Skirmish>(typeof(FRONT_Multiplayer), "StartSkirmishGame", (self, info) =>
-            {
-                var operation = Seed(MissionStartKind.NewGame, GameModeKind.CustomGame);
-                if (executing == null && MapLoadPolicy.HasProvider && info == null &&
-                    !FRONT_Multiplayer.coopGame && !self.singlePlayerCoop && !self.trailMakerMode &&
-                    !PrepareLocalMap(operation, LobbySelectedMapHeader.Read(self))) return;
-                Run(operation, () => skirmish(self, info));
-            });
             restartSkirmish = Hook<Skirmish>(typeof(FRONT_Multiplayer), nameof(FRONT_Multiplayer.RestartSkirmishGame), (self, info) =>
             {
                 // Only a ready gameplay mission on the Unity thread is a lifecycle restart. The editor or a
@@ -338,7 +340,14 @@ namespace APIShared
             });
             message = Hook<Message>(typeof(Platform_Multiplayer), "processMessage", ProcessMessage);
             postLoad = Hook<PostLoad>(typeof(EditorDirector), nameof(EditorDirector.postLoading), (self, data, thread, fromSave) =>
-            { postLoad(self, data, thread, fromSave); Safe(() => { if (executing != null && data.errorCode == 1) executing.ManagedSucceeded = true; }); });
+            {
+                var op = executing;
+                if (data.errorCode == 1 && op != null && op.Multiplayer && op.Kind == MissionStartKind.LoadedSave &&
+                    op.NativeSucceeded && !op.NativeFailed && state.IsPending(op.Id))
+                    Simulation.ContinuationRuntime.BeforePostLoading(op.Id);
+                postLoad(self, data, thread, fromSave);
+                Safe(() => { if (executing != null && data.errorCode == 1) executing.ManagedSucceeded = true; });
+            });
             nativeLoad = Hook<NativeLoad>(typeof(EngineInterface), "loadMap", (id, file, dummy, fromSave, type, mission, classic) =>
             {
                 Safe(() => { if (executing != null) { executing.File = file; executing.Campaign = id > 0 ? id : 0; executing.Trail = type; } });
@@ -836,6 +845,9 @@ namespace APIShared
                         if (result.errorCode == 1 && op != null && !op.NativeFailed && state.IsPending(op.Id))
                         {
                             Economy.AutoTrade.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
+                            Simulation.ContinuationRuntime.CompleteNativeLoad(op.Id, op.Kind, op.Multiplayer);
+                            Simulation.AdvantageRuntime.CompleteNativeLoad(op.Id, op.Kind, op.File, op.Multiplayer);
+                            Simulation.SimulationPhaseRuntime.CompleteNativeLoad(op.Id, op.Kind, op.Multiplayer);
                             aiBuildingAccessLoadSucceeded = true;
                         }
                     }

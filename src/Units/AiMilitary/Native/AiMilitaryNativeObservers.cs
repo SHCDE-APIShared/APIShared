@@ -17,6 +17,17 @@ namespace APIShared.Units.AiMilitary.Native
     internal static class AiMilitaryNativeObservers
     {
         internal const string SiteName = "Units.AiMilitary.WorldAndOrders";
+        // 190B30 uses the fifth argument as the job index, not a dry-run flag.
+        internal const int WorkerRva = 0x190B30;
+        internal static readonly byte[] WorkerEntry = { 0x48, 0x89, 0x5C, 0x24, 8, 0x48, 0x89, 0x6C, 0x24, 0x10 };
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate int WorkerCall(IntPtr units, int type, int building, int player, int index);
+        private static readonly WorkerCall WorkerCallback = OnWorker;
+        private static DetourHandle<WorkerCall> worker;
+        private static int OnWorker(IntPtr units, int type, int building, int player, int index)
+        {
+            if (IsReady) AiMilitaryService.Instance.ProtectRecruits(player);
+            return worker.Original(units, type, building, player, index);
+        }
         internal const int RestoreRva = 0x87D0, StrategicRva = 0x122B40, TaskBuildRva = 0x10DF60;
         internal static readonly byte[] RestoreEntry = { 0x48, 0x89, 0x5C, 0x24, 0x20, 0x48, 0x89, 0x54, 0x24, 0x10 };
         internal static readonly byte[] StrategicEntry = { 0x44, 0x89, 0x44, 0x24, 0x18, 0x48, 0x89, 0x4C, 0x24, 0x08 };
@@ -36,7 +47,7 @@ namespace APIShared.Units.AiMilitary.Native
         private static HookTransaction transaction;
         private static IntPtr demand, module;
         private static readonly object demandGate = new object();
-        private const int SubscriberDemand = 1, MilitaryConsumerDemand = 2, MultiplayerWorldDemand = 4;
+        private const int SubscriberDemand = 1, MilitaryConsumerDemand = 2, WorldDemand = 4;
         private static int observationDemand;
         private static AiObserverDemandGate gate;
         private static AiObserverDemandGate taskGate;
@@ -48,9 +59,9 @@ namespace APIShared.Units.AiMilitary.Native
         internal static bool IsReady => publication.IsReady;
         internal static void EnableObservation() => SetDemand(SubscriberDemand, true);
         internal static void EnableMilitaryObservation() => SetDemand(MilitaryConsumerDemand, true);
-        internal static void SetMultiplayerObservation(bool active) => SetDemand(MultiplayerWorldDemand, active);
+        internal static void SetWorldObservation(bool active) => SetDemand(WorldDemand, active);
         internal static bool IsMilitaryObservationActive =>
-            (Volatile.Read(ref observationDemand) & (MilitaryConsumerDemand | MultiplayerWorldDemand)) != 0;
+            (Volatile.Read(ref observationDemand) & (MilitaryConsumerDemand | WorldDemand)) != 0;
 
         private static void SetDemand(int source, bool active)
         {
@@ -68,6 +79,7 @@ namespace APIShared.Units.AiMilitary.Native
         internal static bool TryGetGlobalTaskOwner(out int owner, out int target, out long epoch)
         { owner = lastTaskOwner; target = lastTaskTarget; epoch = taskEpoch; return owner > 0 && target > 0; }
         internal static NativeSiteSpan[] Spans() => new[] {
+            new NativeSiteSpan(WorkerRva, WorkerEntry.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(RestoreRva, RestoreEntry.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(StrategicRva, StrategicEntry.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(TaskBuildRva, TaskBuildEntry.Length, NativeSiteMode.Exclusive)
@@ -78,11 +90,13 @@ namespace APIShared.Units.AiMilitary.Native
             publication.ThrowIfUnavailable(); if (publication.IsReady) return;
             if (!string.Equals(hash, AiMilitaryNativeBindings.ReferenceHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("AI world/order observations require the audited native image.");
-            if (!context.Memory.Slice(RestoreRva, RestoreEntry.Length).SequenceEqual(RestoreEntry) ||
+            if (!context.Memory.Slice(WorkerRva, WorkerEntry.Length).SequenceEqual(WorkerEntry) ||
+                !context.Memory.Slice(RestoreRva, RestoreEntry.Length).SequenceEqual(RestoreEntry) ||
                 !context.Memory.Slice(StrategicRva, StrategicEntry.Length).SequenceEqual(StrategicEntry) ||
                 !context.Memory.Slice(TaskBuildRva, TaskBuildEntry.Length).SequenceEqual(TaskBuildEntry))
                 throw new InvalidOperationException("AI world/order entry contracts differ.");
             module = context.ModuleHandle; log = logger; restored = onRestored; ordered = onOrdered;
+            NativeIndirectEntry.VerifyBytes(module + WorkerRva, WorkerEntry);
             NativeIndirectEntry.VerifyBytes(module + RestoreRva, RestoreEntry);
             NativeIndirectEntry.VerifyBytes(module + StrategicRva, StrategicEntry);
             NativeIndirectEntry.VerifyBytes(module + TaskBuildRva, TaskBuildEntry);
@@ -96,6 +110,8 @@ namespace APIShared.Units.AiMilitary.Native
                     new HookTransactionOptions { FailureMode = TransactionFailureMode.RollbackAndThrow, OwnsHooks = true,
                         InstallOnCommit = false, Backend = NativeStartupPatchWindow.Backend(backend) });
                 restore = new DetourHandle<RestoreCall>(); strategic = new DetourHandle<StrategicCall>();
+                worker = new DetourHandle<WorkerCall>();
+                candidate.AddDetour(worker, HookTarget.FromAddress(unchecked((ulong)(module + WorkerRva).ToInt64())), WorkerCallback);
                 candidate.AddDetour(restore, HookTarget.FromAddress(unchecked((ulong)(module + RestoreRva).ToInt64())), RestoreCallback);
                 // A native intermediary keeps the dormant strategic path entirely native.
                 gate = new AiObserverDemandGate(demand, StrategicCallback);
@@ -104,13 +120,15 @@ namespace APIShared.Units.AiMilitary.Native
                 tasks = new DetourHandle<TaskBuildCall>(); taskGate = new AiObserverDemandGate(demand, TaskBuildCallback);
                 candidate.AddDetour(tasks, HookTarget.FromAddress(unchecked((ulong)(module + TaskBuildRva).ToInt64())), TaskBuildCallback, taskGate);
                 var result = candidate.Commit();
-                if (!result.IsCompleteSuccess || !restore.Success || !strategic.Success || !tasks.Success)
+                if (!result.IsCompleteSuccess || !worker.Success || !restore.Success || !strategic.Success || !tasks.Success)
                     throw new InvalidOperationException("Raw restore/strategic observer preparation failed.");
+                NativeIndirectEntry.Validate(worker.Hook, module + WorkerRva, WorkerEntry, false);
                 NativeIndirectEntry.Validate(restore.Hook, module + RestoreRva, RestoreEntry, false);
                 NativeIndirectEntry.Validate(strategic.Hook, module + StrategicRva, StrategicEntry, false);
                 NativeIndirectEntry.Validate(tasks.Hook, module + TaskBuildRva, TaskBuildEntry, false);
                 transaction = candidate;
                 NativeHookPublication.Enable(candidate, result, publication, typeof(AiMilitaryNativeObservers), () => {
+                    NativeIndirectEntry.Validate(worker.Hook, module + WorkerRva, WorkerEntry, true);
                     NativeIndirectEntry.Validate(restore.Hook, module + RestoreRva, RestoreEntry, true);
                     NativeIndirectEntry.Validate(strategic.Hook, module + StrategicRva, StrategicEntry, true);
                     NativeIndirectEntry.Validate(tasks.Hook, module + TaskBuildRva, TaskBuildEntry, true);
@@ -156,6 +174,7 @@ namespace APIShared.Units.AiMilitary.Native
             finally
             {
                 AiMilitaryOrderBroker.ExitGroupDispatch();
+                AiMilitaryService.Instance.ProtectRecruits(0, tribe);
                 if (observers.Length != 0) AiStrategicOrderEvents.Publish(observers, false,
                     new AiStrategicOrderObservation(invocation, manager, tribe, action, completed, result));
             }

@@ -225,3 +225,40 @@ finalFactor.SetEnabled(true);
 // The higher-order fixed value wins: 80 * 1.5 = 120, regardless of registration order.
 // Very large After factors still stop at the service's final safety limit.
 ```
+
+## Temporary market lots
+
+See the [example](EFFECTS.md#market-example). Opt in once on every peer.
+The payer's temporary factors multiply the resolved permanent lot once.
+The shared table, provider status and stored permanent prices retain their own
+meaning. For AI plans and execution use the AI projection when applicable.
+The legacy Pre veto still supplies a completed total. Gifts, valuation
+statistics outside sales and unit-value reports do not receive temporary factors.
+
+| Path | Calculation from the adjusted lot |
+| --- | --- |
+| Manual buy, local check, HUD | One or five lots |
+| Manual sell, HUD | Truncate lot / 5 then multiply by the current stock tier |
+| AI buy and sell | Truncate lot / 5 then multiply by quantity |
+| Automatic buy | At least one gold per unit, requires positive funds |
+| Automatic sale | Multiply by excess units before dividing by five |
+
+A matching factor limits the lot to 6,553 for purchases and **819** for sales.
+The earlier 6,554 bound for the permanent service covers the 25-unit case only.
+Large sales can reach 200 units. The signed HUD field fits 163 times 200,
+while 164 times 200 overflows. Unmatched permanent prices are unchanged.
+A zero factor does not disable a transaction. Native automatic buying retains
+its one-gold minimum. Removing an effect between preview and execution changes
+the next price, without reserving the earlier quote.
+
+The market panel consumes the native purchase and sale previews. The separate
+goods report reads a fixed sale value even when there is no stock. Its managed
+display uses the local player's sale projection and refreshes on either price
+change and expiry. Its buy column retains the game's preview divided by five.
+This report does not promise the automatic price for every transaction size.
+The simulation never consumes the displayed strings or UI cache.
+
+The temporary adapter depends on the price broker, AI market entry owner,
+audited manual and automatic helpers and the validated managed report. Check
+the result of GameplayEffects.TryEnable. A mismatched game image, foreign
+patch or incompatible report layout can leave the value unavailable.
