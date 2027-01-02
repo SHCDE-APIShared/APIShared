@@ -207,7 +207,7 @@ internal static class Program
         proposed.Token = Guid.NewGuid().ToString("N");
         foreach (var chunk in chunks) chunk.Token = proposed.Token;
         Boundary.SaveRecords = new[] { Record(localDigest) };
-        Boundary.UnknownSaveRecords = new[] { "foreign.unknown" };
+        Boundary.UnknownSaveRecords = Enumerable.Range(1, 17).Select(i => "foreign." + i.ToString("D2") + new string('x', 190)).ToArray();
         byte[] original = File.ReadAllBytes(Boundary.Path);
         Boundary.Receive(proposed, 2001);
         Check(Boundary.Sent.OfType<SavegameLoadPacket>().Count(packet => packet.Operation == 4) == 1 &&
@@ -224,7 +224,9 @@ internal static class Program
         Check(SavegameLoadCoordinator.GetAiHostRecordForLoad(Boundary.Path) == null, "received bytes are unavailable before native admission");
         SavegameLoadCoordinator.ValidateStart(Boundary.Path, true); // Steam start may arrive before the channel Release.
         Check(SavegameLoadCoordinator.GetAiHostRecordForLoad(Boundary.Path).SequenceEqual(source) &&
-            File.ReadAllBytes(Boundary.Path).SequenceEqual(original) && Boundary.Logs.Any(line => line.Contains("SAVE_UNKNOWN_MOD_RECORD")),
+            File.ReadAllBytes(Boundary.Path).SequenceEqual(original) &&
+            Boundary.Logs.Count(line => line.Contains("SAVE_UNKNOWN_MOD_RECORD")) == 2 &&
+            Boundary.UnknownSaveRecords.All(id => Boundary.Logs.Count(line => line.Length <= 4096 && line.Contains(id)) == 1),
             "the admitted attempt exposes only a staged overlay and warns about unknown records while retaining the original archive");
         SavegameLoadCoordinator.FinishLoad();
         Check(SavegameLoadCoordinator.GetAiHostRecordForLoad(Boundary.Path) == null, "the completed attempt retires its overlay");

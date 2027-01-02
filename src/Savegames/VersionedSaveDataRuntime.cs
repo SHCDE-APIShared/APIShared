@@ -315,9 +315,11 @@ namespace APIShared.Savegames
             }
         }
 
-        private static byte[] ComparableRecord(KeyValuePair<string, string> record, byte[] stored)
+        internal static byte[] ComparableRecord(KeyValuePair<string, string> record, byte[] stored)
         {
             if (record.Key != APISharedPlugin.PluginGuid) return null;
+            if (record.Value == Simulation.ContinuationRuntime.Name)
+                return Simulation.ContinuationRuntime.ComparableSave(stored);
             if (record.Value == Units.AiMilitary.AiMilitarySaveComparison.RecordId)
                 return Units.AiMilitary.AiMilitarySaveComparison.GetComparableBytes(stored);
             if (record.Value != Economy.WorkerProductionStateRuntime.RecordIdentifier) return null;

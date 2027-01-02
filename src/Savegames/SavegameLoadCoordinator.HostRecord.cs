@@ -244,8 +244,15 @@ namespace APIShared
         {
             try
             {
-                foreach (string identifier in VersionedSaveDataRuntime.FindUnknownSaveRecords(localSavePath))
-                    NativeApiLog.Warning(log, "SAVE_UNKNOWN_MOD_RECORD attempt=" + attempt + " record=" + identifier + "; using each player's local archive.");
+                var records = VersionedSaveDataRuntime.FindUnknownSaveRecords(localSavePath);
+                // Keep all names below the 4096-character diagnostic limit, even at 200 characters each.
+                const int batchSize = 16;
+                for (int i = 0; i < records.Count; i += batchSize)
+                {
+                    string names = string.Join(", ", records.Skip(i).Take(batchSize));
+                    NativeApiLog.Warning(log, $"SAVE_UNKNOWN_MOD_RECORD attempt={attempt} records={i + 1}-{Math.Min(i + batchSize, records.Count)} of {records.Count}. " +
+                        $"APIShared does not compare these save records. Their mods handle loading and any multiplayer synchronization: {names}");
+                }
             }
             catch (Exception error) { NativeApiLog.Warning(log, "Could not inspect unregistered save records: " + error.Message); }
         }

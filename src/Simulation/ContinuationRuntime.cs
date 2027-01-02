@@ -16,7 +16,8 @@ namespace APIShared.Simulation
     // MP reinitializes the random table after native load, in StartSave or processMessage.
     internal static class ContinuationRuntime
     {
-        private const string Name = "simulation-continuation", Key = "state", Animals = "herds", Entrances = "entrances";
+        internal const string Name = "simulation-continuation";
+        private const string Key = "state", Animals = "herds", Entrances = "entrances";
         private const int Tick = 0x3665F58;
         private static IntPtr module;
         private static ManualLogSource logger;
@@ -76,6 +77,35 @@ namespace APIShared.Simulation
 
         private static byte[] ReadHerds(bool includeAppearance) =>
             AnimalContinuation.CaptureWorld(module, Marshal.ReadInt32(module, Tick), includeAppearance);
+
+        // Keep the raw digest for older peers. Only canonical, known envelopes may
+        // supply a second comparison digest. Never rewrite a save or a repair payload.
+        internal static byte[] ComparableSave(byte[] stored)
+        {
+            if (stored == null) return null;
+            var record = VersionedSaveRecordCodec.Decode(stored, 4);
+            if (record.Status != VersionedSaveRecordCodec.DecodeStatus.Valid ||
+                record.RecordVersion < 2 || record.RecordVersion > 4 ||
+                !record.Entries.TryGet(Animals, out var animals) || animals.Length < sizeof(int)) return null;
+
+            int tick = BinaryPrimitives.ReadInt32LittleEndian(animals);
+            int split;
+            try
+            {
+                split = AnimalContinuation.ValidateWorld(animals, tick);
+                if (record.Entries.TryGet(Key, out var state)) ContinuationState.Validate(state, tick);
+                if (record.Entries.TryGet(Entrances, out var doors)) KeepEntrance.Validate(doors, tick);
+            }
+            catch (InvalidDataException) { return null; }
+
+            var copy = (byte[])animals.Clone();
+            if (!AnimalMovement.NormalizeChickenColours(copy.AsSpan(split))) return null;
+            byte[] Encode() => VersionedSaveRecordCodec.Encode(record.RecordVersion,
+                record.MinimumReaderVersion, System.Linq.Enumerable.ToList(record.Entries.Items));
+            if (!stored.AsSpan().SequenceEqual(Encode())) return null;
+            record.Entries.Set(Animals, copy);
+            return Encode();
+        }
 
         private static bool Capture(VersionedSaveWriter writer)
         {
