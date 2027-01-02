@@ -3,13 +3,25 @@
   "Author": "Serpens66",
   "Name": "APIShared",
   "Description": "Shared typed native infrastructure and extensible lobby ModSettings preset API for Serps and third-party mods.",
-  "Version": "0.127.9",
+  "Version": "0.127.11",
   "Website": "https://github.com/SHCDE-APIShared/APIShared",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "0.127.11",
+      "Changes": [
+        "Allow multiplayer saves that differ only in known chicken colours. Keep the saved appearance and full resync data."
+      ]
+    },
+    {
+      "Version": "0.127.10",
+      "Changes": [
+        "Group multiplayer save warnings and clarify which records are outside APIShared comparison. The warning does not indicate a detected mismatch."
+      ]
+    },
     {
       "Version": "0.127.9",
       "Changes": [

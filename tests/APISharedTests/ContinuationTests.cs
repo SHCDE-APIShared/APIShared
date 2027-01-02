@@ -1,3 +1,7 @@
+using APIShared;
+using APIShared.Savegames;
+using System.Collections.Generic;
+using System.Linq;
 using System;
 using System.IO;
 using APIShared.Simulation;
@@ -12,6 +16,56 @@ namespace APISharedTests
     [TestClass]
     public sealed class ContinuationTests
     {
+        [TestMethod]
+        public void LobbyAcceptsOnlyKnownChickenColourDifferences()
+        {
+            var units = new GameUnit[1];
+            units[0].r_GlobalId = 42;
+            units[0].r_UnitChimp = eChimps.CHIMP_TYPE_CHICKEN;
+            units[0].r_AliveState = AliveState.IsAlive;
+            units[0].r_GameMaterialIndex = GM.GM_BODY_CHICKEN;
+            var grid = new byte[AnimalMovement.GridSize];
+            byte[] World() => new byte[8].Concat(AnimalMovement.Capture(units, grid, 0)).ToArray();
+            byte[] Pack(byte[] world, int version = 4, byte extra = 0) =>
+                VersionedSaveRecordCodec.Encode(version, 1, new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
+                    { ["herds"] = world, ["extra"] = new[] { extra } });
+            var key = new KeyValuePair<string, string>(APISharedPlugin.PluginGuid, ContinuationRuntime.Name);
+            SavegameRecordDigest Digest(byte[] bytes) => SavegameRecordDigest.Capture(
+                new[] { key }, _ => bytes, VersionedSaveDataRuntime.ComparableRecord).Single();
+
+            var white = World();
+            units[0].r_GameMaterialIndex = GM.GM_BODY_CHICKEN_BROWN;
+            var brown = World();
+            for (int version = 2; version <= 4; version++)
+            {
+                var bytes = Pack(white, version);
+                var a = Digest(bytes);
+                CollectionAssert.AreEqual(Pack(white, version), bytes);
+                var b = Digest(Pack(brown, version));
+                var peer = new SavegameRecordDigest(b.Owner, b.Identifier, b.State, b.Hash);
+                Assert.IsFalse(a.SameStoredData(peer));
+                Assert.IsTrue(a.SameStoredData(SavegameRecordDigest.WithComparisonHint(new[] { peer },
+                    SavegameRecordDigest.ComparisonHint(new[] { b })).Single()));
+            }
+            var reference = Digest(Pack(white));
+            Assert.IsFalse(reference.SameStoredData(Digest(Pack(brown, extra: 1))));
+            units[0].r_CurrentSpeed = 7;
+            Assert.IsFalse(reference.SameStoredData(Digest(Pack(World()))));
+            Assert.IsNull(Digest(Pack(brown, 5)).ComparableHash);
+            Assert.IsNull(Digest(Pack(brown, 1)).ComparableHash);
+            var damaged = Pack(brown);
+            damaged[damaged.Length - 1] ^= 1;
+            Assert.IsNull(Digest(damaged).ComparableHash);
+            foreach (byte value in new byte[] { 0, 3 })
+            {
+                brown[26] = value;
+                Assert.IsNull(Digest(Pack(brown)).ComparableHash);
+            }
+            brown[26] = 1;
+            WriteUInt16LittleEndian(brown.AsSpan(18), (ushort)eChimps.CHIMP_TYPE_RABBIT);
+            Assert.IsNull(Digest(Pack(brown)).ComparableHash);
+        }
+
         [TestMethod]
         public void DangerFieldHasIndependentHistoryAndLegacySavesLeaveItAlone()
         {

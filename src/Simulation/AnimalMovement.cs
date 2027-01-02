@@ -114,6 +114,20 @@ namespace APIShared.Simulation
             return data;
         }
 
+        // Only on a private copy after ValidateWorld. Zero carries no known material.
+        internal static bool NormalizeChickenColours(Span<byte> movement)
+        {
+            int end = Header + ReadUInt16LittleEndian(movement.Slice(4)) * UnitRow;
+            bool found = false;
+            for (int pos = Header; pos < end; pos += UnitRow)
+            {
+                if (movement[pos + 10] == 0) continue;
+                movement[pos + 10] = 1;
+                found = true;
+            }
+            return found;
+        }
+
         internal static int Validate(ReadOnlySpan<byte> b, int tick)
         {
             if (b.Length < Header || ReadInt32LittleEndian(b) != tick)
